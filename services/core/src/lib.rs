@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+pub mod chat_tools;
 pub mod observe;
 pub mod tools;
 
@@ -47,8 +48,13 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 /// Everything the public port serves: tools, accounts, wallet and the model gateway. HQ is not here.
-pub fn full_router(app: Arc<App>, account: account::Account, gateway: Arc<tara_gateway::Gateway>) -> Router {
-    layered(tool_routes(app).merge(account::router(account)).merge(tara_gateway::router(gateway)))
+pub fn full_router(app: Arc<App>, account: account::Account, gateway: Arc<tara_gateway::Gateway>, chat: tara_chat::Chat) -> Router {
+    layered(
+        tool_routes(app)
+            .merge(account::router(account))
+            .merge(tara_gateway::router(gateway))
+            .merge(tara_chat::router(chat)),
+    )
 }
 
 fn tool_routes(app: Arc<App>) -> Router {
@@ -130,7 +136,7 @@ async fn call_tool(State(app): State<Arc<App>>, Path(name): Path<String>, header
         return error(StatusCode::TOO_MANY_REQUESTS, "busy, try again shortly");
     };
     let started = Instant::now();
-    let result = app.registry.call(&name, arguments).await;
+    let result = app.registry.call(&name, arguments, None).await;
     let outcome = match &result {
         Ok(_) => Outcome::Ok,
         Err(CallError::Unknown) => Outcome::Unknown,

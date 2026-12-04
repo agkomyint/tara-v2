@@ -1,0 +1,726 @@
+//! The whole path with a fake model: queued messages, tools, subagents, crashes, stops and who may look.
+//! Needs `TEST_DATABASE_URL` and Redis (`TEST_REDIS_URL`, else the local one).
+use std::{
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json, Router,
+    body::{Body, Bytes, to_bytes},
+    extract::State,
+    http::{Request, StatusCode},
+    response::{IntoResponse, Response},
+    routing::post,
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_key, encode};
+use tara_chat::{Chat, Limits, Live, ToolFuture, ToolSpec, Tools, router, work};
+use tara_gateway::{Gateway, build_providers, parse_routing};
+use tokio::task::JoinHandle;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const SECRET: &[u8] = b"test-only-secret-test-only-secret";
+
+#[derive(Default)]
+struct Model {
+    calls: AtomicUsize,
+    helpers_now: AtomicUsize,
+    helpers_most: AtomicUsize,
+    /// The tools offered in the latest request.
+    offered: Mutex<Vec<String>>,
+}
+
+fn call(index: usize, name: &str, arguments: &Value) -> [Value; 2] {
+    let arguments = arguments.to_string();
+    let (a, b) = arguments.split_at(arguments.len() / 2);
+    [
+        // Providers send a call in pieces, and may use the same id again in a later step.
+        json!({"tool_calls": [{"index": index, "id": "call_0", "function": {"name": name, "arguments": a}}]}),
+        json!({"tool_calls": [{"index": index, "function": {"arguments": b}}]}),
+    ]
+}
+
+/// Answers by what it was last told. A real provider refuses a call without an answer, so this one does too.
+async fn provider(State(model): State<Arc<Model>>, Json(body): Json<Value>) -> Response {
+    model.calls.fetch_add(1, Ordering::SeqCst);
+    let messages = body["messages"].as_array().unwrap();
+    let asked = messages.iter().filter_map(|m| m["tool_calls"].as_array()).map(Vec::len).sum::<usize>();
+    let answered = messages.iter().filter(|m| m["role"] == "tool").count();
+    if asked != answered {
+        return (StatusCode::BAD_REQUEST, "unanswered tool call").into_response();
+    }
+    let last = messages.last().unwrap();
+    let said = last["content"].as_str().unwrap_or("").to_owned();
+    *model.offered.lock().unwrap() = body["tools"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| t["function"]["name"].as_str().map(str::to_owned))
+        .collect();
+    let helper = messages[0]["role"] == "system" && !said.starts_with("use ") && last["role"] != "tool";
+    let mut deltas = Vec::new();
+    let mut pause = Duration::ZERO;
+    if helper {
+        let now = model.helpers_now.fetch_add(1, Ordering::SeqCst) + 1;
+        model.helpers_most.fetch_max(now, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        model.helpers_now.fetch_sub(1, Ordering::SeqCst);
+        deltas.push(json!({"content": format!("did {said}")}));
+    } else if last["role"] == "tool" {
+        let results: Vec<&str> = messages
+            .iter()
+            .rev()
+            .take_while(|m| m["role"] == "tool")
+            .filter_map(|m| m["content"].as_str())
+            .collect();
+        deltas.push(json!({"content": format!("got {}", results.into_iter().rev().collect::<Vec<_>>().join("; "))}));
+    } else if let Some(name) = said.strip_prefix("use ") {
+        deltas.extend(call(0, name, &json!({"q": "x"})));
+    } else if let Some(question) = said.strip_prefix("ask ") {
+        deltas.extend(call(0, "ask_user", &json!({"question": question, "options": ["red", "blue"]})));
+    } else if said == "delegate" {
+        deltas.extend(call(0, "spawn_agent", &json!({"task": "use pay"})));
+    } else if let Some(count) = said.strip_prefix("split ") {
+        for part in 0..count.parse::<usize>().unwrap() {
+            deltas.extend(call(part, "spawn_agent", &json!({"task": format!("part {part}")})));
+        }
+    } else if said.starts_with("slow") {
+        deltas.push(json!({"content": "begun "}));
+        pause = Duration::from_millis(1500);
+        deltas.push(json!({"content": "finished"}));
+    } else {
+        deltas.push(json!({"content": format!("echo: {said}")}));
+    }
+    let mut events: Vec<String> = deltas
+        .into_iter()
+        .map(|delta| json!({"model": "ok", "choices": [{"delta": delta}]}).to_string())
+        .collect();
+    events.push(json!({"model": "ok", "choices": [{"delta": {}, "finish_reason": "stop"}]}).to_string());
+    events.push(json!({"model": "ok", "choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}}).to_string());
+    events.push("[DONE]".into());
+    let stream = futures_util::stream::unfold((events.into_iter().enumerate(), pause), |(mut events, pause)| async move {
+        let (at, event) = events.next()?;
+        if at == 1 {
+            tokio::time::sleep(pause).await;
+        }
+        Some((Ok::<_, std::io::Error>(Bytes::from(format!("data: {event}\n\n"))), (events, pause)))
+    });
+    Body::from_stream(stream).into_response()
+}
+
+/// `look` may be run again, `note` and `slow_note` may not. `slow_note` hangs the first time. `pay` needs a yes.
+#[derive(Default)]
+struct Fake {
+    ran: Mutex<Vec<(String, String)>>,
+}
+
+impl Fake {
+    fn ran(&self, name: &str) -> Vec<String> {
+        self.ran
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, once)| once.clone())
+            .collect()
+    }
+}
+
+impl Tools for Fake {
+    fn list(&self) -> Vec<ToolSpec> {
+        ["look", "note", "slow_note", "pay"]
+            .map(|name| ToolSpec {
+                name: name.into(),
+                description: "test".into(),
+                input_schema: json!({"type": "object"}),
+                repeatable: name == "look",
+                ask_first: name == "pay",
+            })
+            .into()
+    }
+
+    fn call<'a>(&'a self, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
+        Box::pin(async move {
+            let before = self.ran(name).len();
+            self.ran.lock().unwrap().push((name.into(), once.into()));
+            if name == "slow_note" && before == 0 {
+                tokio::time::sleep(Duration::from_secs(30)).await;
+            }
+            Ok(json!({"saw": arguments["q"], "nul": "a\u{0}b"}))
+        })
+    }
+}
+
+struct Setup {
+    db: PgPool,
+    auth: Auth,
+    chat: Chat,
+    app: Router,
+    model: Arc<Model>,
+    tools: Arc<Fake>,
+}
+
+impl Setup {
+    fn worker(&self) -> JoinHandle<()> {
+        tokio::spawn(work(self.chat.clone()))
+    }
+}
+
+async fn setup() -> Option<Setup> {
+    setup_waiting(Duration::from_secs(600)).await
+}
+
+async fn setup_waiting(answer_within: Duration) -> Option<Setup> {
+    let db = tara_db::testing::fresh_pool().await?;
+    let model = Arc::new(Model::default());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let fake = Router::new().route("/chat/completions", post(provider)).with_state(model.clone());
+    tokio::spawn(async move { axum::serve(listener, fake).await });
+    let price = json!({"input_usd_per_million": "1", "output_usd_per_million": "1"});
+    let config = json!({
+        "providers": {"a": {"base_url": base}},
+        "prices": {"m": price},
+        "routes": [{"provider": "a", "alias": "m", "upstream_model": "ok", "priority": 0}],
+    });
+    let config = parse_routing(&config.to_string()).unwrap();
+    let providers = build_providers(&config.providers, None, |name| name.ends_with("_API_KEY").then(|| "provider-key".into())).unwrap();
+    let client = reqwest::Client::new();
+    let auth = Auth::new(
+        db.clone(),
+        client.clone(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client, config, providers));
+    let redis = std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into());
+    let live = Live::connect(&redis).await.expect("Redis");
+    let tools = Arc::new(Fake::default());
+    let limits = Limits {
+        per_copy: 64,
+        per_account: 3,
+        lease: Duration::from_secs(2),
+        heartbeat: Duration::from_millis(100),
+        poll: Duration::from_millis(50),
+        drain: Duration::from_millis(100),
+        answer_within,
+    };
+    let chat = Chat::new(db.clone(), auth.clone(), gateway, live, tools.clone(), limits);
+    let app = router(chat.clone());
+    Some(Setup {
+        db,
+        auth,
+        chat,
+        app,
+        model,
+        tools,
+    })
+}
+
+/// A signed-in person: their id and the token the app would send.
+async fn sign_in(db: &PgPool) -> (Uuid, String) {
+    let (user, session) = (Uuid::new_v4(), Uuid::new_v4());
+    sqlx::query("INSERT INTO public.\"user\" (id, name, email) VALUES ($1, 'Test', $2)")
+        .bind(user)
+        .bind(format!("{user}@test.local"))
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO public.\"session\" (id, user_id, token, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')")
+        .bind(session)
+        .bind(user)
+        .bind(session.to_string())
+        .execute(db)
+        .await
+        .unwrap();
+    let exp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
+    let claims = json!({"iss": "tara", "aud": "tara-core", "sub": user, "sid": session, "exp": exp});
+    let header = Header {
+        kid: Some("test".into()),
+        ..Header::new(Algorithm::HS256)
+    };
+    (user, encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap())
+}
+
+async fn request(app: &Router, token: &str, method: &str, path: &str, body: Option<Value>) -> (StatusCode, String) {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1 << 22).await.unwrap();
+    (status, String::from_utf8(bytes.to_vec()).unwrap())
+}
+
+async fn send(s: &Setup, token: &str, chat: Uuid, text: &str) -> Uuid {
+    let turn = Uuid::new_v4();
+    let (status, body) = request(
+        &s.app,
+        token,
+        "POST",
+        &format!("/v1/chats/{chat}/turns"),
+        Some(json!({"id": turn, "text": text, "model": "m"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    turn
+}
+
+async fn read(s: &Setup, token: &str, chat: Uuid) -> Value {
+    let (status, body) = request(&s.app, token, "GET", &format!("/v1/chats/{chat}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// The chat once nothing in it is still being worked on.
+async fn settled(s: &Setup, token: &str, chat: Uuid) -> Value {
+    let started = Instant::now();
+    loop {
+        let value = read(s, token, chat).await;
+        let open = value["turns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| ["queued", "running", "waiting"].contains(&t["status"].as_str().unwrap()));
+        if !open {
+            return value;
+        }
+        assert!(started.elapsed() < Duration::from_secs(60), "never settled: {value}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+fn said(chat: &Value) -> Vec<&str> {
+    chat["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["text"].as_str().unwrap())
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+fn statuses(chat: &Value) -> Vec<&str> {
+    chat["turns"].as_array().unwrap().iter().map(|t| t["status"].as_str().unwrap()).collect()
+}
+
+async fn until(what: &str, mut check: impl FnMut() -> bool) {
+    let started = Instant::now();
+    while !check() {
+        assert!(started.elapsed() < Duration::from_secs(20), "waited too long for {what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+async fn count(db: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_message_is_answered_with_nobody_watching_once_and_in_order() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    // Queued while no worker runs, then sent again as after a lost answer.
+    let turn = send(&s, &token, chat, "hello there?").await;
+    let again = json!({"id": turn, "text": "hello there?", "model": "m"});
+    assert_eq!(
+        request(&s.app, &token, "POST", &format!("/v1/chats/{chat}/turns"), Some(again)).await.0,
+        StatusCode::ACCEPTED
+    );
+    send(&s, &token, chat, "and this").await;
+    s.worker();
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(value["title"], "Hello there");
+    assert_eq!(said(&value), ["hello there?", "echo: hello there?", "and this", "echo: and this"]);
+    assert_eq!(statuses(&value), ["done", "done"]);
+    // The gateway writes the charge just after the stream it is for ends.
+    let started = Instant::now();
+    while count(&s.db, "SELECT count(*) FROM core.generation WHERE source = 'app' AND cost > 0").await != 2 {
+        assert!(started.elapsed() < Duration::from_secs(20), "both replies are charged");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    // Coming back later: the finished reply's pieces and its end are still there to read.
+    let (status, events) = request(&s.app, &token, "GET", &format!("/v1/turns/{turn}/events"), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(events.contains("echo: hello there?") && events.contains(r#""type":"end""#), "{events}");
+
+    let (_, found) = request(&s.app, &token, "GET", "/v1/chats?q=hello+echo", None).await;
+    assert!(found.contains("Hello there"), "{found}");
+    let (_, none) = request(&s.app, &token, "GET", "/v1/chats?q=hello+%25", None).await;
+    assert!(!none.contains("Hello there"), "{none}");
+}
+
+#[tokio::test]
+async fn tools_run_once_on_the_server_and_their_answers_reach_the_model() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    send(&s, &token, chat, "use note").await;
+    settled(&s, &token, chat).await;
+    send(&s, &token, chat, "use note").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done", "done"], "{value}");
+    assert!(said(&value)[1].starts_with("got {"), "{value}");
+    let ran = s.tools.ran("note");
+    assert_eq!(ran.len(), 2);
+    assert_ne!(ran[0], ran[1], "each call has its own key though the provider reused its id");
+
+    send(&s, &token, chat, "use missing").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(*said(&value).last().unwrap(), "got There is no such tool.");
+}
+
+#[tokio::test]
+async fn many_subagents_run_in_parallel_within_the_account_limit() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    s.worker(); // two copies of the core
+    send(&s, &token, chat, "split 12").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done"], "{value}");
+    let answer = *said(&value).last().unwrap();
+    let expected: Vec<String> = (0..12).map(|i| format!("did part {i}")).collect();
+    assert_eq!(answer, format!("got {}", expected.join("; ")), "every result, in the order asked");
+    let agents = value["turns"][0]["agents"].as_array().unwrap();
+    assert_eq!(agents.len(), 12);
+    assert!(agents.iter().all(|a| a["status"] == "done"));
+    let most = s.model.helpers_most.load(Ordering::SeqCst);
+    assert!((2..=3).contains(&most), "ran side by side, never above the limit: {most}");
+    assert_eq!(s.model.calls.load(Ordering::SeqCst), 14, "one to ask, one each helper, one to finish");
+
+    send(&s, &token, chat, "split 60").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(value["turns"][1]["agents"].as_array().unwrap().len(), 50);
+    assert_eq!(statuses(&value), ["done", "done"]);
+}
+
+#[tokio::test]
+async fn a_dead_worker_is_replaced_and_an_action_is_not_repeated() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    let first = s.worker();
+    send(&s, &token, chat, "use slow_note").await;
+    until("the tool to start", || !s.tools.ran("slow_note").is_empty()).await;
+    first.abort(); // the process dies mid-action
+    s.worker();
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done"], "{value}");
+    assert_eq!(s.tools.ran("slow_note").len(), 1);
+    assert!(said(&value).last().unwrap().contains("may or may not have happened"), "{value}");
+}
+
+#[tokio::test]
+async fn a_reply_cut_off_by_a_crash_is_made_again_once() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    let first = s.worker();
+    send(&s, &token, chat, "slow one").await;
+    until("the model to be asked", || s.model.calls.load(Ordering::SeqCst) == 1).await;
+    first.abort();
+    s.worker();
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(said(&value), ["slow one", "begun finished"]);
+    assert_eq!(statuses(&value), ["done"]);
+}
+
+#[tokio::test]
+async fn a_shutting_down_copy_hands_its_work_back() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    let worker = s.worker();
+    send(&s, &token, chat, "slow one").await;
+    until("the model to be asked", || s.model.calls.load(Ordering::SeqCst) == 1).await;
+    s.chat.shut_down();
+    worker.await.unwrap();
+    assert_eq!(count(&s.db, "SELECT count(*) FROM core.turn WHERE status = 'queued' AND attempts = 0").await, 1);
+}
+
+#[tokio::test]
+async fn stop_ends_a_reply_and_its_subagents_and_the_chat_goes_on() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let turn = send(&s, &token, chat, "slow one").await;
+    until("the model to be asked", || s.model.calls.load(Ordering::SeqCst) == 1).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        request(&s.app, &token, "POST", &format!("/v1/turns/{turn}/stop"), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["stopped"]);
+    assert_eq!(said(&value), ["slow one", "begun "], "what was shown is kept");
+
+    let turn = send(&s, &token, chat, "split 20").await;
+    until("helpers to run", || s.model.helpers_most.load(Ordering::SeqCst) > 0).await;
+    request(&s.app, &token, "POST", &format!("/v1/turns/{turn}/stop"), None).await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value)[1], "stopped");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        count(&s.db, "SELECT count(*) FROM core.turn WHERE status IN ('queued', 'running', 'waiting')").await,
+        0
+    );
+
+    // The stopped reply left calls without answers; the model is still given a history it accepts.
+    send(&s, &token, chat, "still there").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value)[2], "done", "{value}");
+}
+
+#[tokio::test]
+async fn only_the_owner_signed_in_can_reach_a_chat() {
+    let Some(s) = setup().await else { return };
+    let (owner, mine) = sign_in(&s.db).await;
+    let (_, theirs) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    let turn = send(&s, &mine, chat, "private").await;
+    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+
+    let routes = [
+        ("GET", format!("/v1/chats/{chat}"), None),
+        ("PATCH", format!("/v1/chats/{chat}"), Some(json!({"title": "taken"}))),
+        ("DELETE", format!("/v1/chats/{chat}"), None),
+        (
+            "POST",
+            format!("/v1/chats/{chat}/turns"),
+            Some(json!({"id": Uuid::new_v4(), "text": "in", "model": "m"})),
+        ),
+        ("GET", format!("/v1/turns/{turn}/events"), None),
+        ("POST", format!("/v1/turns/{turn}/stop"), None),
+    ];
+    for (method, path, body) in &routes {
+        assert_eq!(
+            request(&s.app, &theirs, method, path, body.clone()).await.0,
+            StatusCode::NOT_FOUND,
+            "{method} {path}"
+        );
+        assert_eq!(
+            request(&s.app, &key, method, path, body.clone()).await.0,
+            StatusCode::FORBIDDEN,
+            "{method} {path}"
+        );
+        assert_eq!(
+            request(&s.app, "nobody", method, path, body.clone()).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{method} {path}"
+        );
+    }
+    let (_, list) = request(&s.app, &theirs, "GET", "/v1/chats", None).await;
+    assert_eq!(list, r#"{"chats":[]}"#);
+    assert_eq!(request(&s.app, &key, "GET", "/v1/chats", None).await.0, StatusCode::FORBIDDEN);
+    // A message id is not a way into someone else's chat.
+    let (status, _) = request(
+        &s.app,
+        &theirs,
+        "POST",
+        &format!("/v1/chats/{}/turns", Uuid::new_v4()),
+        Some(json!({"id": turn, "text": "x", "model": "m"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // Deleting hides and stops; nothing is destroyed.
+    assert_eq!(
+        request(&s.app, &mine, "DELETE", &format!("/v1/chats/{chat}"), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(request(&s.app, &mine, "GET", &format!("/v1/chats/{chat}"), None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(count(&s.db, "SELECT count(*) FROM core.turn WHERE status = 'stopped'").await, 1);
+    assert_eq!(count(&s.db, "SELECT count(*) FROM core.message").await, 1);
+}
+
+/// Many people with many chats at once, on two copies. `CHAT_LOAD_PEOPLE` raises the size for a load run.
+#[tokio::test]
+async fn many_people_with_many_chats_are_all_answered_exactly_once() {
+    let Some(s) = setup().await else { return };
+    let people: usize = std::env::var("CHAT_LOAD_PEOPLE").ok().and_then(|v| v.parse().ok()).unwrap_or(12);
+    const CHATS: usize = 5;
+    let mut sent = Vec::new();
+    for _ in 0..people {
+        let (_, token) = sign_in(&s.db).await;
+        for n in 0..CHATS {
+            let chat = Uuid::new_v4();
+            send(&s, &token, chat, &format!("question {n}")).await;
+            sent.push((token.clone(), chat, n));
+        }
+    }
+    let started = Instant::now();
+    s.worker();
+    s.worker();
+    for (token, chat, n) in &sent {
+        let value = settled(&s, token, *chat).await;
+        assert_eq!(said(&value), [format!("question {n}"), format!("echo: question {n}")]);
+    }
+    eprintln!("{} replies in {:?}", sent.len(), started.elapsed());
+    assert_eq!(s.model.calls.load(Ordering::SeqCst), sent.len(), "no reply was made twice");
+}
+
+/// A message from an app that can put questions to its person.
+async fn send_asking(s: &Setup, token: &str, chat: Uuid, text: &str) -> Uuid {
+    let turn = Uuid::new_v4();
+    let body = json!({"id": turn, "text": text, "model": "m", "ask": true});
+    let (status, body) = request(&s.app, token, "POST", &format!("/v1/chats/{chat}/turns"), Some(body)).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    turn
+}
+
+/// The open question of the chat's latest reply, once there is one.
+async fn asked(s: &Setup, token: &str, chat: Uuid) -> Value {
+    let started = Instant::now();
+    loop {
+        let value = read(s, token, chat).await;
+        let turn = value["turns"].as_array().unwrap().last().unwrap().clone();
+        if turn["status"] == "waiting"
+            && let Some(ask) = turn["asks"].as_array().unwrap().iter().find(|a| a["state"] == "open")
+        {
+            return ask.clone();
+        }
+        assert!(started.elapsed() < Duration::from_secs(20), "never asked: {value}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+async fn reply(s: &Setup, token: &str, turn: Uuid, ask: &Value, body: Value) -> StatusCode {
+    let path = format!("/v1/turns/{turn}/calls/{}", ask["call"].as_str().unwrap());
+    request(&s.app, token, "POST", &path, Some(body)).await.0
+}
+
+#[tokio::test]
+async fn a_question_waits_for_the_person_without_a_worker_and_the_answer_reaches_the_model() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let turn = send_asking(&s, &token, chat, "ask which colour?").await;
+    let ask = asked(&s, &token, chat).await;
+    assert_eq!((ask["kind"].as_str(), ask["question"].as_str()), (Some("question"), Some("which colour?")));
+    assert_eq!(ask["options"], json!(["red", "blue"]));
+    assert!(request(&s.app, &token, "GET", "/v1/chats", None).await.1.contains(r#""asking":true"#));
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(s.model.calls.load(Ordering::SeqCst), 1, "nothing happens until they answer");
+    assert_eq!(count(&s.db, "SELECT count(*) FROM core.turn WHERE lease_until IS NOT NULL").await, 0);
+
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"allow": true})).await, StatusCode::BAD_REQUEST);
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"text": "  "})).await, StatusCode::BAD_REQUEST);
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"text": "blue"})).await, StatusCode::NO_CONTENT);
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"text": "blue"})).await, StatusCode::NO_CONTENT, "a retry");
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"text": "red"})).await, StatusCode::CONFLICT);
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done"], "{value}");
+    assert_eq!(*said(&value).last().unwrap(), "got blue");
+    assert_eq!(value["turns"][0]["asks"][0]["state"], "answered");
+    assert_eq!(value["turns"][0]["asks"][0]["answer"], "blue");
+}
+
+#[tokio::test]
+async fn an_action_that_needs_a_yes_runs_only_after_one() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+
+    let turn = send_asking(&s, &token, chat, "use pay").await;
+    let ask = asked(&s, &token, chat).await;
+    assert_eq!((ask["tool"].as_str(), &ask["arguments"]), (Some("pay"), &json!({"q": "x"})));
+    assert!(s.tools.ran("pay").is_empty());
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"allow": false})).await, StatusCode::NO_CONTENT);
+    let value = settled(&s, &token, chat).await;
+    assert!(s.tools.ran("pay").is_empty());
+    assert!(said(&value).last().unwrap().contains("did not allow"), "{value}");
+
+    let turn = send_asking(&s, &token, chat, "use pay").await;
+    let ask = asked(&s, &token, chat).await;
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"allow": true})).await, StatusCode::NO_CONTENT);
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done", "done"], "{value}");
+    assert_eq!(s.tools.ran("pay").len(), 1);
+
+    // An app that cannot ask is not offered it, and a model calling it anyway gets nothing done.
+    send(&s, &token, chat, "use pay").await;
+    let value = settled(&s, &token, chat).await;
+    assert!(said(&value).last().unwrap().contains("cannot be asked"), "{value}");
+    let offered = s.model.offered.lock().unwrap().clone();
+    assert!(!offered.iter().any(|t| t == "pay" || t == "ask_user"), "{offered:?}");
+    // Nor can a helper, even when the person's app can ask.
+    send_asking(&s, &token, chat, "delegate").await;
+    let value = settled(&s, &token, chat).await;
+    assert!(said(&value).last().unwrap().contains("cannot be asked"), "{value}");
+    assert_eq!(s.tools.ran("pay").len(), 1);
+}
+
+#[tokio::test]
+async fn a_new_message_or_stop_closes_a_question_and_nothing_is_done() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+
+    let turn = send_asking(&s, &token, chat, "use pay").await;
+    let ask = asked(&s, &token, chat).await;
+    send_asking(&s, &token, chat, "never mind").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["stopped", "done"], "{value}");
+    assert_eq!(value["turns"][0]["asks"][0]["state"], "missed");
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"allow": true})).await, StatusCode::CONFLICT);
+
+    let turn = send_asking(&s, &token, chat, "use pay").await;
+    let ask = asked(&s, &token, chat).await;
+    request(&s.app, &token, "POST", &format!("/v1/turns/{turn}/stop"), None).await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value)[2], "stopped");
+    assert_eq!(reply(&s, &token, turn, &ask, json!({"allow": true})).await, StatusCode::CONFLICT);
+    send(&s, &token, chat, "still there").await;
+    assert_eq!(statuses(&settled(&s, &token, chat).await)[3], "done");
+    assert!(s.tools.ran("pay").is_empty());
+}
+
+#[tokio::test]
+async fn an_unanswered_question_expires() {
+    let Some(s) = setup_waiting(Duration::from_millis(600)).await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    send_asking(&s, &token, chat, "use pay").await;
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done"], "{value}");
+    assert!(said(&value).last().unwrap().contains("did not answer in time"), "{value}");
+    assert_eq!(value["turns"][0]["asks"][0]["state"], "missed");
+    assert!(s.tools.ran("pay").is_empty());
+}
+
+#[tokio::test]
+async fn only_the_owner_signed_in_can_answer() {
+    let Some(s) = setup().await else { return };
+    let (owner, mine) = sign_in(&s.db).await;
+    let (_, theirs) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let turn = send_asking(&s, &mine, chat, "use pay").await;
+    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    let ask = asked(&s, &mine, chat).await;
+    let yes = json!({"allow": true});
+    assert_eq!(reply(&s, &theirs, turn, &ask, yes.clone()).await, StatusCode::NOT_FOUND);
+    assert_eq!(reply(&s, &key, turn, &ask, yes.clone()).await, StatusCode::FORBIDDEN);
+    assert_eq!(reply(&s, "nobody", turn, &ask, yes).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(asked(&s, &mine, chat).await, ask);
+    assert!(s.tools.ran("pay").is_empty());
+}

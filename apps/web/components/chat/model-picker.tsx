@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { listModels, type Model } from "@/lib/chat/transport";
+import { listModels, type Model } from "@/lib/chat/models";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 /** The models the gateway can serve right now. The choice stays in this browser. */

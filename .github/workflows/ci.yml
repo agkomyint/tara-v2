@@ -30,7 +30,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run --filter '*' lint
       - run: bun run --filter '*' typecheck
-      - run: bun test packages services/api/test apps/cli/test apps/web/test
+      - run: bun test packages services/api/test apps/cli/test apps/web/test apps/hq/test
       - run: bun run --filter '*' build
       - run: bun audit
 
@@ -56,6 +56,11 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 20
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
     steps:

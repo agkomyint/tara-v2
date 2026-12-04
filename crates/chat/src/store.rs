@@ -1,0 +1,849 @@
+//! Every statement about chats. A worker's writes name its `epoch`, so one that lost its turn changes nothing.
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::{Value, json};
+use sqlx::{PgPool, Postgres, Row, Transaction};
+use tara_db::{Error, Result, StatusCode, bad};
+use uuid::Uuid;
+
+const MAX_TEXT: usize = 100_000;
+const MAX_WAITING_PER_CHAT: i64 = 10;
+const MAX_WAITING_PER_ACCOUNT: i64 = 100;
+/// What is sent to a model: older turns are left out past this.
+const MAX_HISTORY_BYTES: usize = 600_000;
+const MAX_HISTORY_MESSAGES: usize = 400;
+/// A turn taken over this many times is given up, so one that crashes its worker cannot do so for ever.
+const MAX_ATTEMPTS: i32 = 4;
+/// Subagents one reply may start, over all its steps.
+pub const MAX_AGENTS: i64 = 50;
+
+const AGENT_BRIEF: &str = "You are a helper working on one task for another assistant. Do the task and answer with the result only. \
+     You cannot ask questions.";
+
+/// Questions and approvals one reply may put to the person, over all its steps.
+pub const MAX_ASKS: i64 = 10;
+const MAX_ANSWER_CHARS: usize = 4000;
+
+pub const STOPPED_UNASKED: &str = "The person stopped the reply before answering. Nothing was done.";
+
+pub const INTERRUPTED: &str = "This action was interrupted. It may or may not have happened; check before trying it again.";
+
+fn missing() -> Error {
+    Error(StatusCode::NOT_FOUND, "No such session".into())
+}
+
+pub fn title(text: &str) -> String {
+    let clean = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean = clean.trim_end_matches(['?', '!', '.']);
+    let mut short: String = clean.chars().take(60).collect();
+    if clean.chars().count() > 60 {
+        short.push('…');
+    }
+    let mut chars = short.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => "New session".into(),
+    }
+}
+
+/// A message as it arrives from an app.
+#[derive(Clone, Copy)]
+pub struct Sent<'a> {
+    pub model: &'a str,
+    pub text: &'a str,
+    /// The app can show a question and send the answer back.
+    pub can_ask: bool,
+}
+
+/// Saves a message and queues its reply. Sending the same `turn` again changes nothing.
+pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &Sent<'_>) -> Result<()> {
+    let Sent { model, text, can_ask } = *message;
+    let text = text.trim();
+    if text.is_empty() || text.len() > MAX_TEXT || text.contains('\0') {
+        return Err(bad("Write a message of up to 100,000 characters"));
+    }
+    let mut tx = db.begin().await?;
+    // Holding the account row makes the limits exact and keeps a chat's turns numbered in the order they came.
+    sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE")
+        .bind(account)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO core.chat (id, account_id, title) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING")
+        .bind(chat)
+        .bind(account)
+        .bind(title(text))
+        .execute(&mut *tx)
+        .await?;
+    owned(&mut tx, account, chat).await?;
+    let existing = sqlx::query("SELECT chat_id, account_id FROM core.turn WHERE id = $1")
+        .bind(turn)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if let Some(row) = existing {
+        return if row.get::<Uuid, _>("account_id") == account && row.get::<Uuid, _>("chat_id") == chat {
+            Ok(())
+        } else {
+            Err(Error(StatusCode::CONFLICT, "That message id is taken".into()))
+        };
+    }
+    let waiting = sqlx::query(
+        "SELECT count(*) AS account, count(*) FILTER (WHERE chat_id = $2) AS chat
+         FROM core.turn WHERE account_id = $1 AND parent_id IS NULL AND status IN ('queued', 'running', 'waiting')",
+    )
+    .bind(account)
+    .bind(chat)
+    .fetch_one(&mut *tx)
+    .await?;
+    if waiting.get::<i64, _>("chat") >= MAX_WAITING_PER_CHAT || waiting.get::<i64, _>("account") >= MAX_WAITING_PER_ACCOUNT {
+        return Err(Error(StatusCode::TOO_MANY_REQUESTS, "Too many messages are waiting for a reply".into()));
+    }
+    sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, can_ask) VALUES ($1, $2, $3, $4, $5)")
+        .bind(turn)
+        .bind(chat)
+        .bind(account)
+        .bind(model)
+        .bind(can_ask)
+        .execute(&mut *tx)
+        .await?;
+    add(&mut tx, turn, &json!({"role": "user", "content": text})).await?;
+    sqlx::query("UPDATE core.chat SET updated_at = now() WHERE id = $1")
+        .bind(chat)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+async fn owned(tx: &mut Transaction<'_, Postgres>, account: Uuid, chat: Uuid) -> Result<()> {
+    let found = sqlx::query("SELECT 1 FROM core.chat WHERE id = $1 AND account_id = $2 AND archived_at IS NULL")
+        .bind(chat)
+        .bind(account)
+        .fetch_optional(&mut **tx)
+        .await?;
+    found.map(|_| ()).ok_or_else(missing)
+}
+
+async fn add(tx: &mut Transaction<'_, Postgres>, turn: Uuid, body: &Value) -> Result<()> {
+    sqlx::query("INSERT INTO core.message (turn_id, body) VALUES ($1, $2)")
+        .bind(turn)
+        .bind(clean(body))
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// The database cannot hold NUL, which text from a model or a tool may carry.
+fn clean(value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(text.replace('\0', "")),
+        Value::Array(items) => items.iter().map(clean).collect(),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.replace('\0', ""), clean(v))).collect()),
+        other => other.clone(),
+    }
+}
+
+#[derive(Debug)]
+pub struct Claimed {
+    pub turn: Uuid,
+    pub chat: Uuid,
+    pub account: Uuid,
+    pub seq: i64,
+    pub model: String,
+    pub epoch: i32,
+    pub attempts: i32,
+    /// Set for a subagent.
+    pub parent: Option<Uuid>,
+    pub stop: bool,
+    /// Seconds since the message was sent, or since the person last answered.
+    pub age: f64,
+    /// Never set for a subagent.
+    pub can_ask: bool,
+}
+
+/// Takes the next turn that may run, if any: a waiting message whose chat has nothing earlier open, a waiting
+/// subagent, a reply that has nothing left to wait for (its subagents finished, and the person answered, took too
+/// long or moved on to a new message), or one whose worker went quiet. An account at its limit
+/// is passed over, and accounts with fewer running go first.
+pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Option<Claimed>> {
+    let mut tx = db.begin().await?;
+    // One claim at a time across all copies, so the per-account count cannot be overshot.
+    sqlx::query("SELECT pg_advisory_xact_lock(714702903186)").execute(&mut *tx).await?;
+    let row = sqlx::query(
+        "WITH busy AS (
+            SELECT account_id, count(*) AS n FROM core.turn WHERE status = 'running' AND lease_until > now() GROUP BY account_id
+         ), next AS (
+            SELECT t.id, t.status FROM core.turn t LEFT JOIN busy b ON b.account_id = t.account_id
+            WHERE t.status IN ('queued', 'running', 'waiting') AND (
+                  (t.status = 'queued' AND t.not_before <= now() AND coalesce(b.n, 0) < $1
+                   AND (t.parent_id IS NOT NULL OR NOT EXISTS (
+                       SELECT 1 FROM core.turn e WHERE e.chat_id = t.chat_id AND e.parent_id IS NULL AND e.seq < t.seq
+                       AND e.status IN ('queued', 'running', 'waiting'))))
+               OR (t.status = 'waiting' AND coalesce(b.n, 0) < $1 AND NOT EXISTS (
+                       SELECT 1 FROM core.turn c WHERE c.parent_id = t.id AND c.status IN ('queued', 'running', 'waiting'))
+                   AND (NOT EXISTS (SELECT 1 FROM core.ask a WHERE a.turn_id = t.id AND a.answered_at IS NULL
+                                    AND a.closed_at IS NULL AND a.expires_at > now())
+                        OR EXISTS (SELECT 1 FROM core.turn n WHERE n.chat_id = t.chat_id AND n.parent_id IS NULL
+                                   AND n.seq > t.seq AND n.status = 'queued')))
+               OR (t.status = 'running' AND t.lease_until < now()))
+            ORDER BY coalesce(b.n, 0), t.seq
+            LIMIT 1 FOR UPDATE OF t SKIP LOCKED
+         )
+         UPDATE core.turn t SET status = 'running', epoch = t.epoch + 1,
+             attempts = t.attempts + (next.status = 'running')::int,
+             lease_until = now() + make_interval(secs => $2)
+         FROM next WHERE t.id = next.id
+         RETURNING t.id, t.chat_id, t.account_id, t.seq, t.model, t.epoch, t.attempts, t.parent_id, t.stop_requested,
+             t.can_ask, extract(epoch FROM now() - greatest(t.created_at,
+                 (SELECT max(a.answered_at) FROM core.ask a WHERE a.turn_id = t.id)))::float8 AS age",
+    )
+    .bind(per_account)
+    .bind(lease.as_secs_f64())
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(row.map(|row| Claimed {
+        turn: row.get("id"),
+        chat: row.get("chat_id"),
+        account: row.get("account_id"),
+        seq: row.get("seq"),
+        model: row.get("model"),
+        epoch: row.get("epoch"),
+        attempts: row.get("attempts"),
+        parent: row.get("parent_id"),
+        stop: row.get("stop_requested"),
+        age: row.get("age"),
+        can_ask: row.get("can_ask"),
+    }))
+}
+
+impl Claimed {
+    pub fn given_up(&self) -> bool {
+        self.attempts >= MAX_ATTEMPTS
+    }
+
+    /// Locks the turn for this worker, or says it is no longer this worker's.
+    async fn mine<'a>(&self, db: &'a PgPool) -> Result<Option<Transaction<'a, Postgres>>> {
+        let mut tx = db.begin().await?;
+        let row = sqlx::query("SELECT 1 FROM core.turn WHERE id = $1 AND epoch = $2 AND status = 'running' FOR UPDATE")
+            .bind(self.turn)
+            .bind(self.epoch)
+            .fetch_optional(&mut *tx)
+            .await?;
+        Ok(row.map(|_| tx))
+    }
+
+    /// Keeps the turn. `None`: another worker has it. `Some(true)`: the person asked to stop.
+    pub async fn beat(&self, db: &PgPool, lease: Duration) -> Result<Option<bool>> {
+        let row = sqlx::query(
+            "UPDATE core.turn SET lease_until = now() + make_interval(secs => $3)
+             WHERE id = $1 AND epoch = $2 AND status = 'running' RETURNING stop_requested",
+        )
+        .bind(self.turn)
+        .bind(self.epoch)
+        .bind(lease.as_secs_f64())
+        .fetch_optional(db)
+        .await?;
+        Ok(row.map(|row| row.get(0)))
+    }
+
+    /// Saves one message of the reply. False when the turn is no longer this worker's.
+    pub async fn save(&self, db: &PgPool, body: &Value) -> Result<bool> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(false) };
+        add(&mut tx, self.turn, body).await?;
+        // A finished step: the next one gets its own tries.
+        sqlx::query("UPDATE core.turn SET attempts = 0 WHERE id = $1")
+            .bind(self.turn)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Records that a tool is about to run. `Some(false)`: it was started before and never reported back.
+    pub async fn start_tool(&self, db: &PgPool, call: &str, name: &str) -> Result<Option<bool>> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(None) };
+        let first = sqlx::query("INSERT INTO core.tool_run (turn_id, call_id, name) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING")
+            .bind(self.turn)
+            .bind(call)
+            .bind(name)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+            == 1;
+        tx.commit().await?;
+        Ok(Some(first))
+    }
+
+    /// The tool's answer and the end of its run, saved together.
+    pub async fn finish_tool(&self, db: &PgPool, call: &str, ok: bool, content: &str) -> Result<bool> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(false) };
+        sqlx::query("UPDATE core.tool_run SET ok = $3, finished_at = now() WHERE turn_id = $1 AND call_id = $2")
+            .bind(self.turn)
+            .bind(call)
+            .bind(ok)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE core.ask SET closed_at = now() WHERE turn_id = $1 AND call_id = $2")
+            .bind(self.turn)
+            .bind(call)
+            .execute(&mut *tx)
+            .await?;
+        add(&mut tx, self.turn, &tool_message(call, content)).await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Ends the turn. `partial` is text shown but not yet saved.
+    pub async fn finish(&self, db: &PgPool, status: &str, error: Option<&str>, partial: &str) -> Result<bool> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(false) };
+        if !partial.is_empty() {
+            add(&mut tx, self.turn, &json!({"role": "assistant", "content": partial})).await?;
+        }
+        sqlx::query("UPDATE core.turn SET status = $2, error = $3, lease_until = NULL, finished_at = now() WHERE id = $1")
+            .bind(self.turn)
+            .bind(status)
+            .bind(error)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE core.chat SET updated_at = now() WHERE id = $1")
+            .bind(self.chat)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Puts the turn back for later: after `wait`, and counted as a failed try when `failed`.
+    pub async fn put_back(&self, db: &PgPool, wait: Duration, failed: bool) -> Result<()> {
+        sqlx::query(
+            "UPDATE core.turn SET status = 'queued', lease_until = NULL, attempts = attempts + $3::int,
+                 not_before = now() + make_interval(secs => $4)
+             WHERE id = $1 AND epoch = $2 AND status = 'running'",
+        )
+        .bind(self.turn)
+        .bind(self.epoch)
+        .bind(failed)
+        .bind(wait.as_secs_f64())
+        .execute(db)
+        .await?;
+        Ok(())
+    }
+
+    /// Starts a subagent for each `(call, task)` not started yet, and puts this turn aside until they finish.
+    /// Answers with the calls that were over the limit. `None`: the turn is no longer this worker's, or was stopped.
+    pub async fn spawn(&self, db: &PgPool, tasks: &[(String, String)]) -> Result<Option<Vec<String>>> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(None) };
+        let stopped: bool = sqlx::query_scalar("SELECT stop_requested FROM core.turn WHERE id = $1")
+            .bind(self.turn)
+            .fetch_one(&mut *tx)
+            .await?;
+        if stopped {
+            return Ok(None);
+        }
+        let mut count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.turn WHERE parent_id = $1")
+            .bind(self.turn)
+            .fetch_one(&mut *tx)
+            .await?;
+        let mut refused = Vec::new();
+        for (call, task) in tasks {
+            if count >= MAX_AGENTS {
+                refused.push(call.clone());
+                continue;
+            }
+            let id = Uuid::new_v4();
+            sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call) VALUES ($1, $2, $3, $4, $5, $6)")
+                .bind(id)
+                .bind(self.chat)
+                .bind(self.account)
+                .bind(&self.model)
+                .bind(self.turn)
+                .bind(call)
+                .execute(&mut *tx)
+                .await?;
+            add(&mut tx, id, &json!({"role": "user", "content": task})).await?;
+            count += 1;
+        }
+        if refused.len() < tasks.len() {
+            sqlx::query("UPDATE core.turn SET status = 'waiting', lease_until = NULL, attempts = 0 WHERE id = $1")
+                .bind(self.turn)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(Some(refused))
+    }
+
+    /// What was asked of the person for `call`, if anything yet.
+    pub async fn asked(&self, db: &PgPool, call: &str) -> Result<Option<Asked>> {
+        let row = sqlx::query("SELECT answer, expires_at <= now() AS expired FROM core.ask WHERE turn_id = $1 AND call_id = $2")
+            .bind(self.turn)
+            .bind(call)
+            .fetch_optional(db)
+            .await?;
+        Ok(row.map(|row| match row.get::<Option<Value>, _>("answer") {
+            Some(answer) => Asked::Answered(answer),
+            None if row.get("expired") => Asked::Expired,
+            None => Asked::Open,
+        }))
+    }
+
+    pub async fn asks_so_far(&self, db: &PgPool) -> Result<i64> {
+        Ok(sqlx::query_scalar("SELECT count(*) FROM core.ask WHERE turn_id = $1")
+            .bind(self.turn)
+            .fetch_one(db)
+            .await?)
+    }
+
+    /// Whether the person has sent another message in this chat since.
+    pub async fn superseded(&self, db: &PgPool) -> Result<bool> {
+        Ok(
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL AND seq > $2 AND status = 'queued')")
+                .bind(self.chat)
+                .bind(self.seq)
+                .fetch_one(db)
+                .await?,
+        )
+    }
+
+    /// Puts the questions to the person and sets the turn aside until they are answered. False: the turn is no
+    /// longer this worker's, or was stopped.
+    pub async fn ask(&self, db: &PgPool, asks: &[NewAsk], within: Duration) -> Result<bool> {
+        let Some(mut tx) = self.mine(db).await? else { return Ok(false) };
+        let stopped: bool = sqlx::query_scalar("SELECT stop_requested FROM core.turn WHERE id = $1")
+            .bind(self.turn)
+            .fetch_one(&mut *tx)
+            .await?;
+        if stopped {
+            return Ok(false);
+        }
+        for ask in asks {
+            sqlx::query(
+                "INSERT INTO core.ask (turn_id, call_id, kind, body, expires_at)
+                 VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5)) ON CONFLICT DO NOTHING",
+            )
+            .bind(self.turn)
+            .bind(&ask.call)
+            .bind(ask.kind)
+            .bind(clean(&ask.body))
+            .bind(within.as_secs_f64())
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query("UPDATE core.turn SET status = 'waiting', lease_until = NULL, attempts = 0 WHERE id = $1")
+            .bind(self.turn)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// What the subagent started by `call` came to: whether it worked, and what to tell the model.
+    pub async fn agent_result(&self, db: &PgPool, call: &str) -> Result<Option<(bool, String)>> {
+        let row = sqlx::query(
+            "SELECT t.status, t.error,
+                    (SELECT m.body->>'content' FROM core.message m WHERE m.turn_id = t.id AND m.body->>'role' = 'assistant'
+                     ORDER BY m.id DESC LIMIT 1) AS answer
+             FROM core.turn t WHERE t.parent_id = $1 AND t.parent_call = $2",
+        )
+        .bind(self.turn)
+        .bind(call)
+        .fetch_optional(db)
+        .await?;
+        Ok(row.and_then(|row| match row.get::<String, _>("status").as_str() {
+            "done" => Some((true, row.get::<Option<String>, _>("answer").unwrap_or_default())),
+            "failed" => Some((
+                false,
+                format!("The helper failed: {}", row.get::<Option<String>, _>("error").unwrap_or_default()),
+            )),
+            "stopped" => Some((false, "The helper was stopped.".into())),
+            _ => None,
+        }))
+    }
+
+    /// This turn's messages so far.
+    pub async fn messages(&self, db: &PgPool) -> Result<Vec<Value>> {
+        Ok(sqlx::query_scalar("SELECT body FROM core.message WHERE turn_id = $1 ORDER BY id")
+            .bind(self.turn)
+            .fetch_all(db)
+            .await?)
+    }
+
+    /// What the model is shown: earlier answered turns, then this one. Later messages are not included. A
+    /// subagent is shown only its task and its own work.
+    pub async fn history(&self, db: &PgPool) -> Result<Vec<Value>> {
+        if self.parent.is_some() {
+            let mut messages = vec![json!({"role": "system", "content": AGENT_BRIEF})];
+            messages.extend(self.messages(db).await?);
+            return Ok(messages);
+        }
+        let rows = sqlx::query(
+            "SELECT t.id, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+             WHERE t.chat_id = $1 AND t.parent_id IS NULL AND t.seq <= $2
+               AND (t.id = $3 OR t.status = 'done'
+                    OR EXISTS (SELECT 1 FROM core.message a WHERE a.turn_id = t.id AND a.body->>'role' = 'assistant'))
+             ORDER BY t.seq, m.id",
+        )
+        .bind(self.chat)
+        .bind(self.seq)
+        .bind(self.turn)
+        .fetch_all(db)
+        .await?;
+        let mut turns: Vec<(Uuid, Vec<Value>)> = Vec::new();
+        for row in rows {
+            let id: Uuid = row.get("id");
+            if turns.last().is_none_or(|(last, _)| *last != id) {
+                turns.push((id, Vec::new()));
+            }
+            turns.last_mut().expect("just pushed").1.push(row.get("body"));
+        }
+        // Whole turns are kept or dropped, newest first, so a tool answer never loses its call.
+        let (mut bytes, mut count, mut kept) = (0, 0, Vec::new());
+        for (id, mut messages) in turns.into_iter().rev() {
+            // A turn that was stopped or failed may have asked for tools that never answered. A model refuses
+            // such a history, so each such call gets an answer here.
+            if id != self.turn {
+                for call in unanswered(&messages) {
+                    messages.push(tool_message(&call.id, INTERRUPTED));
+                }
+            }
+            bytes += messages.iter().map(|m| m.to_string().len()).sum::<usize>();
+            count += messages.len();
+            if !kept.is_empty() && (bytes > MAX_HISTORY_BYTES || count > MAX_HISTORY_MESSAGES) {
+                break;
+            }
+            kept.push(messages);
+        }
+        kept.reverse();
+        Ok(kept.concat())
+    }
+}
+
+pub enum Asked {
+    Open,
+    Expired,
+    Answered(Value),
+}
+
+pub struct NewAsk {
+    pub call: String,
+    /// `question` or `approval`.
+    pub kind: &'static str,
+    pub body: Value,
+}
+
+/// The person's answer: text for a question, yes or no for an approval.
+#[derive(Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reply {
+    pub text: Option<String>,
+    pub allow: Option<bool>,
+}
+
+/// Records an answer once. Sending the same answer again changes nothing. Returns the kind answered.
+pub async fn answer(db: &PgPool, account: Uuid, turn: Uuid, call: &str, reply: &Reply) -> Result<String> {
+    let mut tx = db.begin().await?;
+    let row = sqlx::query(
+        "SELECT a.kind, a.answer, a.closed_at IS NULL AND a.expires_at > now() AND t.status = 'waiting' AS open
+         FROM core.ask a JOIN core.turn t ON t.id = a.turn_id JOIN core.chat c ON c.id = t.chat_id
+         WHERE a.turn_id = $1 AND a.call_id = $2 AND t.account_id = $3 AND c.archived_at IS NULL
+         FOR UPDATE OF a",
+    )
+    .bind(turn)
+    .bind(call)
+    .bind(account)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| Error(StatusCode::NOT_FOUND, "No such question".into()))?;
+    let kind: String = row.get("kind");
+    let answer = match (kind.as_str(), reply.text.as_deref().map(str::trim), reply.allow) {
+        ("question", Some(text), None) if !text.is_empty() && text.chars().count() <= MAX_ANSWER_CHARS => json!({"text": text}),
+        ("approval", None, Some(allow)) => json!({"allow": allow}),
+        ("question", ..) => return Err(bad("Answer with up to 4,000 characters")),
+        _ => return Err(bad("Answer yes or no")),
+    };
+    let answer = clean(&answer);
+    match row.get::<Option<Value>, _>("answer") {
+        Some(before) if before == answer => return Ok(kind),
+        Some(_) => return Err(Error(StatusCode::CONFLICT, "That was already answered".into())),
+        None if !row.get::<bool, _>("open") => return Err(Error(StatusCode::CONFLICT, "That question is closed".into())),
+        None => {}
+    }
+    sqlx::query("UPDATE core.ask SET answer = $3, answered_at = now() WHERE turn_id = $1 AND call_id = $2")
+        .bind(turn)
+        .bind(call)
+        .bind(answer)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(kind)
+}
+
+/// A stopped reply's open questions are closed with an answer that says nothing was done.
+async fn close_asks(tx: &mut Transaction<'_, Postgres>, turn: Option<Uuid>, chat: Option<Uuid>) -> Result<()> {
+    sqlx::query(
+        "WITH closed AS (
+            UPDATE core.ask a SET closed_at = now() FROM core.turn t
+            WHERE a.turn_id = t.id AND a.closed_at IS NULL AND t.status = 'stopped' AND (t.id = $1 OR t.chat_id = $2)
+            RETURNING a.turn_id, a.call_id
+         )
+         INSERT INTO core.message (turn_id, body)
+         SELECT turn_id, jsonb_build_object('role', 'tool', 'tool_call_id', call_id, 'content', $3::text) FROM closed",
+    )
+    .bind(turn)
+    .bind(chat)
+    .bind(STOPPED_UNASKED)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+fn tool_message(call: &str, content: &str) -> Value {
+    json!({"role": "tool", "tool_call_id": call, "content": content})
+}
+
+#[derive(Clone, Debug)]
+pub struct Call {
+    pub id: String,
+    pub name: String,
+    pub arguments: String,
+}
+
+/// Tool calls the model asked for that have no answer yet.
+pub fn unanswered(messages: &[Value]) -> Vec<Call> {
+    let answered: Vec<&str> = messages.iter().filter_map(|m| m["tool_call_id"].as_str()).collect();
+    messages
+        .iter()
+        .filter_map(|m| m["tool_calls"].as_array())
+        .flatten()
+        .filter_map(|call| {
+            Some(Call {
+                id: call["id"].as_str()?.to_owned(),
+                name: call["function"]["name"].as_str()?.to_owned(),
+                arguments: call["function"]["arguments"].as_str().unwrap_or("{}").to_owned(),
+            })
+        })
+        .filter(|call| !answered.contains(&call.id.as_str()))
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct Summary {
+    pub id: Uuid,
+    pub title: String,
+    pub updated_at: String,
+    pub working: bool,
+    /// A reply is waiting for this person's answer.
+    pub asking: bool,
+}
+
+const ISO: &str = "YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"";
+
+/// The person's chats, newest first. `search` needs every word in the title or a message.
+pub async fn list(db: &PgPool, account: Uuid, search: &str) -> Result<Vec<Summary>> {
+    let words: Vec<String> = search
+        .split_whitespace()
+        .take(8)
+        .map(|word| format!("%{}%", word.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")))
+        .collect();
+    let rows = sqlx::query(
+        "SELECT c.id, c.title, to_char(c.updated_at AT TIME ZONE 'UTC', $3) AS updated_at,
+                EXISTS (SELECT 1 FROM core.turn t WHERE t.chat_id = c.id AND t.status IN ('queued', 'running', 'waiting')) AS working,
+                EXISTS (SELECT 1 FROM core.turn t JOIN core.ask a ON a.turn_id = t.id WHERE t.chat_id = c.id AND t.status = 'waiting'
+                        AND a.answered_at IS NULL AND a.closed_at IS NULL AND a.expires_at > now()) AS asking
+         FROM core.chat c
+         WHERE c.account_id = $1 AND c.archived_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM unnest($2::text[]) AS word
+                           WHERE c.title NOT ILIKE word AND NOT EXISTS (
+                               SELECT 1 FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+                               WHERE t.chat_id = c.id AND t.parent_id IS NULL AND m.body->>'role' <> 'tool' AND m.body->>'content' ILIKE word))
+         ORDER BY c.updated_at DESC LIMIT 200",
+    )
+    .bind(account)
+    .bind(words)
+    .bind(ISO)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Summary {
+            id: row.get("id"),
+            title: row.get("title"),
+            updated_at: row.get("updated_at"),
+            working: row.get("working"),
+            asking: row.get("asking"),
+        })
+        .collect())
+}
+
+/// One chat as a screen shows it: what was said, which tools ran, and which replies are still coming.
+pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
+    // One snapshot, so a reply never reads as done while its last message is still missing.
+    let mut tx = db.begin().await?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    let found = sqlx::query("SELECT title FROM core.chat WHERE id = $1 AND account_id = $2 AND archived_at IS NULL")
+        .bind(chat)
+        .bind(account)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(missing)?;
+    let rows = sqlx::query(
+        "SELECT m.id, m.turn_id, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+         WHERE t.chat_id = $1 AND t.parent_id IS NULL ORDER BY t.seq, m.id",
+    )
+    .bind(chat)
+    .fetch_all(&mut *tx)
+    .await?;
+    let messages: Vec<Value> = rows
+        .iter()
+        .filter_map(|row| {
+            let body: Value = row.get("body");
+            let role = body["role"].as_str()?;
+            if role == "tool" {
+                return None;
+            }
+            let text = body["content"].as_str().unwrap_or("");
+            let tools: Vec<&str> = body["tool_calls"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c["function"]["name"].as_str())
+                .collect();
+            Some(json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools}))
+        })
+        .collect();
+    let turns = sqlx::query("SELECT id, status, error FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL ORDER BY seq DESC LIMIT 20")
+        .bind(chat)
+        .fetch_all(&mut *tx)
+        .await?;
+    let ids: Vec<Uuid> = turns.iter().map(|row| row.get("id")).collect();
+    let agents = sqlx::query(
+        "SELECT t.id, t.parent_id, t.status,
+                (SELECT left(m.body->>'content', 200) FROM core.message m WHERE m.turn_id = t.id ORDER BY m.id LIMIT 1) AS task
+         FROM core.turn t WHERE t.parent_id = ANY($1) ORDER BY t.seq",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let asks = sqlx::query(
+        "SELECT a.turn_id, a.call_id, a.kind, a.body, a.answer,
+                a.closed_at IS NULL AND a.expires_at > now() AND t.status = 'waiting' AS open
+         FROM core.ask a JOIN core.turn t ON t.id = a.turn_id WHERE a.turn_id = ANY($1) ORDER BY a.n",
+    )
+    .bind(&ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    let turns: Vec<Value> = turns
+        .iter()
+        .rev()
+        .map(|row| {
+            let id: Uuid = row.get("id");
+            let agents: Vec<Value> = agents
+                .iter()
+                .filter(|a| a.get::<Uuid, _>("parent_id") == id)
+                .map(|a| json!({"id": a.get::<Uuid, _>("id"), "status": a.get::<String, _>("status"), "task": a.get::<Option<String>, _>("task")}))
+                .collect();
+            let asks: Vec<Value> = asks.iter().filter(|a| a.get::<Uuid, _>("turn_id") == id).map(shown_ask).collect();
+            json!({"id": id, "status": row.get::<String, _>("status"), "error": row.get::<Option<String>, _>("error"), "agents": agents, "asks": asks})
+        })
+        .collect();
+    Ok(json!({"id": chat, "title": found.get::<String, _>("title"), "messages": messages, "turns": turns}))
+}
+
+fn shown_ask(row: &sqlx::postgres::PgRow) -> Value {
+    let kind: String = row.get("kind");
+    let answer: Option<Value> = row.get("answer");
+    let state = match &answer {
+        Some(answer) if kind == "question" && answer["text"].is_string() => "answered",
+        Some(answer) if answer["allow"] == true => "allowed",
+        Some(_) => "denied",
+        None if row.get("open") => "open",
+        None => "missed",
+    };
+    let mut ask: Value = row.get("body");
+    ask["call"] = json!(row.get::<String, _>("call_id"));
+    ask["kind"] = json!(kind);
+    ask["state"] = json!(state);
+    if let Some(text) = answer.as_ref().and_then(|a| a["text"].as_str()) {
+        ask["answer"] = json!(text);
+    }
+    ask
+}
+
+pub async fn rename(db: &PgPool, account: Uuid, chat: Uuid, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 160 || name.contains('\0') {
+        return Err(bad("A title has 1 to 160 characters"));
+    }
+    let done = sqlx::query("UPDATE core.chat SET title = $3 WHERE id = $1 AND account_id = $2 AND archived_at IS NULL")
+        .bind(chat)
+        .bind(account)
+        .bind(name)
+        .execute(db)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(missing());
+    }
+    Ok(())
+}
+
+/// Takes a chat off the person's list and stops its replies. Nothing is deleted.
+pub async fn archive(db: &PgPool, account: Uuid, chat: Uuid) -> Result<()> {
+    let mut tx = db.begin().await?;
+    owned(&mut tx, account, chat).await?;
+    sqlx::query("UPDATE core.chat SET archived_at = now() WHERE id = $1")
+        .bind(chat)
+        .execute(&mut *tx)
+        .await?;
+    // Replies first: this waits for any reply that is just starting subagents, so those are caught next.
+    for subagents in [false, true] {
+        sqlx::query(STOP_SQL).bind(None::<Uuid>).bind(chat).bind(subagents).execute(&mut *tx).await?;
+    }
+    close_asks(&mut tx, None, Some(chat)).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// A turn nothing is working on ends here; a running one ends at its worker's next heartbeat.
+const STOP_SQL: &str = "UPDATE core.turn SET stop_requested = true,
+        status = CASE WHEN status = 'running' THEN status ELSE 'stopped' END,
+        finished_at = CASE WHEN status = 'running' THEN NULL ELSE now() END
+    WHERE status IN ('queued', 'running', 'waiting') AND (parent_id IS NOT NULL) = $3
+      AND CASE WHEN $1::uuid IS NULL THEN chat_id = $2 ELSE (id = $1 OR parent_id = $1) END";
+
+/// Stops a reply and its subagents.
+pub async fn stop(db: &PgPool, account: Uuid, turn: Uuid) -> Result<()> {
+    status(db, account, turn).await?;
+    let mut tx = db.begin().await?;
+    for subagents in [false, true] {
+        sqlx::query(STOP_SQL).bind(turn).bind(None::<Uuid>).bind(subagents).execute(&mut *tx).await?;
+    }
+    close_asks(&mut tx, Some(turn), None).await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// `(status, error)` of the person's own turn.
+pub async fn status(db: &PgPool, account: Uuid, turn: Uuid) -> Result<(String, Option<String>)> {
+    let row = sqlx::query("SELECT status, error FROM core.turn WHERE id = $1 AND account_id = $2")
+        .bind(turn)
+        .bind(account)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(missing)?;
+    Ok((row.get("status"), row.get("error")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titles_are_short_and_capitalised() {
+        assert_eq!(title("  why is the sky blue??  "), "Why is the sky blue");
+        assert_eq!(title("???"), "New session");
+        assert!(title(&"word ".repeat(40)).chars().count() <= 61);
+    }
+}

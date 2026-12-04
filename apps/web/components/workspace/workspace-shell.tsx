@@ -16,6 +16,20 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const startedChatId = useWorkspaceStore((state) => state.startedChatId);
   const setStartedChat = useWorkspaceStore((state) => state.setStartedChat);
   const startNewChat = useWorkspaceStore((state) => state.startNewChat);
+  const refresh = useWorkspaceStore((state) => state.refresh);
+  const busy = useWorkspaceStore((state) => state.sessions.some((session) => session.working && !session.asking));
+
+  // Replies run on the server, so the list is read again while any is under way, and on coming back to the tab.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => void refresh(), 3000);
+    return () => clearInterval(timer);
+  }, [busy, refresh]);
+  useEffect(() => {
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refresh]);
 
   const onNewScreen = pathname === "/chat";
   const activeId = /^\/chat\/([^/]+)/.exec(pathname)?.[1] ?? (onNewScreen ? startedChatId ?? undefined : undefined);

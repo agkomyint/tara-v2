@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
       { source: "/api/auth/:path*", destination: `${api}/api/auth/:path*` },
       { source: "/v1/:path(models|wallet|keys|chat/completions)", destination: `${core}/v1/:path` },
       { source: "/v1/keys/:id", destination: `${core}/v1/keys/:id` },
+      { source: "/v1/chats", destination: `${core}/v1/chats` },
+      { source: "/v1/chats/:path*", destination: `${core}/v1/chats/:path*` },
+      { source: "/v1/turns/:path*", destination: `${core}/v1/turns/:path*` },
       { source: "/v1/:path((?!admin).*)", destination: `${api}/v1/:path` },
     ];
   },

@@ -1,0 +1,108 @@
+//! Chats that finish whether or not anyone is watching. This crate owns `core.chat`, `core.turn`,
+//! `core.message`, `core.tool_run` and `core.ask`.
+//!
+//! A message becomes a row (a turn). Workers in any copy of the core take turns from Postgres, call the model
+//! through the gateway and the tools through [`Tools`], and save each step. Redis carries the reply to whoever
+//! is watching right now; it is never the record. Nothing about a chat lives only in a process's memory.
+#![forbid(unsafe_code)]
+
+mod live;
+mod routes;
+mod store;
+mod worker;
+
+use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+
+use serde_json::Value;
+use sqlx::PgPool;
+use tara_auth::Auth;
+use tara_gateway::Gateway;
+use tokio::sync::{Notify, watch};
+
+pub use live::Live;
+pub use routes::router;
+pub use worker::work;
+
+/// A tool the model may call.
+#[derive(Clone, Debug)]
+pub struct ToolSpec {
+    pub name: String,
+    pub description: String,
+    pub input_schema: Value,
+    /// Running it twice does no harm, so it may be run again after a crash.
+    pub repeatable: bool,
+    /// The person must say yes to each call before it runs.
+    pub ask_first: bool,
+}
+
+pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + Send + 'a>>;
+
+/// Where tool calls go. `once` is the same for every try of the same call, so a tool can ignore a repeat.
+pub trait Tools: Send + Sync {
+    fn list(&self) -> Vec<ToolSpec>;
+    fn call<'a>(&'a self, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a>;
+}
+
+#[derive(Clone, Debug)]
+pub struct Limits {
+    /// Turns one copy of the core runs at once.
+    pub per_copy: usize,
+    /// Turns of one account running at once, across every copy. The rest wait.
+    pub per_account: i64,
+    /// A worker that has not been heard from for this long has its turn taken over.
+    pub lease: Duration,
+    pub heartbeat: Duration,
+    /// How often an idle copy looks for work.
+    pub poll: Duration,
+    /// On shutdown, how long running turns get to finish before they are handed back.
+    pub drain: Duration,
+    /// How long a question or an approval waits for the person.
+    pub answer_within: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            per_copy: 256,
+            per_account: 16,
+            lease: Duration::from_secs(30),
+            heartbeat: Duration::from_secs(3),
+            poll: Duration::from_millis(500),
+            drain: Duration::from_secs(25),
+            answer_within: Duration::from_secs(24 * 60 * 60),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Chat {
+    pub db: PgPool,
+    pub auth: Auth,
+    pub gateway: Arc<Gateway>,
+    pub live: Live,
+    pub tools: Arc<dyn Tools>,
+    pub limits: Limits,
+    /// Wakes this copy's worker when a message arrives here, ahead of its next look.
+    wake: Arc<Notify>,
+    stopping: Arc<watch::Sender<bool>>,
+}
+
+impl Chat {
+    pub fn new(db: PgPool, auth: Auth, gateway: Arc<Gateway>, live: Live, tools: Arc<dyn Tools>, limits: Limits) -> Self {
+        Self {
+            db,
+            auth,
+            gateway,
+            live,
+            tools,
+            limits,
+            wake: Arc::default(),
+            stopping: Arc::new(watch::Sender::new(false)),
+        }
+    }
+
+    /// Stops taking new turns and ends the streams people are watching.
+    pub fn shut_down(&self) {
+        self.stopping.send_replace(true);
+    }
+}

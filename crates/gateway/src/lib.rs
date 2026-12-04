@@ -31,6 +31,12 @@ use uuid::Uuid;
 pub use chat::REQUEST_ID;
 pub use config::{Provider, RoutingConfig, build_providers, parse_routing};
 
+/// A billed chat request from inside the core: the same holds, charges and logs as `/v1/chat/completions`. The
+/// caller limits how many it runs for one account.
+pub async fn chat(gateway: Arc<Gateway>, user: tara_auth::User, body: Value) -> Result<Response> {
+    chat::complete(gateway, user, body, false).await
+}
+
 /// Long histories and a few images fit well under this.
 const MAX_BODY_BYTES: usize = 2 * 1024 * 1024;
 /// Chat requests one account may have running at once. Spend is bounded by the balance; this keeps one account
@@ -135,7 +141,7 @@ async fn list_models(State(gateway): State<Arc<Gateway>>, headers: HeaderMap) ->
 async fn chat_completions(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Bytes) -> Result<Response> {
     let user = gateway.auth.caller(&headers).await?;
     let body: Value = serde_json::from_slice(&body).map_err(|_| bad("The body must be JSON"))?;
-    chat::complete(gateway, user, body).await
+    chat::complete(gateway, user, body, true).await
 }
 
 pub fn router(gateway: Arc<Gateway>) -> Router {

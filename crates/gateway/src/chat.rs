@@ -50,7 +50,8 @@ impl Bill {
     }
 }
 
-pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Response> {
+/// `limit`: whether this request counts against the account's requests in progress on this copy.
+pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value, limit: bool) -> Result<Response> {
     let input_bytes = token_request_input_bytes(&body)?;
     let model = body.get("model").and_then(Value::as_str).ok_or_else(|| bad("model is required"))?.to_owned();
     if gateway.routes_for(&model).is_empty() {
@@ -76,7 +77,7 @@ pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value) -> Result<
         body["stream_options"] = json!({"include_usage": true});
     }
 
-    let slot = gateway.slot(user.id)?;
+    let slot = limit.then(|| gateway.slot(user.id)).transpose()?;
     // About 3 to 4 bytes make a token; assuming 2 keeps the hold generous. The charge uses real usage.
     let held = token_cost(input_bytes as i64 / 2 + 1024, max_output as i64, rates.0, rates.1)
         .ok_or_else(|| bad("Request is too large"))?
@@ -124,7 +125,7 @@ pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value) -> Result<
         .map_err(|_| Error(StatusCode::INTERNAL_SERVER_ERROR, "The request failed; any held credit will be returned".into()))?
 }
 
-async fn run(mut bill: Bill, body: Value, slot: crate::Slot) -> Result<Response> {
+async fn run(mut bill: Bill, body: Value, slot: Option<crate::Slot>) -> Result<Response> {
     let streamed = bill.record.streamed;
     let gateway = bill.gateway.clone();
     let answer = match route::send(&gateway, body, &mut bill.record, bill.started).await {
@@ -248,7 +249,7 @@ impl Seen {
 }
 
 /// Relays the stream while billing it. If the caller hangs up, the rest is still read and billed.
-fn stream(mut bill: Bill, answer: Answer, slot: crate::Slot) -> Body {
+fn stream(mut bill: Bill, answer: Answer, slot: Option<crate::Slot>) -> Body {
     use futures_util::StreamExt;
     let (tx, rx) = tokio::sync::mpsc::channel::<std::result::Result<bytes::Bytes, std::io::Error>>(32);
     tokio::spawn(async move {

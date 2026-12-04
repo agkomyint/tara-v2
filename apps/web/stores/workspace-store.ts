@@ -1,8 +1,8 @@
-import type { User } from "@tara/sdk";
+import { isOpen, TaraError, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type TaraChat, type User } from "@tara/sdk";
 import { create } from "zustand";
 
-import { chatTitle, parseSessions, storageKey, type ChatSession } from "@/lib/chat/sessions";
-import { gatewayTransport, type ChatMessage, type ChatTransport } from "@/lib/chat/transport";
+import { chatClient } from "@/lib/chat/client";
+import { listModels, type Model } from "@/lib/chat/models";
 
 export type Viewer = { status: "loading" } | { status: "guest" } | { status: "user"; user: User } | { status: "error"; message: string };
 
@@ -10,12 +10,18 @@ type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
 
 const MODEL_KEY = "tara:v2:model";
 
+/** What is arriving right now for the open chat and is not saved yet. */
+export type Live = { text: string; tool: string | null };
+
 export type WorkspaceState = {
   viewer: Viewer;
-  sessions: ChatSession[];
-  /** Sessions with a reply on the way. */
-  workingIds: string[];
+  /** The person's chats as the server lists them. */
+  sessions: ChatSummary[];
+  chats: Record<string, ChatView | undefined>;
+  live: Record<string, Live | undefined>;
   errors: Record<string, string | undefined>;
+  /** Chats the server says are not this person's. */
+  missing: Record<string, boolean | undefined>;
   /** The session started on `/chat`, so the sidebar can mark it. */
   startedChatId: string | null;
   newChatNonce: number;
@@ -23,57 +29,120 @@ export type WorkspaceState = {
   model: string | undefined;
   setModel: (model: string) => void;
   setViewer: (viewer: Viewer) => void;
-  /** Returns the session the message went into. */
-  send: (sessionId: string | null, text: string) => string;
-  stop: (sessionId: string) => void;
-  rename: (sessionId: string, title: string) => void;
-  remove: (sessionId: string) => void;
+  refresh: () => Promise<void>;
+  /** Shows a chat and watches its reply. The returned function stops watching; the reply carries on. */
+  open: (id: string) => () => void;
+  /** `sent` resolves to what went wrong, or null once the server has the message. */
+  send: (sessionId: string | null, text: string) => { id: string; sent: Promise<string | null> };
+  stop: (id: string) => Promise<void>;
+  /** Answers a question or an approval. */
+  answer: (id: string, turn: string, call: string, reply: ChatReply) => Promise<void>;
+  rename: (id: string, title: string) => Promise<void>;
+  remove: (id: string) => Promise<void>;
   startNewChat: () => void;
   setStartedChat: (id: string | null) => void;
 };
 
-export function createWorkspaceStore({ transport, storage }: { transport: ChatTransport; storage: () => Storage | undefined }) {
-  const running = new Map<string, AbortController>();
+type Options = {
+  api: TaraChat;
+  models: () => Promise<Model[]>;
+  storage: () => Storage | undefined;
+  /** How long to wait before watching again. */
+  retryMs?: number;
+};
+
+export const isWorking = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status)) ?? false;
+
+const isAsking = (turn: ChatTurn) => turn.status === "waiting" && turn.asks.some((ask) => ask.state === "open");
+
+/** A reply is being made, so a new message waits. One waiting for the person does not count: they may move on. */
+export const isBusy = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status) && !isAsking(turn)) ?? false;
+
+const message = (problem: unknown) => (problem instanceof Error ? problem.message : "Tara could not do that. Try again.");
+
+export function createWorkspaceStore({ api, models, storage, retryMs = 700 }: Options) {
+  let watcher: { id: string; controller: AbortController } | null = null;
+  const sending = new Map<string, Promise<string | null>>();
+  const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return create<WorkspaceState>()((set, get) => {
-    /** Writes the signed-in person's sessions. A full or blocked storage never breaks the chat. */
-    const save = (sessions: ChatSession[], keep = true) => {
-      set({ sessions });
-      const { viewer } = get();
-      if (!keep || viewer.status !== "user") return;
-      try {
-        storage()?.setItem(storageKey(viewer.user.id), JSON.stringify(sessions));
-      } catch {}
-    };
-    const update = (id: string, change: (session: ChatSession) => ChatSession, keep = true) =>
-      save(get().sessions.map((session) => (session.id === id ? change(session) : session)), keep);
-    const idle = (id: string) => set({ workingIds: get().workingIds.filter((other) => other !== id) });
+    const signedIn = () => get().viewer.status === "user";
+    const fail = (id: string, problem: unknown) => set({ errors: { ...get().errors, [id]: message(problem) } });
+    const patch = (id: string, change: Partial<ChatSummary>) => set({ sessions: get().sessions.map((session) => (session.id === id ? { ...session, ...change } : session)) });
 
-    async function answer(id: string, history: ChatMessage[], controller: AbortController) {
-      const replyId = crypto.randomUUID();
-      let text = "";
+    async function load(id: string, signal?: AbortSignal, live?: Live) {
+      const view = await api.read(id, signal);
+      if (signal?.aborted) return view;
+      set({ chats: { ...get().chats, [id]: view }, missing: { ...get().missing, [id]: false }, ...(live ? { live: { ...get().live, [id]: live } } : {}) });
+      patch(id, { title: view.title, working: isWorking(view), asking: view.turns.some(isAsking) });
+      return view;
+    }
+
+    /** Follows one reply. True once it has ended; false when the stream closed first. */
+    async function follow(id: string, turn: string, signal: AbortSignal) {
+      const empty: Live = { text: "", tool: null };
+      let live = empty;
+      const show = (next: Live) => {
+        live = next;
+        set({ live: { ...get().live, [id]: next } });
+      };
+      show(empty);
+      // Subagents finish without a word on this stream, so a waiting reply is read again now and then.
+      const timer = setInterval(() => {
+        if (get().chats[id]?.turns.some((other) => other.status === "waiting" && !isAsking(other))) void load(id, signal).catch(() => {});
+      }, 2000);
       try {
-        for await (const piece of transport.reply(history, controller.signal, get().model)) {
-          if (controller.signal.aborted) break;
-          text += piece;
-          const message: ChatMessage = { id: replyId, role: "assistant", text };
-          // Kept in storage once the reply ends, not on every piece of it.
-          update(id, (session) => ({ ...session, messages: [...session.messages.filter((other) => other.id !== replyId), message] }), false);
+        for await (const event of api.events(turn, signal)) {
+          if (signal.aborted) return false;
+          if (event.type === "text") show({ ...live, text: live.text + event.text });
+          else if (event.type === "tool") show({ ...live, tool: event.status === "started" ? event.name : null });
+          else if (event.type === "step") show(empty);
+          else {
+            await load(id, signal, empty);
+            live = empty;
+            if (event.type === "end") return true;
+          }
         }
-      } catch (problem) {
-        if (!controller.signal.aborted) set({ errors: { ...get().errors, [id]: problem instanceof Error ? problem.message : "Tara could not answer. Try again." } });
+        return false;
+      } finally {
+        clearInterval(timer);
       }
-      save(get().sessions);
-      if (running.get(id) !== controller) return;
-      running.delete(id);
-      idle(id);
+    }
+
+    async function watch(id: string, signal: AbortSignal) {
+      // A message still on its way: the chat may not exist yet. If it fails there is nothing to watch.
+      if (await sending.get(id)) return;
+      let failures = 0;
+      while (!signal.aborted && failures < 20) {
+        try {
+          const view = await load(id, signal);
+          const turn = view.turns.find((other) => isOpen(other.status));
+          if (!turn || signal.aborted) return;
+          if (!(await follow(id, turn.id, signal))) await pause(retryMs);
+          failures = 0;
+        } catch (problem) {
+          if (signal.aborted) return;
+          if (problem instanceof TaraError && problem.status === 404) return set({ missing: { ...get().missing, [id]: true } });
+          if (++failures >= 3) fail(id, problem);
+          await pause(Math.min(failures, 5) * retryMs);
+        }
+      }
+    }
+
+    function start(id: string) {
+      watcher?.controller.abort();
+      const controller = new AbortController();
+      watcher = { id, controller };
+      void watch(id, controller.signal);
     }
 
     return {
       viewer: { status: "loading" },
       sessions: [],
-      workingIds: [],
+      chats: {},
+      live: {},
       errors: {},
+      missing: {},
       startedChatId: null,
       newChatNonce: 0,
       model: undefined,
@@ -84,45 +153,125 @@ export function createWorkspaceStore({ transport, storage }: { transport: ChatTr
         } catch {}
       },
       setViewer: (viewer) => {
-        let sessions: ChatSession[] = [];
-        if (viewer.status === "user") {
-          try {
-            sessions = parseSessions(storage()?.getItem(storageKey(viewer.user.id)) ?? null);
-          } catch {}
-        }
         let model = get().model;
         try {
           model ??= storage()?.getItem(MODEL_KEY) ?? undefined;
         } catch {}
-        set({ viewer, sessions, model });
+        watcher?.controller.abort();
+        watcher = null;
+        set({ viewer, model, sessions: [], chats: {}, live: {}, errors: {}, missing: {} });
+        if (viewer.status === "user") void get().refresh();
+      },
+      refresh: async () => {
+        if (!signedIn()) return;
+        try {
+          const sessions = await api.list();
+          if (!signedIn()) return;
+          // A message on its way is not on the server's list yet.
+          const pending = get().sessions.filter((session) => sending.has(session.id) && !sessions.some((other) => other.id === session.id));
+          set({ sessions: [...pending, ...sessions] });
+        } catch {
+          // The list stays as it was; the next refresh tries again.
+        }
+      },
+      open: (id) => {
+        start(id);
+        // Sending restarts the watcher, so stop whichever one is on this chat.
+        return () => {
+          if (watcher?.id === id) watcher.controller.abort();
+        };
       },
       send: (sessionId, text) => {
         const id = sessionId ?? crypto.randomUUID();
         const clean = text.trim();
-        if (!clean || get().workingIds.includes(id)) return id;
-        const message: ChatMessage = { id: crypto.randomUUID(), role: "user", text: clean };
-        const existing = get().sessions.find((session) => session.id === id);
-        const session: ChatSession = existing
-          ? { ...existing, updatedAt: new Date().toISOString(), messages: [...existing.messages, message] }
-          : { id, title: chatTitle(clean), updatedAt: new Date().toISOString(), messages: [message] };
-        save([session, ...get().sessions.filter((other) => other.id !== id)]);
-        const controller = new AbortController();
-        running.set(id, controller);
-        set({ workingIds: [...get().workingIds, id], errors: { ...get().errors, [id]: undefined } });
-        void answer(id, session.messages, controller);
-        return id;
+        const view = get().chats[id];
+        if (!clean || sending.has(id) || isBusy(view)) return { id, sent: Promise.resolve("Wait for the reply, or stop it.") };
+        const turn = crypto.randomUUID();
+        const listed = get().sessions.find((session) => session.id === id);
+        const base: ChatView = view ?? { id, title: listed?.title ?? clean.slice(0, 64), messages: [], turns: [] };
+        const shown: ChatView = {
+          ...base,
+          messages: [...base.messages, { id: turn, turn, role: "user", text: clean, tools: [] }],
+          turns: [...base.turns, { id: turn, status: "queued", error: null, agents: [], asks: [] }],
+        };
+        set({
+          chats: { ...get().chats, [id]: shown },
+          sessions: [{ id, title: base.title, updated_at: new Date().toISOString(), working: true, asking: false }, ...get().sessions.filter((session) => session.id !== id)],
+          errors: { ...get().errors, [id]: undefined },
+          missing: { ...get().missing, [id]: false },
+        });
+
+        const post = async () => {
+          const model = get().model ?? (await models())[0]?.id;
+          if (!model) throw new Error("No model is available right now.");
+          const body = { id: turn, text: clean, model, ask: true };
+          try {
+            await api.send(id, body);
+          } catch (problem) {
+            if (problem instanceof TaraError && problem.status < 500) throw problem;
+            // Only the answer may have been lost. The same id cannot add the message twice.
+            await api.send(id, body);
+          }
+        };
+        const sent = post().then(
+          () => null,
+          (problem: unknown) => {
+            const others = get().sessions.filter((session) => session.id !== id);
+            set({ chats: { ...get().chats, [id]: view }, sessions: listed ? [listed, ...others] : others, errors: { ...get().errors, [id]: message(problem) } });
+            return message(problem);
+          },
+        );
+        sending.set(id, sent);
+        void sent.then((problem) => {
+          sending.delete(id);
+          if (problem) return;
+          if (watcher?.id === id && !watcher.controller.signal.aborted) start(id);
+          void get().refresh();
+        });
+        return { id, sent };
       },
-      stop: (id) => {
-        running.get(id)?.abort();
-        running.delete(id);
-        idle(id);
+      stop: async (id) => {
+        if (await sending.get(id)) return;
+        try {
+          for (const turn of get().chats[id]?.turns ?? []) if (isOpen(turn.status)) await api.stop(turn.id);
+        } catch (problem) {
+          fail(id, problem);
+        }
       },
-      rename: (id, title) => {
-        if (title.trim()) update(id, (session) => ({ ...session, title: title.trim().slice(0, 160) }));
+      answer: async (id, turn, call, reply) => {
+        set({ errors: { ...get().errors, [id]: undefined } });
+        try {
+          await api.answer(turn, call, reply);
+        } catch (problem) {
+          fail(id, problem);
+        }
+        // Either way the server knows how things stand now: answered, or closed from somewhere else.
+        await load(id).catch(() => {});
+        if (watcher?.id === id && !watcher.controller.signal.aborted) start(id);
       },
-      remove: (id) => {
-        get().stop(id);
-        save(get().sessions.filter((session) => session.id !== id));
+      rename: async (id, title) => {
+        const clean = title.trim().slice(0, 160);
+        if (!clean) return;
+        patch(id, { title: clean });
+        const view = get().chats[id];
+        if (view) set({ chats: { ...get().chats, [id]: { ...view, title: clean } } });
+        try {
+          await api.rename(id, clean);
+        } catch (problem) {
+          fail(id, problem);
+          await get().refresh();
+        }
+      },
+      remove: async (id) => {
+        if (watcher?.id === id) watcher.controller.abort();
+        set({ sessions: get().sessions.filter((session) => session.id !== id), chats: { ...get().chats, [id]: undefined } });
+        await sending.get(id);
+        try {
+          await api.remove(id);
+        } catch (problem) {
+          fail(id, problem);
+          await get().refresh();
+        }
       },
       startNewChat: () => set({ startedChatId: null, newChatNonce: get().newChatNonce + 1 }),
       setStartedChat: (startedChatId) => set({ startedChatId }),
@@ -131,6 +280,7 @@ export function createWorkspaceStore({ transport, storage }: { transport: ChatTr
 }
 
 export const useWorkspaceStore = createWorkspaceStore({
-  transport: gatewayTransport(),
+  api: chatClient,
+  models: () => listModels(),
   storage: () => (typeof window === "undefined" ? undefined : window.localStorage),
 });

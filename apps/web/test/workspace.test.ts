@@ -1,96 +1,200 @@
 import { describe, expect, test } from "bun:test";
+import { createTaraChat, TaraError, type ChatEvent, type ChatView, type TaraChat } from "@tara/sdk";
 
-import { chatTitle, parseSessions, searchSessions, storageKey } from "@/lib/chat/sessions";
-import type { ChatTransport } from "@/lib/chat/transport";
-import { createWorkspaceStore } from "@/stores/workspace-store";
+import { createWorkspaceStore, isBusy, isWorking } from "@/stores/workspace-store";
 
 const user = { id: "u1", name: "Demo", email: "demo@example.com", image: null };
 
-function setup(transport: ChatTransport, saved: Record<string, string> = {}) {
-  const storage = { getItem: (key: string) => saved[key] ?? null, setItem: (key: string, value: string) => void (saved[key] = value) };
-  const store = createWorkspaceStore({ transport, storage: () => storage });
-  store.getState().setViewer({ status: "user", user });
-  return { store, saved };
+/** A stand-in for the core: it holds the chats and replies only when `answer` is called. */
+function server() {
+  const chats = new Map<string, ChatView>();
+  const calls: string[] = [];
+  const waiting: (() => void)[] = [];
+  let events: ChatEvent[] = [];
+
+  function finish(status: "done" | "stopped", turn: string, text = "") {
+    for (const view of chats.values()) {
+      const found = view.turns.find((other) => other.id === turn);
+      if (!found) continue;
+      found.status = status;
+      if (text) view.messages.push({ id: `${turn}:a`, turn, role: "assistant", text, tools: [] });
+    }
+    events = [...(text ? [{ type: "text" as const, text }] : []), { type: "end", status, error: null }];
+    waiting.splice(0).forEach((resolve) => resolve());
+  }
+
+  const api: TaraChat = {
+    list: async () => [...chats.values()].map((view) => ({ id: view.id, title: view.title, updated_at: "", working: isWorking(view), asking: false })),
+    async read(id) {
+      const view = chats.get(id);
+      if (!view) throw new TaraError(404, "Chat not found");
+      return structuredClone(view);
+    },
+    async send(id, { id: turn, text }) {
+      calls.push(`send ${text}`);
+      const view = chats.get(id) ?? { id, title: "Hello", messages: [], turns: [] };
+      view.messages.push({ id: `${turn}:q`, turn, role: "user", text, tools: [] });
+      view.turns.push({ id: turn, status: "running", error: null, agents: [], asks: [] });
+      chats.set(id, view);
+    },
+    rename: async (_id, title) => void calls.push(`rename ${title}`),
+    remove: async (id) => void chats.delete(id),
+    async stop(turn) {
+      calls.push("stop");
+      finish("stopped", turn);
+    },
+    async answer(turn, call, reply) {
+      calls.push(`answer ${call} ${JSON.stringify(reply)}`);
+      for (const view of chats.values()) {
+        for (const found of view.turns) if (found.id === turn) Object.assign(found, { status: "running", asks: found.asks.map((ask) => ({ ...ask, state: "allowed" })) });
+      }
+    },
+    async *events() {
+      await new Promise<void>((resolve) => waiting.push(resolve));
+      yield* events;
+    },
+  };
+  /** The latest reply stops to ask for a yes. */
+  function ask() {
+    const turn = [...chats.values()][0].turns.at(-1)!;
+    Object.assign(turn, { status: "waiting", asks: [{ call: "c1", kind: "approval", tool: "pay", arguments: {}, state: "open" }] });
+  }
+  return { api, calls, ask, answer: (text: string) => finish("done", [...chats.values()][0].turns.at(-1)!.id, text) };
 }
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+function setup(api: TaraChat) {
+  const store = createWorkspaceStore({ api, models: async () => [{ id: "m", owned_by: "x" }], storage: () => undefined, retryMs: 1 });
+  store.getState().setViewer({ status: "user", user });
+  return store;
+}
 
-const echo: ChatTransport = {
-  async *reply(messages) {
-    yield "You said: ";
-    yield messages.at(-1)?.text ?? "";
-  },
-};
+const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-describe("chat sessions", () => {
-  test("titles are short and capitalised", () => {
-    expect(chatTitle("  why is the sky blue??  ")).toBe("Why is the sky blue");
-    expect(chatTitle("word ".repeat(40)).length).toBeLessThanOrEqual(64);
-    expect(chatTitle("???")).toBe("New session");
+describe("workspace store", () => {
+  test("a message shows at once, is saved on the server and its reply is watched", async () => {
+    const core = server();
+    const store = setup(core.api);
+    const { id, sent } = store.getState().send(null, " hello ");
+    expect(store.getState().chats[id]?.messages.map((message) => message.text)).toEqual(["hello"]);
+    expect(store.getState().sessions[0]).toMatchObject({ id, working: true });
+    store.getState().open(id);
+    expect(await sent).toBeNull();
+    await settled();
+    core.answer("hi there");
+    await settled();
+    expect(store.getState().chats[id]?.messages.map((message) => message.text)).toEqual(["hello", "hi there"]);
+    expect(isWorking(store.getState().chats[id])).toBe(false);
+    expect(store.getState().sessions[0]?.working).toBe(false);
   });
 
-  test("anything stored that is not a session is dropped", () => {
-    expect(parseSessions("not json")).toEqual([]);
-    expect(parseSessions(JSON.stringify([{ id: 1 }, null, { id: "a", title: "t", updatedAt: "x", messages: [] }]))).toHaveLength(1);
+  test("leaving does not stop the reply; coming back shows it", async () => {
+    const core = server();
+    const store = setup(core.api);
+    const { id, sent } = store.getState().send(null, "hello");
+    const close = store.getState().open(id);
+    await sent;
+    close();
+    core.answer("made while away");
+    expect(core.calls).not.toContain("stop");
+    store.getState().open(id);
+    await settled();
+    expect(store.getState().chats[id]?.messages.at(-1)?.text).toBe("made while away");
   });
 
-  test("search needs every word", () => {
-    const sessions = [{ id: "a", title: "Rice prices", updatedAt: "1", messages: [{ id: "m", role: "user" as const, text: "in Yangon" }] }];
-    expect(searchSessions(sessions, "yangon rice")).toHaveLength(1);
-    expect(searchSessions(sessions, "rice tokyo")).toHaveLength(0);
-    expect(searchSessions(sessions, "  ")).toHaveLength(0);
+  test("only stop ends a reply", async () => {
+    const core = server();
+    const store = setup(core.api);
+    const { id, sent } = store.getState().send(null, "hello");
+    await sent;
+    await store.getState().stop(id);
+    expect(core.calls).toContain("stop");
+  });
+
+  test("a reply waiting for the person takes their answer, or a new message instead", async () => {
+    const core = server();
+    const store = setup(core.api);
+    const { id, sent } = store.getState().send(null, "hello");
+    await sent;
+    core.ask();
+    store.getState().open(id);
+    await settled();
+    expect(isBusy(store.getState().chats[id])).toBe(false);
+    expect(store.getState().sessions[0]).toMatchObject({ working: true, asking: true });
+    const turn = store.getState().chats[id]!.turns[0].id;
+    await store.getState().answer(id, turn, "c1", { allow: true });
+    expect(core.calls).toContain('answer c1 {"allow":true}');
+    expect(isBusy(store.getState().chats[id])).toBe(true);
+    expect(store.getState().sessions[0]?.asking).toBe(false);
+
+    core.ask();
+    store.getState().open(id);
+    await settled();
+    expect(await store.getState().send(id, "never mind").sent).toBeNull();
+  });
+
+  test("a message that cannot be sent is taken back and says why", async () => {
+    const core = server();
+    const store = setup({ ...core.api, send: async () => { throw new TaraError(402, "Insufficient credit"); } });
+    const { id, sent } = store.getState().send(null, "hello");
+    expect(await sent).toBe("Insufficient credit");
+    expect(store.getState().chats[id]).toBeUndefined();
+    expect(store.getState().sessions).toEqual([]);
+  });
+
+  test("a lost answer is sent again with the same id", async () => {
+    const core = server();
+    const ids: string[] = [];
+    const store = setup({
+      ...core.api,
+      async send(chat, body) {
+        ids.push(body.id);
+        if (ids.length === 1) throw new TypeError("network");
+        await core.api.send(chat, body);
+      },
+    });
+    expect(await store.getState().send(null, "hello").sent).toBeNull();
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  test("a chat that is not theirs is marked missing, and a guest sees nothing", async () => {
+    const core = server();
+    const store = setup(core.api);
+    store.getState().open("someone-elses");
+    await settled();
+    expect(store.getState().missing["someone-elses"]).toBe(true);
+    await store.getState().send(null, "hello").sent;
+    store.getState().setViewer({ status: "guest" });
+    expect(store.getState().sessions).toEqual([]);
+    expect(store.getState().chats).toEqual({});
   });
 });
 
-describe("workspace store", () => {
-  test("a message starts a session, streams the reply and saves both under the person", async () => {
-    const { store, saved } = setup(echo);
-    const id = store.getState().send(null, " hello ");
-    await settled();
-    expect(store.getState().sessions[0]?.messages.map((message) => message.text)).toEqual(["hello", "You said: hello"]);
-    expect(store.getState().workingIds).toEqual([]);
-    expect(parseSessions(saved[storageKey("u1")] ?? null)[0]?.id).toBe(id);
-  });
-
-  test("a failed reply leaves a notice and no made-up answer", async () => {
-    const { store } = setup({
-      async *reply() {
-        throw new Error("Insufficient credit");
+describe("chat client", () => {
+  test("joins events cut anywhere and carries the token", async () => {
+    const bytes = new TextEncoder().encode(`id: 1-0\ndata: ${JSON.stringify({ type: "text", text: "မင်္ဂလာပါ" })}\n\n: ping\n\ndata: {"type":"end","status":"done","error":null}\n\n`);
+    let header: string | null = null;
+    const client = createTaraChat({
+      baseUrl: "",
+      token: async () => "t",
+      fetch: async (_url, init) => {
+        header = new Headers(init?.headers).get("authorization");
+        return new Response(new ReadableStream({
+          start(controller) {
+            for (let at = 0; at < bytes.length; at += 5) controller.enqueue(bytes.slice(at, at + 5));
+            controller.close();
+          },
+        }));
       },
     });
-    const id = store.getState().send(null, "hello");
-    await settled();
-    expect(store.getState().errors[id]).toBe("Insufficient credit");
-    expect(store.getState().sessions[0]?.messages).toHaveLength(1);
+    const events: ChatEvent[] = [];
+    for await (const event of client.events("turn")) events.push(event);
+    expect(events).toEqual([{ type: "text", text: "မင်္ဂလာပါ" }, { type: "end", status: "done", error: null }]);
+    expect(header as string | null).toBe("Bearer t");
   });
 
-  test("stop ends the wait and drops what arrives later", async () => {
-    let release = () => {};
-    const { store } = setup({
-      async *reply() {
-        await new Promise<void>((resolve) => (release = resolve));
-        yield "late";
-      },
-    });
-    const id = store.getState().send(null, "hello");
-    await settled();
-    store.getState().stop(id);
-    release();
-    await settled();
-    expect(store.getState().workingIds).toEqual([]);
-    expect(store.getState().sessions[0]?.messages).toHaveLength(1);
-  });
-
-  test("rename and delete persist, and a guest sees nothing", async () => {
-    const { store, saved } = setup(echo);
-    const id = store.getState().send(null, "hello");
-    await settled();
-    store.getState().rename(id, " New name ");
-    expect(parseSessions(saved[storageKey("u1")] ?? null)[0]?.title).toBe("New name");
-    store.getState().setViewer({ status: "guest" });
-    expect(store.getState().sessions).toEqual([]);
-    store.getState().setViewer({ status: "user", user });
-    store.getState().remove(id);
-    expect(parseSessions(saved[storageKey("u1")] ?? null)).toEqual([]);
+  test("says what the core said", async () => {
+    const client = createTaraChat({ baseUrl: "", token: async () => "t", fetch: async () => Response.json({ error: { message: "No such model" } }, { status: 400 }) });
+    await expect(client.list()).rejects.toThrow("No such model");
   });
 });

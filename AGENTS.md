@@ -4,17 +4,39 @@ Read this and `docs/plan.md` before the first change.
 
 ## Layout
 
-`apps/web` (Next.js, screens only), `apps/cli` (CLI and TUI), `apps/desktop` (Tauri; its Rust shell is its own
+`apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `apps/desktop` (Tauri; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
 `packages/sdk` (the client every app uses), `config/routes.json` (models, providers, prices).
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
 The direction is one public API in the Rust core, with TypeScript kept only for Better Auth.
 Next.js here is version 16: read `node_modules/next/dist/docs/` before routing or data work.
+
+## Chat
+
+Replies are made by the core, never by an app. Sending saves the message and a `core.turn` job and answers at once;
+any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only `stop` ends a reply. The client is
+`createTaraChat` in `packages/sdk`.
+
+- Chats run in parallel; one reply at a time, in order, inside a chat. `CHAT_PER_ACCOUNT` (16) replies and subagents
+  run at once per account and `CHAT_PER_COPY` (256) per core copy; the rest wait.
+- A reply may start up to 50 subagents (`spawn_agent`), one level deep. Each is its own job and spends the person's credit.
+- A copy that dies loses only its unfinished step. A tool call is recorded before it runs and is not repeated unless
+  its manifest says `repeatable: true`. A tool is offered to chat only when its manifest says `chat: true`.
+- Asking the person: an app that sends `ask: true` gets two things. Tara may put a question (`ask_user`), and tools
+  whose manifest says `ask_first: true` are offered, each call running only after the person says yes to its exact
+  arguments. The reply is `waiting` and holds no worker. It is answered at `/v1/turns/{id}/calls/{call}`; no answer
+  in 24 hours, a new message or `stop` closes it with nothing done. Subagents and apps that do not send `ask` are
+  never offered either, and a call made anyway does not run. At most 10 asks per reply. `ask_first` guards chat only,
+  not the same tool called through the API or MCP.
+- Redis holds the pieces of replies being made, so the core needs `REDIS_URL`; Postgres holds everything that lasts.
+- Gap: CLI, desktop and mobile have no chat screens yet. They hold a device session and need the core's short-lived
+  token before they can use `createTaraChat`. Tools that run on the person's computer (files, commands) wait for those
+  screens; they will also need an app to claim a call so that only one runs it.
 
 ## Design system
 
@@ -26,9 +48,9 @@ Landing page facts live in `components/marketing/landing/platform-data.ts`; do n
 ## Commands
 
 `bun run lint`, `bun run test`, `bun run typecheck`, `bun run build`. All four after any code change.
-`bun run dev:api`, `bun run dev:web`, `bun run dev:core` (needs `DATABASE_URL` and `CORE_API_KEY`), `bun run dev:desktop`.
-TypeScript tests need no database or Redis. The Rust money and gateway tests run only when `TEST_DATABASE_URL`
-points at an empty throwaway Postgres; without it they are skipped locally and fail in CI. The desktop Rust shell is not part of these four: run `cargo build` in
+`bun run dev:api`, `bun run dev:web`, `bun run dev:hq`, `bun run dev:core` (needs `DATABASE_URL`, `CORE_API_KEY` and `REDIS_URL`), `bun run dev:desktop`.
+TypeScript tests need no database or Redis. The Rust money, gateway and chat tests run only when `TEST_DATABASE_URL`
+points at an empty throwaway Postgres (chat tests also need Redis, `TEST_REDIS_URL`); without it they are skipped locally and fail in CI. The desktop Rust shell is not part of these four: run `cargo build` in
 `apps/desktop/src-tauri` after changing it.
 
 ## Database

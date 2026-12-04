@@ -35,3 +35,4 @@ export function createTara({ baseUrl, apiKey, fetch: send = fetch }: TaraOptions
 }
 
 export * from "./api";
+export * from "./chat";

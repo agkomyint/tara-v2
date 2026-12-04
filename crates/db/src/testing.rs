@@ -17,6 +17,23 @@ const AUTH_SQL: [(&str, &str); 2] = [
 
 /// `None` (the test returns early) when there is no test database. CI must have one, so there it panics.
 pub async fn pool() -> Option<PgPool> {
+    Some(ready(&url()?, 5).await)
+}
+
+/// A database of the test's own, for tests that run workers: a shared one would hand them each other's work.
+pub async fn fresh_pool() -> Option<PgPool> {
+    let url = url()?;
+    let name = format!("tara_test_{}", uuid::Uuid::new_v4().simple());
+    let admin = crate::connect(&url, 1).await.expect("test database");
+    sqlx::query(&format!("CREATE DATABASE {name}")).execute(&admin).await.expect("create database");
+    admin.close().await;
+    let (base, query) = url.split_once('?').map_or((url.as_str(), String::new()), |(b, q)| (b, format!("?{q}")));
+    let server = &base[..base.rfind('/').expect("a database name in the url")];
+    // Few each: every test running at once holds its own, and a server allows about a hundred.
+    Some(ready(&format!("{server}/{name}{query}"), 4).await)
+}
+
+fn url() -> Option<String> {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         assert!(
             std::env::var_os("CI").is_none(),
@@ -25,7 +42,11 @@ pub async fn pool() -> Option<PgPool> {
         eprintln!("skipped: set TEST_DATABASE_URL to run the database tests");
         return None;
     };
-    let db = crate::connect(&url, 5).await.expect("test database");
+    Some(url)
+}
+
+async fn ready(url: &str, connections: u32) -> PgPool {
+    let db = crate::connect(url, connections).await.expect("test database");
     let mut tx = db.begin().await.unwrap();
     sqlx::query("SELECT pg_advisory_xact_lock(714702903185)").execute(&mut *tx).await.unwrap();
     for (check, sql) in AUTH_SQL {
@@ -38,5 +59,5 @@ pub async fn pool() -> Option<PgPool> {
     }
     tx.commit().await.unwrap();
     crate::migrate(&db).await.expect("migrations");
-    Some(db)
+    db
 }

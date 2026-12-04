@@ -2,7 +2,7 @@
 
 HQ is where staff run Tara, at `hq.taraspace.space`. **Staff only.** Distributors are customers' sellers, not
 staff: their area is `taraspace.space/distributor`, on the main site, with their normal account.
-Status: **being built** (steps 1 to 3).
+Status: **steps 1 to 3 built and tried locally**; not deployed.
 
 ## Rules
 
@@ -125,6 +125,21 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 
 Before it goes online: DNS for `hq.`, the private door, backups with a tested restore, and CI for `apps/hq`
 inside the 2-minute limit.
+
+## Running it
+
+Locally: set `HQ_ORIGIN=http://localhost:3200` for both the core and the auth service, run `bun run db:migrate`,
+then `bun run dev:api`, `bun run dev:core` and `bun run dev:hq`.
+
+The first owner is made on the server, never in the browser:
+
+```
+HQ_ORIGIN=<where HQ is served> cargo run -p tara-core -- hq add-owner <email>
+```
+
+It prints a link that works once and expires. Open it, save a passkey, then add a second one on another device.
+Running the command again for the same email makes a new link, which is how an owner who lost their passkeys
+gets back in.
 
 ## To decide
 

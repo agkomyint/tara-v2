@@ -3,7 +3,8 @@
 use std::{env, sync::Arc, time::Duration};
 
 use tara_auth::{Auth, Jwt};
-use tara_core::{App, account::Account, full_router, observe::Observer, tools::Registry};
+use tara_chat::{Chat, Limits, Live};
+use tara_core::{App, account::Account, chat_tools::ChatTools, full_router, observe::Observer, tools::Registry};
 use tara_gateway::{Gateway, build_providers, parse_routing};
 use tokio::sync::Semaphore;
 use tracing_subscriber::EnvFilter;
@@ -104,13 +105,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    // Chats: replies are made here, whether or not the person who asked is still connected.
+    let redis_url = var("REDIS_URL").ok_or("set REDIS_URL")?;
+    let mut limits = Limits::default();
+    if let Some(n) = var("CHAT_PER_ACCOUNT").and_then(|value| value.parse().ok()) {
+        limits.per_account = n;
+    }
+    if let Some(n) = var("CHAT_PER_COPY").and_then(|value| value.parse().ok()) {
+        limits.per_copy = n;
+    }
+    let live = Live::connect(&redis_url).await.map_err(|error| format!("cannot reach Redis: {error}"))?;
+    let chat = Chat::new(db.clone(), auth.clone(), gateway.clone(), live, Arc::new(ChatTools(app.clone())), limits);
+    let worker = tokio::spawn(tara_chat::work(chat.clone()));
+
     let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("core listening on {address}");
-    axum::serve(listener, full_router(app, Account { db, auth }, gateway))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+    let stopping = chat.clone();
+    axum::serve(listener, full_router(app, Account { db, auth }, gateway, chat))
+        .with_graceful_shutdown(async move {
+            stop_signal().await;
+            stopping.shut_down();
         })
         .await?;
+    worker.await?;
     Ok(())
+}
+
+/// Ctrl+C, or the SIGTERM a deploy sends.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("can listen for SIGTERM");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }

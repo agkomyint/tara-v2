@@ -17,6 +17,13 @@ pub struct Tool {
     pub description: String,
     /// JSON Schema of the arguments, passed to models and clients. The tool itself must still validate them.
     pub input_schema: Value,
+    /// Offered to the model in people's chats. The tool is not told who is chatting, so only tools that anyone
+    /// signed in may use belong here.
+    pub chat: bool,
+    /// Running it twice does no harm.
+    pub repeatable: bool,
+    /// In chat, the person must say yes to each call.
+    pub ask_first: bool,
     #[serde(skip)]
     backend: Backend,
 }
@@ -42,6 +49,12 @@ pub struct ToolManifest {
     pub input_schema: Value,
     /// The core POSTs the arguments here as JSON and returns the JSON answer.
     pub url: String,
+    #[serde(default)]
+    pub chat: bool,
+    #[serde(default)]
+    pub repeatable: bool,
+    #[serde(default)]
+    pub ask_first: bool,
 }
 
 fn any_object() -> Value {
@@ -79,6 +92,9 @@ impl Registry {
             app: "core".into(),
             description: "Returns the arguments it was given. For checking a connection.".into(),
             input_schema: any_object(),
+            chat: false,
+            repeatable: true,
+            ask_first: false,
             backend: Backend::Echo,
         };
         let mut tools = BTreeMap::from([(echo.name.clone(), echo)]);
@@ -99,6 +115,9 @@ impl Registry {
                     app: manifest.app.clone(),
                     description: tool.description,
                     input_schema: tool.input_schema,
+                    chat: tool.chat,
+                    repeatable: tool.repeatable,
+                    ask_first: tool.ask_first,
                     backend: Backend::Http(tool.url),
                 };
                 if tools.insert(name.clone(), entry).is_some() {
@@ -119,18 +138,17 @@ impl Registry {
         self.tools.values().collect()
     }
 
-    pub async fn call(&self, name: &str, arguments: Value) -> Result<Value, CallError> {
+    /// `once` goes to the tool as `idempotency-key`: it is the same when a call is made again after a crash.
+    pub async fn call(&self, name: &str, arguments: Value, once: Option<&str>) -> Result<Value, CallError> {
         let tool = self.tools.get(name).ok_or(CallError::Unknown)?;
         match &tool.backend {
             Backend::Echo => Ok(arguments),
             Backend::Http(url) => {
-                let mut response = self
-                    .http
-                    .post(url)
-                    .json(&arguments)
-                    .send()
-                    .await
-                    .map_err(|_| CallError::Failed("the tool could not be reached"))?;
+                let mut request = self.http.post(url).json(&arguments);
+                if let Some(once) = once {
+                    request = request.header("idempotency-key", once);
+                }
+                let mut response = request.send().await.map_err(|_| CallError::Failed("the tool could not be reached"))?;
                 if !response.status().is_success() {
                     return Err(CallError::Failed("the tool answered with an error"));
                 }

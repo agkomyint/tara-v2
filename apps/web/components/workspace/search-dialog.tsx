@@ -2,19 +2,33 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import type { ChatSummary } from "@tara/sdk";
 import { MessageSquare, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { searchSessions } from "@/lib/chat/sessions";
-import { useWorkspaceStore } from "@/stores/workspace-store";
+import { chatClient } from "@/lib/chat/client";
 
 export function SearchDialog({ onNavigate }: { onNavigate: () => void }) {
-  const sessions = useWorkspaceStore((state) => state.sessions);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const results = searchSessions(sessions, query);
+  const [found, setFound] = useState<{ query: string; chats: ChatSummary[] }>({ query: "", chats: [] });
+  const asked = query.trim();
+  const results = asked ? found.chats : [];
+
+  // The server searches titles and messages, a moment after typing pauses.
+  useEffect(() => {
+    if (!open || !asked) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      chatClient.list(asked, controller.signal).then((chats) => setFound({ query: asked, chats }), () => {});
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [open, asked]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,7 +57,7 @@ export function SearchDialog({ onNavigate }: { onNavigate: () => void }) {
               <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" /><span className="truncate font-medium">{session.title}</span>
             </Link>
           </li>)}
-          {results.length === 0 ? <li className="px-6 py-16 text-center text-sm text-muted-foreground">{query.trim() ? `No matches for “${query.trim()}”` : "Find past conversations."}</li> : null}
+          {results.length === 0 ? <li className="px-6 py-16 text-center text-sm text-muted-foreground">{!asked ? "Find past conversations." : found.query === asked ? `No matches for “${asked}”` : "Searching…"}</li> : null}
         </ul>
       </DialogContent>
     </Dialog>
