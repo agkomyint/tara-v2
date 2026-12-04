@@ -103,7 +103,14 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
         model: &input.model,
         text: &input.text,
         can_ask: input.ask,
-        images: &input.images.iter().map(|image| store::Image { key: &image.key, url: &image.url }).collect::<Vec<_>>(),
+        images: &input
+            .images
+            .iter()
+            .map(|image| store::Image {
+                key: &image.key,
+                url: &image.url,
+            })
+            .collect::<Vec<_>>(),
     };
     store::send(&chat.db, user.id, id, input.id, &sent).await?;
     chat.wake.notify_one();

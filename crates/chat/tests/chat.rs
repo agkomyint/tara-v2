@@ -148,7 +148,7 @@ impl Tools for Fake {
             .into()
     }
 
-    fn call<'a>(&'a self, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
+    fn call<'a>(&'a self, _account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
         Box::pin(async move {
             let before = self.ran(name).len();
             self.ran.lock().unwrap().push((name.into(), once.into()));

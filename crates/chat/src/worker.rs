@@ -28,7 +28,8 @@ const EXPIRED: &str = "The person did not answer in time. Nothing was done.";
 const SUPERSEDED: &str = "The person sent a new message instead of answering. Nothing was done.";
 const CANNOT_ASK: &str = "This needs the person's approval, which cannot be asked for here. It was not done.";
 const MAX_STEPS: usize = 30;
-const MAX_OUTPUT_TOKENS: u64 = 4096;
+/// Room for a whole file in one tool call: a reply cut off inside a call loses it.
+const MAX_OUTPUT_TOKENS: u64 = 16_384;
 const MAX_RESULT_CHARS: usize = 100_000;
 const MAX_ANSWER_BYTES: usize = 2 * 1024 * 1024;
 /// A model that stays busy this long after the message was sent is given up on.
@@ -502,7 +503,11 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
             chat.live
                 .push(claimed.turn, &json!({"type": "tool", "name": call.name, "status": "started"}))
                 .await;
-            match chat.tools.call(&call.name, arguments, &format!("{}:{}", claimed.turn, call.id)).await {
+            match chat
+                .tools
+                .call(claimed.account, &call.name, arguments, &format!("{}:{}", claimed.turn, call.id))
+                .await
+            {
                 Ok(result) => (true, result.to_string()),
                 Err(why) => (false, why),
             }

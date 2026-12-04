@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 import { MAX_PICTURES, type Picture } from "@/lib/pictures";
 
-export type AppId = "paint" | "pictures" | "notes";
+export type AppId = "artifacts" | "bag" | "paint" | "pictures" | "notes";
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -21,6 +21,12 @@ export type PanelState = {
   library: Picture[];
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
+  /** The artifact being looked at; null shows the list. */
+  artifact: string | null;
+  /** Goes up when artifacts changed, so lists are read again. */
+  changed: number;
+  /** Artifacts changed and have not been looked at: shown as a dot. */
+  unseen: boolean;
   /** Opens by default on a wide screen unless it was shut there; a small screen starts shut. */
   init: (wide: boolean) => void;
   /** Only a wide screen's choice is remembered: on a small one the panel covers the chat. */
@@ -36,6 +42,11 @@ export type PanelState = {
   drop: (id: string) => void;
   paintOn: (url: string) => void;
   setPainting: (url: string | null) => void;
+  setArtifact: (id: string | null) => void;
+  /** Opens the artifacts app on one of them. */
+  showArtifact: (id: string) => void;
+  /** Tara made or changed one: its tab appears without taking over what is shown. */
+  artifactsChanged: () => void;
   /** Forgets everything made here, on sign-out. */
   reset: () => void;
 };
@@ -63,6 +74,9 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       attached: [],
       library: [],
       painting: null,
+      artifact: null,
+      changed: 0,
+      unseen: false,
       init: (wide) => {
         const saved = quietly(() => JSON.parse(session()?.getItem(ATTACHED_KEY) ?? "[]") as Picture[]) ?? [];
         const attached = get().attached.length ? get().attached : saved;
@@ -73,10 +87,10 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         });
       },
       setOpen: (open, wide) => {
-        set({ open });
+        set({ open, unseen: open && get().active === "artifacts" ? false : get().unseen });
         if (wide) quietly(() => local()?.setItem(OPEN_KEY, open ? "open" : "shut"));
       },
-      launch: (app) => set({ active: app, tabs: get().tabs.includes(app) ? get().tabs : [...get().tabs, app] }),
+      launch: (app) => set({ active: app, tabs: get().tabs.includes(app) ? get().tabs : [...get().tabs, app], unseen: app === "artifacts" ? false : get().unseen }),
       home: () => set({ active: null }),
       closeTab: (app) => {
         const tabs = get().tabs.filter((other) => other !== app);
@@ -101,9 +115,22 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         get().launch("paint");
       },
       setPainting: (painting) => set({ painting }),
+      setArtifact: (artifact) => set({ artifact }),
+      showArtifact: (artifact) => {
+        set({ artifact });
+        get().launch("artifacts");
+      },
+      artifactsChanged: () => {
+        const { tabs, active, open, changed } = get();
+        set({
+          changed: changed + 1,
+          tabs: tabs.includes("artifacts") ? tabs : [...tabs, "artifacts"],
+          unseen: !(open && active === "artifacts"),
+        });
+      },
       reset: () => {
         setAttached([]);
-        set({ library: [], painting: null, tabs: [], active: null });
+        set({ library: [], painting: null, tabs: [], active: null, artifact: null, unseen: false });
       },
     };
   });

@@ -73,9 +73,14 @@ const MAX_IMAGE_URL_CHARS: usize = 700_000;
 const MAX_IMAGE_KEY_CHARS: usize = 300;
 
 fn image_data_url(url: &str) -> bool {
-    ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,", "data:image/gif;base64,"]
-        .iter()
-        .any(|prefix| url.len() > prefix.len() && url.starts_with(prefix))
+    [
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/webp;base64,",
+        "data:image/gif;base64,",
+    ]
+    .iter()
+    .any(|prefix| url.len() > prefix.len() && url.starts_with(prefix))
 }
 
 /// Saves a message and queues its reply. Sending the same `turn` again changes nothing.
@@ -92,11 +97,7 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
     // account's own prefix, so a message can never point at someone else's upload.
     let prefix = format!("chat/{account}/");
     for image in images {
-        if image.key.len() > MAX_IMAGE_KEY_CHARS
-            || !image.key.starts_with(&prefix)
-            || image.key.contains("..")
-            || image.key.contains('\0')
-        {
+        if image.key.len() > MAX_IMAGE_KEY_CHARS || !image.key.starts_with(&prefix) || image.key.contains("..") || image.key.contains('\0') {
             return Err(bad("No such upload"));
         }
         if image.url.len() > MAX_IMAGE_URL_CHARS || !image_data_url(image.url) {
@@ -775,11 +776,7 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             // Text is a string on plain messages and text parts on ones with images.
             let text = match &body["content"] {
                 Value::String(text) => text.clone(),
-                Value::Array(parts) => parts
-                    .iter()
-                    .filter_map(|part| part["text"].as_str())
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+                Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
                 _ => String::new(),
             };
             let tools: Vec<&str> = body["tool_calls"]
@@ -789,13 +786,9 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
                 .filter_map(|c| c["function"]["name"].as_str())
                 .collect();
             // Storage keys, never the data URIs: the app serves those itself.
-            let images: Vec<&str> = body["tara_attachments"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            let mut message = json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools});
+            let images: Vec<&str> = body["tara_attachments"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+            let mut message =
+                json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools});
             if !images.is_empty() {
                 message["images"] = json!(images);
             }

@@ -115,7 +115,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         limits.per_copy = n;
     }
     let live = Live::connect(&redis_url).await.map_err(|error| format!("cannot reach Redis: {error}"))?;
-    let chat = Chat::new(db.clone(), auth.clone(), gateway.clone(), live, Arc::new(ChatTools(app.clone())), limits);
+    let chat = Chat::new(
+        db.clone(),
+        auth.clone(),
+        gateway.clone(),
+        live,
+        Arc::new(ChatTools {
+            app: app.clone(),
+            db: db.clone(),
+        }),
+        limits,
+    );
     let worker = tokio::spawn(tara_chat::work(chat.clone()));
 
     let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());

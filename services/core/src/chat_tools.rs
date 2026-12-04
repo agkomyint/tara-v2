@@ -1,13 +1,19 @@
-//! The registry's tools as a chat's model sees them. Models do not take a dot in a name, so `app.tool` is
-//! offered as `app__tool`.
+//! The tools a chat's model sees: the registry's, and Tara's own artifact tools, which work for the person
+//! whose chat it is. Models do not take a dot in a name, so `app.tool` is offered as `app__tool`.
 use std::sync::Arc;
 
 use serde_json::Value;
+use sqlx::PgPool;
 use tara_chat::{ToolFuture, ToolSpec, Tools};
 
-use crate::App;
+use uuid::Uuid;
 
-pub struct ChatTools(pub Arc<App>);
+use crate::{App, observe::Outcome};
+
+pub struct ChatTools {
+    pub app: Arc<App>,
+    pub db: PgPool,
+}
 
 fn offered(name: &str) -> String {
     name.replacen('.', "__", 1)
@@ -15,7 +21,15 @@ fn offered(name: &str) -> String {
 
 impl Tools for ChatTools {
     fn list(&self) -> Vec<ToolSpec> {
-        self.0
+        let own = tara_artifacts::specs().into_iter().map(|tool| ToolSpec {
+            name: tool.name.into(),
+            description: tool.description.into(),
+            input_schema: tool.input_schema,
+            // Reads change nothing and writes remember their call, so any of them may run again.
+            repeatable: true,
+            ask_first: false,
+        });
+        self.app
             .registry
             .list()
             .into_iter()
@@ -27,21 +41,27 @@ impl Tools for ChatTools {
                 repeatable: tool.repeatable,
                 ask_first: tool.ask_first,
             })
+            .chain(own)
             .collect()
     }
 
-    fn call<'a>(&'a self, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
+    fn call<'a>(&'a self, account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
         Box::pin(async move {
-            let tool = self.0.registry.list().into_iter().find(|tool| tool.chat && offered(&tool.name) == name);
-            let Some(tool) = tool else { return Err("There is no such tool.".into()) };
             let started = std::time::Instant::now();
-            let result = self.0.registry.call(&tool.name, arguments, Some(once)).await;
-            let outcome = if result.is_ok() {
-                crate::observe::Outcome::Ok
-            } else {
-                crate::observe::Outcome::Failed
+            // Admins see that a tool ran and how it went, never what went in or came out.
+            let record = |tool: &str, ok: bool| {
+                let outcome = if ok { Outcome::Ok } else { Outcome::Failed };
+                self.app.observer.call(once, tool, outcome, started.elapsed());
             };
-            self.0.observer.call(once, &tool.name, outcome, started.elapsed());
+            if tara_artifacts::specs().iter().any(|tool| tool.name == name) {
+                let result = tara_artifacts::call(&self.db, account, name, arguments, once).await;
+                record(name, result.is_ok());
+                return result;
+            }
+            let tool = self.app.registry.list().into_iter().find(|tool| tool.chat && offered(&tool.name) == name);
+            let Some(tool) = tool else { return Err("There is no such tool.".into()) };
+            let result = self.app.registry.call(&tool.name, arguments, Some(once)).await;
+            record(&tool.name, result.is_ok());
             result.map_err(|error| match error {
                 crate::tools::CallError::Unknown => "There is no such tool.".into(),
                 crate::tools::CallError::Failed(why) => why.into(),

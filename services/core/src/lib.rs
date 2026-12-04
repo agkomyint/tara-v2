@@ -49,8 +49,10 @@ pub fn router(app: Arc<App>) -> Router {
 
 /// Everything the public port serves: tools, accounts, wallet and the model gateway. HQ is not here.
 pub fn full_router(app: Arc<App>, account: account::Account, gateway: Arc<tara_gateway::Gateway>, chat: tara_chat::Chat) -> Router {
+    let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
     layered(
         tool_routes(app)
+            .merge(artifacts)
             .merge(account::router(account))
             .merge(tara_gateway::router(gateway))
             .merge(tara_chat::router(chat)),

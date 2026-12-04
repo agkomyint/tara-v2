@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       { source: "/v1/chats", destination: `${core}/v1/chats` },
       { source: "/v1/chats/:path*", destination: `${core}/v1/chats/:path*` },
       { source: "/v1/turns/:path*", destination: `${core}/v1/turns/:path*` },
+      { source: "/v1/artifacts", destination: `${core}/v1/artifacts` },
+      { source: "/v1/artifacts/:path*", destination: `${core}/v1/artifacts/:path*` },
       { source: "/v1/:path((?!admin).*)", destination: `${api}/v1/:path` },
     ];
   },

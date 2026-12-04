@@ -10,7 +10,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
 The direction is one public API in the Rust core, with TypeScript kept only for Better Auth.
@@ -37,6 +37,21 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
 - Gap: CLI, desktop and mobile have no chat screens yet. They hold a device session and need the core's short-lived
   token before they can use `createTaraChat`. Tools that run on the person's computer (files, commands) wait for those
   screens; they will also need an app to claim a call so that only one runs it.
+
+## Orbit and artifacts
+
+**Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): apps in
+tabs. Call it Orbit in anything people read. Pictures, Paint and Notes work signed out; Artifacts and Bag need an
+account. Open apps stay mounted. A new app is one entry in `APPS` and one component.
+
+An **artifact** is a small React project (`App.jsx` plus files) with a version per change. The core decides what may
+be saved (`crates/artifacts/src/rules.rs`); the web only runs it, in a frame with `allow-scripts` and never
+`allow-same-origin` (`apps/web/lib/artifacts/runner.ts`). Never loosen that frame or its CSP. Artifacts are archived,
+never deleted. Tara's tools for them are in `crates/artifacts/src/tools.rs`; routes are `/v1/artifacts`, signed-in
+session only. The client is `createTaraArtifacts` in `packages/sdk`.
+
+- Bag is credit and saved artifacts. Gap: Tarapoints and the Shop are not built yet (`docs/plan.md`).
+- Gap: CLI, desktop and mobile show no artifacts, and API keys cannot reach them.
 
 ## Design system
 

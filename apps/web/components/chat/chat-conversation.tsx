@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, PanelRight, Square, X } from "lucide-react";
+import { ArrowUp, ImagePlus, Orbit, Square, X } from "lucide-react";
 
 import { GoogleButton } from "@/components/account/google-button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
@@ -68,6 +68,7 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
   const panelOpen = usePanelStore((state) => state.open);
   const initPanel = usePanelStore((state) => state.init);
   const setPanelOpen = usePanelStore((state) => state.setOpen);
+  const unseen = usePanelStore((state) => state.unseen);
   const attached = usePanelStore((state) => state.attached);
   const detach = usePanelStore((state) => state.detach);
   const setAttached = usePanelStore((state) => state.setAttached);
@@ -123,8 +124,9 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
       <SidebarMark />
     </Button>}
     {guest ? null : chat ? <h1 className="truncate text-sm font-medium">{chat.title}</h1> : <h1 className="truncate text-sm font-medium text-muted-foreground">New chat</h1>}
-    <Button type="button" variant="ghost" size="icon-sm" className="ml-auto h-8 min-w-8 rounded-lg" aria-label="Apps panel" aria-expanded={panelOpen} title="Apps" onClick={() => setPanelOpen(!panelOpen, isWide())}>
-      <PanelRight />
+    <Button type="button" variant="ghost" size="sm" className="relative ml-auto h-8 gap-1.5 rounded-lg px-2" aria-expanded={panelOpen} title="Orbit: your apps" onClick={() => setPanelOpen(!panelOpen, isWide())}>
+      <Orbit aria-hidden="true" />Orbit
+      {unseen && !panelOpen ? <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" role="status" aria-label="Something new" /> : null}
     </Button>
     {guest ? <div className="flex shrink-0 items-center gap-2">
       <Button type="button" variant="outline" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign in</Button>

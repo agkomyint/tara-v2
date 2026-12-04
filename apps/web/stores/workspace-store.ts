@@ -3,7 +3,9 @@ import { create } from "zustand";
 
 import { chatClient } from "@/lib/chat/client";
 import { listModels, type Model } from "@/lib/chat/models";
+import { changesArtifacts } from "@/lib/artifacts/client";
 import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
+import { usePanelStore } from "@/stores/panel-store";
 
 export type Viewer = { status: "loading" } | { status: "guest" } | { status: "user"; user: User } | { status: "error"; message: string };
 
@@ -51,6 +53,8 @@ type Options = {
   /** How long to wait before watching again. */
   retryMs?: number;
   upload?: typeof uploadPicture;
+  /** A tool a reply used has finished well. */
+  onToolDone?: (name: string) => void;
 };
 
 export const isWorking = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status)) ?? false;
@@ -62,7 +66,7 @@ export const isBusy = (view: ChatView | undefined) => view?.turns.some((turn) =>
 
 const message = (problem: unknown) => (problem instanceof Error ? problem.message : "Tara could not do that. Try again.");
 
-export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture }: Options) {
+export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture, onToolDone }: Options) {
   let watcher: { id: string; controller: AbortController } | null = null;
   const sending = new Map<string, Promise<string | null>>();
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -97,7 +101,10 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         for await (const event of api.events(turn, signal)) {
           if (signal.aborted) return false;
           if (event.type === "text") show({ ...live, text: live.text + event.text });
-          else if (event.type === "tool") show({ ...live, tool: event.status === "started" ? event.name : null });
+          else if (event.type === "tool") {
+            show({ ...live, tool: event.status === "started" ? event.name : null });
+            if (event.status === "done") onToolDone?.(event.name);
+          }
           else if (event.type === "step") show(empty);
           else {
             await load(id, signal, empty);
@@ -286,4 +293,7 @@ export const useWorkspaceStore = createWorkspaceStore({
   api: chatClient,
   models: () => listModels(),
   storage: () => (typeof window === "undefined" ? undefined : window.localStorage),
+  onToolDone: (name) => {
+    if (changesArtifacts(name)) usePanelStore.getState().artifactsChanged();
+  },
 });

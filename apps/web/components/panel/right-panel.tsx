@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeftRight, Brush, Images, LayoutGrid, Maximize2, Minimize2, NotebookPen, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Backpack, Blocks, Brush, Images, LayoutGrid, Maximize2, Minimize2, NotebookPen, Orbit, X, type LucideIcon } from "lucide-react";
 
 import { FULL } from "@/components/panel/add-pictures";
+import { ArtifactsApp } from "@/components/panel/artifacts-app";
+import { BagApp } from "@/components/panel/bag-app";
 import { NotesApp } from "@/components/panel/notes-app";
 import { PaintApp } from "@/components/panel/paint-app";
 import { PicturesApp } from "@/components/panel/pictures-app";
@@ -14,6 +16,8 @@ import { isWide, usePanelStore, type AppId } from "@/stores/panel-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 const APPS: Record<AppId, { name: string; note: string; icon: LucideIcon }> = {
+  artifacts: { name: "Artifacts", note: "Small apps Tara makes for you", icon: Blocks },
+  bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack },
   pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images },
   paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush },
   notes: { name: "Notes", note: "Jot things down", icon: NotebookPen },
@@ -37,7 +41,7 @@ function savedLayout(): Layout {
   }
 }
 
-/** The panel beside the chat: apps in tabs, and what they make goes into the message. */
+/** Orbit, the panel beside the chat: apps in tabs, and what they make goes into the message. */
 export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const tabs = usePanelStore((state) => state.tabs);
   const active = usePanelStore((state) => state.active);
@@ -45,6 +49,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const home = usePanelStore((state) => state.home);
   const closeTab = usePanelStore((state) => state.closeTab);
   const setOpen = usePanelStore((state) => state.setOpen);
+  const unseen = usePanelStore((state) => state.unseen);
   const guest = useWorkspaceStore((state) => state.viewer.status === "guest");
   // The panel is only drawn in the browser, so the saved layout can be read at once.
   const [layout, setLayoutState] = useState<Layout>(savedLayout);
@@ -101,11 +106,11 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     return null;
   };
 
-  return <aside aria-label="Apps panel" style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-0 z-50 flex min-h-0 w-full flex-col bg-background pt-[env(safe-area-inset-top)] lg:relative lg:z-auto lg:w-[var(--panel-w)] lg:shrink-0 lg:overflow-hidden lg:border-border lg:pt-0 ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
+  return <aside aria-label="Orbit" style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-0 z-50 flex min-h-0 w-full flex-col bg-background pt-[env(safe-area-inset-top)] lg:relative lg:z-auto lg:w-[var(--panel-w)] lg:shrink-0 lg:overflow-hidden lg:border-border lg:pt-0 ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize the panel"
+      aria-label="Resize Orbit"
       aria-valuemin={MIN}
       aria-valuemax={MAX}
       aria-valuenow={layout.width}
@@ -126,19 +131,22 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
           {tabs.map((app) => {
             const { name, icon: Icon } = APPS[app];
             return <div key={app} className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[13px] ${active === app ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              <button type="button" aria-current={active === app ? "page" : undefined} onClick={() => launch(app)} className="flex items-center gap-1.5 outline-none focus-visible:underline"><Icon className="size-3.5" aria-hidden="true" />{name}</button>
+              <button type="button" aria-current={active === app ? "page" : undefined} onClick={() => launch(app)} className="flex items-center gap-1.5 outline-none focus-visible:underline"><Icon className="size-3.5" aria-hidden="true" />{name}{app === "artifacts" && unseen ? <span className="size-1.5 rounded-full bg-accent" role="status" aria-label="Something new" /> : null}</button>
               <button type="button" aria-label={`Close ${name}`} onClick={() => closeTab(app)} className="rounded p-0.5 hover:bg-background"><X className="size-3.5" aria-hidden="true" /></button>
             </div>;
           })}
         </div>
       </ScrollArea>
-      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={wide ? "Make the panel smaller" : "Make the panel wider"} title={wide ? "Smaller" : "Wider"} onClick={() => setLayout({ ...layout, width: wide ? NORMAL : MAX })}>{wide ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}</Button>
-      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={layout.side === "right" ? "Move the panel to the left" : "Move the panel to the right"} title="Move to the other side" onClick={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })}><ArrowLeftRight className="size-4" aria-hidden="true" /></Button>
-      <Button type="button" size="icon-xs" variant="ghost" aria-label="Close panel" title="Close panel" onClick={() => setOpen(false, isWide())}><X className="size-4" aria-hidden="true" /></Button>
+      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={wide ? "Make Orbit smaller" : "Make Orbit wider"} title={wide ? "Smaller" : "Wider"} onClick={() => setLayout({ ...layout, width: wide ? NORMAL : MAX })}>{wide ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}</Button>
+      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={layout.side === "right" ? "Move Orbit to the left" : "Move Orbit to the right"} title="Move to the other side" onClick={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })}><ArrowLeftRight className="size-4" aria-hidden="true" /></Button>
+      <Button type="button" size="icon-xs" variant="ghost" aria-label="Close Orbit" title="Close Orbit" onClick={() => setOpen(false, isWide())}><X className="size-4" aria-hidden="true" /></Button>
     </div>
     {active ? null : <ScrollArea className="flex-1">
       <div className="space-y-4 p-4">
-        <h2 className="text-sm font-medium">Apps</h2>
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-medium"><Orbit className="size-4 text-accent" aria-hidden="true" />Orbit</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Your apps, circling the chat.</p>
+        </div>
         <ul className="grid grid-cols-2 gap-3">
           {(Object.keys(APPS) as AppId[]).map((app) => {
             const { name, note, icon: Icon } = APPS[app];
@@ -151,12 +159,16 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
             </li>;
           })}
         </ul>
-        {guest ? <p className="text-xs text-muted-foreground">Free to use. What you make stays in this browser until you sign in and send it.</p> : null}
+        {guest ? <p className="text-xs text-muted-foreground">Pictures, Paint and Notes are free to use: what you make stays in this browser until you sign in and send it. Artifacts and Bag need an account.</p> : null}
       </div>
     </ScrollArea>}
     {/* Open apps stay alive behind the one shown, so switching loses nothing. */}
     {tabs.map((app) => <div key={app} className={active === app ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-      {app === "paint" ? <PaintApp onAdd={add} /> : app === "pictures" ? <PicturesApp onAdd={add} /> : <NotesApp onText={(text) => { onText(text); show(); }} />}
+      {app === "paint" ? <PaintApp onAdd={add} />
+        : app === "pictures" ? <PicturesApp onAdd={add} />
+        : app === "notes" ? <NotesApp onText={(text) => { onText(text); show(); }} />
+        : app === "bag" ? <BagApp />
+        : <ArtifactsApp onText={(text) => { onText(text); show(); }} />}
     </div>)}
   </aside>;
 }

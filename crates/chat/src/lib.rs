@@ -18,6 +18,7 @@ use sqlx::PgPool;
 use tara_auth::Auth;
 use tara_gateway::Gateway;
 use tokio::sync::{Notify, watch};
+use uuid::Uuid;
 
 pub use live::Live;
 pub use routes::router;
@@ -40,7 +41,7 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + S
 /// Where tool calls go. `once` is the same for every try of the same call, so a tool can ignore a repeat.
 pub trait Tools: Send + Sync {
     fn list(&self) -> Vec<ToolSpec>;
-    fn call<'a>(&'a self, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a>;
+    fn call<'a>(&'a self, account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a>;
 }
 
 #[derive(Clone, Debug)]
