@@ -1,0 +1,26 @@
+[package]
+name = "tara-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+dotenvy.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tara-auth.workspace = true
+tara-db.workspace = true
+tara-gateway.workspace = true
+tara-hq.workspace = true
+tara-wallet.workspace = true
+tokio.workspace = true
+tower-http = { version = "0.6", features = ["request-id", "trace"] }
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

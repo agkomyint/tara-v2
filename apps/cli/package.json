@@ -1,0 +1,14 @@
+{
+  "name": "@tara/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "tara": "./src/main.ts" },
+  "scripts": {
+    "start": "bun src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test test"
+  },
+  "dependencies": { "@tara/sdk": "workspace:*" },
+  "devDependencies": { "@types/bun": "^1.3.0", "typescript": "^5" }
+}

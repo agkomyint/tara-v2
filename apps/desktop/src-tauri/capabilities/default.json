@@ -1,0 +1,12 @@
+{
+  "identifier": "default",
+  "description": "The app may open Tara's device approval page in the browser, and nothing else.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "http://localhost:3000/device*" }, { "url": "https://www.taraspace.space/device*" }]
+    }
+  ]
+}

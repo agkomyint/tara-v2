@@ -1,0 +1,76 @@
+// Calls to the core's HQ routes. The core decides what is allowed; the pages only show its answer.
+
+export class HqError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly type?: string,
+  ) {
+    super(message);
+  }
+
+  /** The sign-in is too old for a change. */
+  get needsPasskey() {
+    return this.type === "confirm_passkey";
+  }
+}
+
+export async function hq<T>(path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/hq${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = (data as { error?: { message?: string; type?: string } } | null)?.error;
+    throw new HqError(error?.message ?? "HQ could not be reached.", response.status, error?.type);
+  }
+  return data as T;
+}
+
+export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage";
+
+export type Me = { id: string; email: string; owner: boolean; title: string; permissions: Permission[]; fresh: boolean };
+
+export type Overview = {
+  accounts?: { total: number; new_7d: number; off: number };
+  paid_outstanding?: number;
+  day?: { requests: number; failed: number; spend: number; p95_ms: number; open_holds: number };
+};
+
+export type Account = { id: string; name: string; email: string; role: string; active: boolean; paid: number; created_at: string };
+
+export type AccountDetail = Omit<Account, "paid"> & {
+  api_keys: number;
+  balance: { paid: number; free: number; free_limit: number; free_resets_in: number | null };
+  operations: { kind: string; status: string; charged: number; held: number; at: string }[];
+  requests: { model: string; status: number; latency_ms: number; cost: number | null; at: string }[];
+};
+
+export type Traffic = {
+  models: { model: string; provider: string; requests: number; failed: number; fell_back: number; p95_ms: number; cost: number }[];
+  tools: { uptime_seconds?: number; unauthorized?: number; busy?: number; tools?: Record<string, { calls: number; failures: number; total_ms: number }> };
+};
+
+export type AuditEntry = {
+  id: number;
+  at: string;
+  actor: string;
+  role: string;
+  category: string;
+  action: string;
+  target: string;
+  before: unknown;
+  after: unknown;
+  reason: string;
+  request_id: string | null;
+  address: string | null;
+};
+
+export type StaffMember = { email: string; owner: boolean; roles: string[]; active: boolean; enrolled: boolean; passkeys: number };
+export type Role = { id: string; name: string; permissions: Permission[] };
+export type Roles = { roles: Role[]; permissions: { key: Permission; label: string; sensitive: boolean }[] };
+export type Invite = { email: string; link: string; expires_in_minutes: number };

@@ -1,0 +1,13 @@
+[
+  {
+    "app": "example",
+    "tools": [
+      {
+        "name": "hello",
+        "description": "Replace with a real tool of one of your projects.",
+        "input_schema": { "type": "object", "properties": { "name": { "type": "string" } } },
+        "url": "http://127.0.0.1:9000/hello"
+      }
+    ]
+  }
+]

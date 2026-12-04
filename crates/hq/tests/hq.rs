@@ -1,0 +1,391 @@
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tara_hq::{Hq, Permission, ROUTES, add_owner, router};
+use tokio::sync::{Mutex, MutexGuard};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const ORIGIN: &str = "http://hq.test";
+
+/// Staff are shared state ("is there another owner?"), so these tests run one at a time.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::const_new(());
+
+struct Test {
+    db: PgPool,
+    app: Router,
+    _turn: MutexGuard<'static, ()>,
+}
+
+async fn setup() -> Option<Test> {
+    let turn = ONE_AT_A_TIME.lock().await;
+    let db = tara_db::testing::pool().await?;
+    for sql in ["DELETE FROM core.hq_invite", "DELETE FROM core.staff"] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
+    let app = router(Hq {
+        db: db.clone(),
+        origin: ORIGIN.into(),
+        address_header: None,
+        tools: Arc::new(|| json!({})),
+    });
+    Some(Test { db, app, _turn: turn })
+}
+
+#[derive(Clone)]
+struct Person {
+    id: Uuid,
+    email: String,
+    token: String,
+}
+
+impl Person {
+    fn cookie(&self) -> String {
+        format!("tara-hq.session_token={}.signature", self.token)
+    }
+}
+
+impl Test {
+    async fn user(&self) -> (Uuid, String) {
+        let id = Uuid::new_v4();
+        let email = format!("{}@work.test", id.simple());
+        sqlx::query("INSERT INTO public.\"user\" (id, name, email) VALUES ($1, 'Test', $2)")
+            .bind(id)
+            .bind(&email)
+            .execute(&self.db)
+            .await
+            .unwrap();
+        (id, email)
+    }
+
+    /// A session as the auth service saves it, signed in `age` minutes ago. `table` is HQ's or the main site's.
+    async fn session_in(&self, table: &str, user: Uuid, age: i32) -> String {
+        let token = Uuid::new_v4().simple().to_string();
+        let insert = format!(
+            "INSERT INTO public.{table} (id, user_id, token, expires_at, created_at)
+             VALUES ($1, $2, $3, now() + interval '1 hour', now() - make_interval(mins => $4))"
+        );
+        sqlx::query(&insert)
+            .bind(Uuid::new_v4())
+            .bind(user)
+            .bind(&token)
+            .bind(age)
+            .execute(&self.db)
+            .await
+            .unwrap();
+        token
+    }
+
+    async fn session(&self, user: Uuid, age: i32) -> String {
+        self.session_in("hq_session", user, age).await
+    }
+
+    async fn role(&self, name: &str) -> Uuid {
+        sqlx::query_scalar("SELECT id FROM core.role WHERE name = $1 AND archived_at IS NULL")
+            .bind(name)
+            .fetch_one(&self.db)
+            .await
+            .unwrap()
+    }
+
+    async fn staff(&self, owner: bool, roles: &[Uuid]) -> Person {
+        let (id, email) = self.user().await;
+        sqlx::query("INSERT INTO core.staff (email, owner, roles, user_id) VALUES ($1, $2, $3, $4)")
+            .bind(&email)
+            .bind(owner)
+            .bind(roles)
+            .bind(id)
+            .execute(&self.db)
+            .await
+            .unwrap();
+        let token = self.session(id, 0).await;
+        Person { id, email, token }
+    }
+
+    async fn send(&self, method: &str, path: &str, cookie: &str, origin: Option<&str>, body: Value) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header("cookie", cookie)
+            .header("content-type", "application/json");
+        if let Some(origin) = origin {
+            request = request.header("origin", origin);
+        }
+        let response = self.app.clone().oneshot(request.body(Body::from(body.to_string())).unwrap()).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 1_000_000).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    async fn get(&self, who: &Person, path: &str) -> (StatusCode, Value) {
+        self.send("GET", path, &who.cookie(), None, Value::Null).await
+    }
+
+    async fn post(&self, who: &Person, path: &str, body: Value) -> (StatusCode, Value) {
+        self.send("POST", path, &who.cookie(), Some(ORIGIN), body).await
+    }
+
+    async fn paid(&self, account: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT coalesce((SELECT paid FROM core.wallet WHERE account_id = $1), 0)")
+            .bind(account)
+            .fetch_one(&self.db)
+            .await
+            .unwrap()
+    }
+}
+
+fn grant(amount: i64) -> Value {
+    json!({ "amount": amount, "reason": "paid by bank transfer", "key": Uuid::new_v4() })
+}
+
+#[tokio::test]
+async fn every_route_allows_exactly_who_it_lists() {
+    let Some(t) = setup().await else { return };
+    let finance = t.role("Finance").await;
+    let support = t.role("Support").await;
+    let operations = t.role("Operations").await;
+    use Permission::*;
+    let people = [
+        (t.staff(true, &[]).await, None),
+        (t.staff(false, &[finance]).await, Some(vec![SeeAccounts, AddCredit, SeeMoneyLog])),
+        (t.staff(false, &[support]).await, Some(vec![SeeAccounts, DisableAccounts])),
+        (t.staff(false, &[operations]).await, Some(vec![SeeTraffic])),
+        (t.staff(false, &[]).await, Some(vec![])),
+    ];
+    for access in ROUTES {
+        let path = access.path.replace("{id}", &Uuid::new_v4().to_string());
+        let body = json!({});
+        let (anonymous, _) = t.send(access.method, &path, "", Some(ORIGIN), body.clone()).await;
+        assert_eq!(anonymous, StatusCode::UNAUTHORIZED, "{} {path}", access.method);
+        for (person, held) in &people {
+            let allowed = match held {
+                None => true,
+                // The log is open to either kind of log permission.
+                Some(held) if access.path == "/hq/audit" => held.contains(&SeeMoneyLog) || held.contains(&SeeAuditLog),
+                Some(held) => access.permission == SignedIn || held.contains(&access.permission),
+            };
+            let (status, _) = t.send(access.method, &path, &person.cookie(), Some(ORIGIN), body.clone()).await;
+            assert_eq!(status != StatusCode::FORBIDDEN, allowed, "{} {path} {held:?} -> {status}", access.method);
+            assert_ne!(status, StatusCode::UNAUTHORIZED, "{} {path}", access.method);
+            assert!(!status.is_server_error(), "{} {path} -> {status}", access.method);
+        }
+    }
+}
+
+#[tokio::test]
+async fn only_a_staff_session_made_at_hq_gets_in() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    assert_eq!(t.get(&owner, "/hq/me").await.0, StatusCode::OK);
+
+    let from_main_site = t.session_in("\"session\"", owner.id, 0).await;
+    let main = Person {
+        token: from_main_site,
+        ..owner.clone()
+    };
+    assert_eq!(t.get(&main, "/hq/me").await.0, StatusCode::UNAUTHORIZED);
+    let (bearer_only, _) = t
+        .send("GET", "/hq/me", &format!("tara.session_token={}.x", owner.token), None, Value::Null)
+        .await;
+    assert_eq!(bearer_only, StatusCode::UNAUTHORIZED);
+
+    let (id, _) = t.user().await;
+    let stranger = Person {
+        id,
+        email: String::new(),
+        token: t.session(id, 0).await,
+    };
+    assert_eq!(t.get(&stranger, "/hq/me").await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_change_needs_hqs_own_page_and_a_recent_passkey() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    let (customer, _) = t.user().await;
+    let path = format!("/hq/accounts/{customer}/credit");
+    for origin in [None, Some("https://elsewhere.test")] {
+        let (status, _) = t.send("POST", &path, &owner.cookie(), origin, grant(1000)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let old = Person {
+        token: t.session(owner.id, 20).await,
+        ..owner.clone()
+    };
+    assert_eq!(t.get(&old, "/hq/me").await.0, StatusCode::OK);
+    let (status, body) = t.post(&old, &path, grant(1000)).await;
+    assert_eq!((status, body["error"]["type"].as_str()), (StatusCode::FORBIDDEN, Some("confirm_passkey")));
+    assert_eq!(t.paid(customer).await, 0);
+}
+
+#[tokio::test]
+async fn credit_is_added_once_with_an_audit_row_and_within_limits() {
+    let Some(t) = setup().await else { return };
+    let finance = t.role("Finance").await;
+    let owner = t.staff(true, &[]).await;
+    let clerk = t.staff(false, &[finance]).await;
+    let (customer, _) = t.user().await;
+    let path = format!("/hq/accounts/{customer}/credit");
+
+    let once = grant(25_000);
+    assert_eq!(t.post(&clerk, &path, once.clone()).await.1["added"], true);
+    assert_eq!(t.post(&clerk, &path, once).await.1["added"], false);
+    assert_eq!(t.paid(customer).await, 25_000);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM core.audit WHERE action = 'credit.add' AND target = $1")
+        .bind(customer.to_string())
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
+
+    let no_reason = json!({ "amount": 1000, "reason": " ", "key": Uuid::new_v4() });
+    for body in [no_reason, grant(0), grant(100_001), grant(-5)] {
+        assert_eq!(t.post(&clerk, &path, body).await.0, StatusCode::BAD_REQUEST);
+    }
+    // $500 a day: $25 so far, then four of $100, and the fifth is over.
+    for _ in 0..4 {
+        assert_eq!(t.post(&clerk, &path, grant(100_000)).await.0, StatusCode::OK);
+    }
+    assert_eq!(t.post(&clerk, &path, grant(100_000)).await.0, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(t.paid(customer).await, 425_000);
+
+    let themselves = format!("/hq/accounts/{}/credit", clerk.id);
+    assert_eq!(t.post(&clerk, &themselves, grant(1000)).await.0, StatusCode::FORBIDDEN);
+    let own = format!("/hq/accounts/{}/credit", owner.id);
+    assert_eq!(t.post(&owner, &own, grant(1000)).await.0, StatusCode::OK);
+    let (missing, _) = t.post(&clerk, &format!("/hq/accounts/{}/credit", Uuid::new_v4()), grant(1000)).await;
+    assert_eq!(missing, StatusCode::NOT_FOUND);
+
+    let (_, account) = t.get(&clerk, &format!("/hq/accounts/{customer}")).await;
+    assert_eq!(account["balance"]["paid"], 425_000);
+    let (_, log) = t.get(&clerk, "/hq/audit").await;
+    assert!(log["entries"].as_array().unwrap().iter().all(|e| e["category"] == "money"));
+
+    for sql in ["UPDATE core.audit SET reason = 'changed'", "DELETE FROM core.audit", "TRUNCATE core.audit"] {
+        assert!(sqlx::query(sql).execute(&t.db).await.is_err(), "{sql}");
+    }
+}
+
+#[tokio::test]
+async fn turning_an_account_off_is_recorded() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    let (customer, email) = t.user().await;
+    let path = format!("/hq/accounts/{customer}/active");
+    let (status, _) = t.post(&owner, &path, json!({ "active": false, "reason": "spam reports" })).await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, found) = t.get(&owner, &format!("/hq/accounts?q={email}")).await;
+    assert_eq!(found["accounts"][0]["active"], false);
+    let (_, log) = t.get(&owner, "/hq/audit").await;
+    assert_eq!(log["entries"][0]["action"], "account.disable");
+    let own = format!("/hq/accounts/{}/active", owner.id);
+    let (status, _) = t.post(&owner, &own, json!({ "active": false, "reason": "by mistake" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn removing_someone_ends_their_sessions_for_good() {
+    let Some(t) = setup().await else { return };
+    let support = t.role("Support").await;
+    let owner = t.staff(true, &[]).await;
+    let person = t.staff(false, &[support]).await;
+    let remove = json!({ "email": person.email, "reason": "left the team" });
+    assert_eq!(t.post(&owner, "/hq/staff/remove", remove).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(t.get(&person, "/hq/me").await.0, StatusCode::FORBIDDEN);
+
+    let back = json!({ "email": person.email, "roles": [support], "reason": "came back" });
+    assert_eq!(t.post(&owner, "/hq/staff", back).await.0, StatusCode::OK);
+    assert_eq!(t.get(&person, "/hq/me").await.0, StatusCode::FORBIDDEN);
+    let again = Person {
+        token: t.session(person.id, 0).await,
+        ..person
+    };
+    assert_eq!(t.get(&again, "/hq/me").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn roles_are_made_by_owners_and_nobody_gives_more_than_they_hold() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    let name = format!("Lead {}", &Uuid::new_v4().simple().to_string()[..8]);
+    let (status, made) = t
+        .post(
+            &owner,
+            "/hq/roles",
+            json!({ "name": name, "permissions": ["staff.manage", "accounts.see"], "reason": "team lead" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let lead_role = Uuid::parse_str(made["id"].as_str().unwrap()).unwrap();
+    let lead = t.staff(false, &[lead_role]).await;
+
+    let (status, _) = t
+        .post(&lead, "/hq/roles", json!({ "name": "Mine", "permissions": [], "reason": "try it" }))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = t
+        .post(&owner, "/hq/roles", json!({ "name": "Bad", "permissions": ["owner"], "reason": "try it" }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let finance = t.role("Finance").await;
+    for body in [
+        json!({ "email": "new@work.test", "owner": true, "reason": "promotion" }),
+        json!({ "email": "new@work.test", "roles": [finance], "reason": "more than I hold" }),
+        json!({ "email": owner.email, "reason": "take the owner's access" }),
+    ] {
+        assert_eq!(t.post(&lead, "/hq/staff", body.clone()).await.0, StatusCode::FORBIDDEN, "{body}");
+    }
+    let own = json!({ "email": lead.email, "owner": true, "reason": "myself" });
+    assert_eq!(t.post(&lead, "/hq/staff", own).await.0, StatusCode::BAD_REQUEST);
+    let remove = json!({ "email": owner.email, "reason": "remove the owner" });
+    assert_eq!(t.post(&lead, "/hq/staff/remove", remove).await.0, StatusCode::FORBIDDEN);
+
+    let (status, saved) = t
+        .post(
+            &lead,
+            "/hq/staff",
+            json!({ "email": " New@Work.Test ", "roles": [lead_role], "reason": "second lead" }),
+        )
+        .await;
+    assert_eq!((status, saved["invite"]["email"].as_str()), (StatusCode::OK, Some("new@work.test")));
+    assert!(saved["invite"]["link"].as_str().unwrap().starts_with("http://hq.test/enroll#"));
+
+    // Archiving a role takes its permissions away at once.
+    let archive = json!({ "id": lead_role, "name": name, "permissions": [], "archived": true, "reason": "not needed" });
+    assert_eq!(t.post(&owner, "/hq/roles", archive).await.0, StatusCode::OK);
+    assert_eq!(t.get(&lead, "/hq/staff").await.0, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn hq_keeps_an_owner_and_the_command_brings_one_back() {
+    let Some(t) = setup().await else { return };
+    let first = t.staff(true, &[]).await;
+    let second = t.staff(true, &[]).await;
+    let remove = |who: &Person| json!({ "email": who.email, "reason": "handing over" });
+    assert_eq!(t.post(&first, "/hq/staff/remove", remove(&second)).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(t.get(&second, "/hq/me").await.0, StatusCode::FORBIDDEN);
+    // Nobody removes themselves, so the last owner stays.
+    assert_eq!(t.post(&first, "/hq/staff/remove", remove(&first)).await.0, StatusCode::BAD_REQUEST);
+
+    let invite = add_owner(&t.db, ORIGIN, &second.email).await.unwrap();
+    let token = invite.link.split_once('#').unwrap().1;
+    let stored: String = sqlx::query_scalar("SELECT token_hash FROM core.hq_invite WHERE email = $1")
+        .bind(&second.email)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 64);
+    assert_ne!(stored, token);
+    let again = Person {
+        token: t.session(second.id, 0).await,
+        ..second
+    };
+    assert_eq!(t.get(&again, "/hq/me").await.1["owner"], true);
+}

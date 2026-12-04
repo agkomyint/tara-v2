@@ -1,0 +1,13 @@
+/* System colours follow the computer's light or dark mode. */
+:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
+body { margin: 0; background: Canvas; color: CanvasText; }
+main { max-width: 640px; margin: 0 auto; padding: 24px; }
+h1 { font-size: 22px; font-weight: 500; }
+h2 { font-size: 15px; font-weight: 600; margin-top: 28px; }
+ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
+input, button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; }
+button { cursor: pointer; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.code { font: 24px ui-monospace, monospace; letter-spacing: 0.2em; }
+.error { color: #c0392b; }

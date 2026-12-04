@@ -1,0 +1,44 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { ShoppingBag, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { SidebarMark } from "@/components/brand/sidebar-mark";
+import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
+
+/**
+ * Header and scroll body for non-chat pages. The sidebar lives in the shell, not here.
+ * `title` is the page's only title (its h1): pages do not repeat it in their body.
+ */
+export function WorkspacePage({ title, balance, actions, children }: { title: string; balance?: number; actions?: ReactNode; children: ReactNode }) {
+  const sidebar = useSidebar();
+  const pathname = usePathname();
+  const showShop = balance !== undefined && pathname.startsWith("/bag") && pathname !== "/bag/store";
+  return <div className="relative flex h-full min-h-0 flex-col">
+    <header className="flex h-14 shrink-0 items-center px-3 sm:px-5">
+      <div className="flex min-w-0 items-center gap-2">
+        <Button type="button" variant="ghost" size="icon-sm" className="group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8" aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
+          <SidebarMark />
+        </Button>
+        <h1 className="truncate text-sm font-medium">{title}</h1>
+      </div>
+      <div className="ml-auto flex items-center gap-2">{actions}
+      {balance === undefined ? null : <Link href="/bag/points" className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3 text-sm font-medium tabular-nums hover:bg-muted" aria-label={`Tarapoints: ${balance.toLocaleString()}. View activity`}><Sparkles className="size-3.5 text-accent" aria-hidden="true" /><span className="hidden sm:inline">Tarapoints</span>{balance.toLocaleString()}</Link>}
+      {showShop ? <Button nativeButton={false} render={<Link href="/bag/store" prefetch={true} />} variant="accent" size="sm" className="h-8 gap-1.5 rounded-full px-3"><ShoppingBag className="size-3.5" aria-hidden="true" />Shop</Button> : null}</div>
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+    {sidebar.open ? <button type="button" aria-label="Close chat sidebar" className="fixed inset-0 z-[49] hidden cursor-default bg-foreground/15 backdrop-blur-[1px] md:block" onClick={() => sidebar.setOpen(false)} /> : null}
+  </div>;
+}
+
+/** In-shell loading state: the header stays, only the body is a placeholder. */
+export function WorkspacePageSkeleton({ title, narrow = false }: { title: string; narrow?: boolean }) {
+  return <WorkspacePage title={title}>
+    <div className={`mx-auto mt-4 w-full space-y-4 px-4 sm:px-6 ${narrow ? "max-w-5xl" : "max-w-4xl"}`} aria-busy="true">
+      <div className="h-72 animate-pulse rounded-2xl border border-border bg-card" />
+    </div>
+  </WorkspacePage>;
+}

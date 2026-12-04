@@ -1,0 +1,20 @@
+{
+  "name": "tara-v2",
+  "private": true,
+  "workspaces": ["apps/web", "apps/cli", "apps/desktop", "services/api", "packages/*"],
+  "scripts": {
+    "dev:web": "bun run --cwd apps/web dev",
+    "dev:api": "bun run --cwd services/api dev",
+    "dev:desktop": "bun run --cwd apps/desktop dev",
+    "tara": "bun apps/cli/src/main.ts",
+    "dev:core": "cargo run -p tara-core",
+    "db:migrate": "bun run --cwd services/api db:migrate && cargo run -p tara-core -- migrate",
+    "test": "bun test packages services/api/test apps/cli/test apps/web/test && cargo test",
+    "typecheck": "bun run --filter '*' typecheck",
+    "lint": "bun run --filter '*' lint && cargo clippy --all-targets -- -D warnings",
+    "build": "bun run --filter '*' build && cargo build"
+  },
+  "packageManager": "bun@1.4.4",
+  "overrides": { "esbuild": "^0.25.12" },
+  "trustedDependencies": ["sharp", "unrs-resolver"]
+}

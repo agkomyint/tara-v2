@@ -1,0 +1,638 @@
+{
+  "disabled_providers": [],
+  "providers": {
+    "bedrock": {
+      "api": "bedrock"
+    },
+    "nvidia": {
+      "base_url": "https://integrate.api.nvidia.com/v1"
+    },
+    "openai": {
+      "base_url": "https://api.openai.com/v1"
+    },
+    "openrouter": {
+      "base_url": "https://openrouter.ai/api/v1"
+    },
+    "modal_tara_c1": {
+      "base_url": "https://myintkoaung4--tara-models-serve.us-east.modal.run/v1",
+      "first_byte_timeout_secs": 240,
+      "serverless": true
+    },
+    "modal_tara_c1_pro": {
+      "base_url": "https://myintkoaung4--tara-models-serve.us-east.modal.run/v1",
+      "first_byte_timeout_secs": 240,
+      "serverless": true
+    }
+  },
+  "prices": {
+    "glm-5": {
+      "input_usd_per_million": "1.1500",
+      "output_usd_per_million": "3.6800",
+      "request_millicredits": null
+    },
+    "glm-4.7-flash": {
+      "input_usd_per_million": "0.0805",
+      "output_usd_per_million": "0.4600",
+      "request_millicredits": null
+    },
+    "kimi-k3": {
+      "input_usd_per_million": "3.4500",
+      "output_usd_per_million": "17.2500",
+      "request_millicredits": null
+    },
+    "kimi-k2.5": {
+      "input_usd_per_million": "0.6900",
+      "output_usd_per_million": "3.4500",
+      "request_millicredits": null
+    },
+    "nova-2-lite": {
+      "input_usd_per_million": "0.3795",
+      "output_usd_per_million": "3.1625",
+      "request_millicredits": null
+    },
+    "nova-micro": {
+      "input_usd_per_million": "0.0403",
+      "output_usd_per_million": "0.1610",
+      "request_millicredits": null
+    },
+    "nova-lite": {
+      "input_usd_per_million": "0.0690",
+      "output_usd_per_million": "0.2760",
+      "request_millicredits": null
+    },
+    "nova-pro": {
+      "input_usd_per_million": "0.9200",
+      "output_usd_per_million": "3.6800",
+      "request_millicredits": null
+    },
+    "titan-embed-text-v2": {
+      "input_usd_per_million": "0.0230",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "cohere-embed-english-v3": {
+      "input_usd_per_million": "0.1150",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "cohere-embed-multilingual-v3": {
+      "input_usd_per_million": "0.1150",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "cohere-embed-v4": {
+      "input_usd_per_million": "0.1380",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "cohere-rerank-3.5": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 3
+    },
+    "stable-image-remove-background": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-erase-object": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-inpaint": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-outpaint": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 69
+    },
+    "stable-image-search-replace": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-search-recolor": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-style-transfer": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 92
+    },
+    "stable-image-fast-upscale": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 35
+    },
+    "stable-image-conservative-upscale": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 460
+    },
+    "stable-image-creative-upscale": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 690
+    },
+    "stable-image-control-sketch": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-control-structure": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "stable-image-style-guide": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 81
+    },
+    "nemotron-3-ultra-550b": {
+      "input_usd_per_million": "0.5750",
+      "output_usd_per_million": "2.5300",
+      "request_millicredits": null
+    },
+    "nemotron-3.5-super-vl-120b": {
+      "input_usd_per_million": "0.1725",
+      "output_usd_per_million": "0.5750",
+      "request_millicredits": null
+    },
+    "nemotron-3.5-lightning-30b": {
+      "input_usd_per_million": "0.0920",
+      "output_usd_per_million": "0.2300",
+      "request_millicredits": null
+    },
+    "tara-c1": {
+      "input_usd_per_million": "0.9000",
+      "output_usd_per_million": "16.5000",
+      "request_millicredits": null
+    },
+    "tara-c1-pro": {
+      "input_usd_per_million": "0.6000",
+      "output_usd_per_million": "8.5000",
+      "request_millicredits": null
+    }
+  },
+  "routes": [
+    {
+      "alias": "glm-5",
+      "provider": "bedrock",
+      "upstream_model": "zai.glm-5",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
+          "input": "1.00",
+          "output": "3.20"
+        }
+      ]
+    },
+    {
+      "alias": "glm-4.7-flash",
+      "provider": "bedrock",
+      "upstream_model": "zai.glm-4.7-flash",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
+          "input": "0.07",
+          "output": "0.40"
+        }
+      ]
+    },
+    {
+      "alias": "kimi-k3",
+      "provider": "bedrock",
+      "upstream_model": "global.moonshotai.kimi-k3",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, global inference, us-east-1 (AWS Price List API, checked 2026-12-01)",
+          "input": "3.00",
+          "output": "15.00"
+        }
+      ]
+    },
+    {
+      "alias": "kimi-k2.5",
+      "provider": "bedrock",
+      "upstream_model": "moonshotai.kimi-k2.5",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
+          "input": "0.60",
+          "output": "3.00"
+        }
+      ]
+    },
+    {
+      "alias": "nova-2-lite",
+      "provider": "bedrock",
+      "upstream_model": "global.amazon.nova-2-lite-v1:0",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
+          "input": "0.33",
+          "output": "2.75"
+        }
+      ]
+    },
+    {
+      "alias": "nova-micro",
+      "provider": "bedrock",
+      "upstream_model": "amazon.nova-micro-v1:0",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
+          "input": "0.035",
+          "output": "0.14"
+        }
+      ]
+    },
+    {
+      "alias": "nova-lite",
+      "provider": "bedrock",
+      "upstream_model": "amazon.nova-lite-v1:0",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
+          "input": "0.06",
+          "output": "0.24"
+        }
+      ]
+    },
+    {
+      "alias": "nova-pro",
+      "provider": "bedrock",
+      "upstream_model": "amazon.nova-pro-v1:0",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
+          "input": "0.80",
+          "output": "3.20"
+        }
+      ]
+    },
+    {
+      "alias": "titan-embed-text-v2",
+      "provider": "bedrock",
+      "upstream_model": "amazon.titan-embed-text-v2:0",
+      "kind": "embedding",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1, per 1M input tokens (AWS Price List API, checked 2026-11-24)",
+          "input": "0.02",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "cohere-embed-english-v3",
+      "provider": "bedrock",
+      "upstream_model": "cohere.embed-english-v3",
+      "kind": "embedding",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1, per 1M input tokens (AWS Price List API, checked 2026-11-24)",
+          "input": "0.10",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "cohere-embed-multilingual-v3",
+      "provider": "bedrock",
+      "upstream_model": "cohere.embed-multilingual-v3",
+      "kind": "embedding",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1, per 1M input tokens (AWS Price List API, checked 2026-11-24)",
+          "input": "0.10",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "cohere-embed-v4",
+      "provider": "bedrock",
+      "upstream_model": "cohere.embed-v4:0",
+      "kind": "embedding",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand, us-east-1, per 1M input tokens (AWS Price List API, checked 2026-11-24)",
+          "input": "0.12",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "cohere-rerank-3.5",
+      "provider": "bedrock",
+      "upstream_model": "cohere.rerank-v3-5:0",
+      "kind": "rerank",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $2.00 per 1,000 searches, 100 documents per search (AWS Price List API: $0.002 per search unit, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-remove-background",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-remove-background-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-erase-object",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-erase-object-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-inpaint",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-inpaint-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-outpaint",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-outpaint-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.06 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-search-replace",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-search-replace-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-search-recolor",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-search-recolor-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-style-transfer",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-style-transfer-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.08 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-fast-upscale",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-fast-upscale-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.03 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-conservative-upscale",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-conservative-upscale-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.40 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-creative-upscale",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-creative-upscale-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.60 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-control-sketch",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-control-sketch-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-control-structure",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-control-structure-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "stable-image-style-guide",
+      "provider": "bedrock",
+      "upstream_model": "us.stability.stable-image-style-guide-v1:0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "AWS Bedrock on-demand: $0.07 per image (AWS Price List API, us-east-1, checked 2026-11-24)",
+          "input": "0",
+          "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "nemotron-3-ultra-550b",
+      "provider": "nvidia",
+      "upstream_model": "nvidia/nemotron-3-ultra-550b-a55b",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
+          "input": "0.00",
+          "output": "0.00"
+        }
+      ]
+    },
+    {
+      "alias": "nemotron-3.5-super-vl-120b",
+      "provider": "nvidia",
+      "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
+          "input": "0.00",
+          "output": "0.00"
+        }
+      ]
+    },
+    {
+      "alias": "nemotron-3.5-lightning-30b",
+      "provider": "nvidia",
+      "upstream_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
+          "input": "0.00",
+          "output": "0.00"
+        }
+      ]
+    },
+    {
+      "alias": "tara-c1",
+      "provider": "modal_tara_c1",
+      "upstream_model": "tara-c1",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Self-hosted on Modal: Unified A100-80GB ($2.50/h active, $0 idle), 128K context",
+          "input": "0.75",
+          "output": "14.50"
+        }
+      ]
+    },
+    {
+      "alias": "tara-c1-pro",
+      "provider": "modal_tara_c1_pro",
+      "upstream_model": "tara-c1-pro",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Self-hosted on Modal: Unified A100-80GB ($2.50/h active, $0 idle), 128K context",
+          "input": "0.50",
+          "output": "7.50"
+        }
+      ]
+    }
+  ]
+}

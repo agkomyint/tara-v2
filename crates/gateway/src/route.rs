@@ -1,0 +1,165 @@
+//! Sends one chat request through a model's providers: best route first, falling back on provider faults.
+//! Adapted from akmrouter's `chat_routed`.
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use serde_json::{Value, json};
+use tara_db::{Error, StatusCode, bad};
+
+use crate::{Gateway, bedrock, record};
+
+/// A streamed answer sends its headers as soon as the provider starts, so a long wait means it is stuck.
+const STREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A successful answer, in the OpenAI format whatever the provider speaks.
+pub struct Answer {
+    pub status: u16,
+    pub body: Body,
+}
+
+/// Tries the routes of `record.model` and fills `record` with what happened, success or not.
+pub async fn send(gateway: &Gateway, mut body: Value, record: &mut record::Generation, started: Instant) -> Result<Answer, Error> {
+    let model = record.model.clone();
+    let streamed = record.streamed;
+    for route in gateway.health.order(gateway.routes_for(&model)) {
+        let Some(provider) = gateway.provider(&route.provider) else { continue };
+        record.attempts += 1;
+        record.provider = Some(route.provider.clone());
+        record.upstream_model = Some(route.upstream_model.clone());
+        body["model"] = json!(route.upstream_model);
+        let attempt_started = Instant::now();
+        let request = if provider.native {
+            let converse = bedrock::to_converse(&body).map_err(|message| bad(&message))?;
+            gateway
+                .client
+                .post(bedrock::url(&provider.base, &route.upstream_model, streamed))
+                .json(&converse)
+        } else {
+            gateway
+                .client
+                .post(format!("{}/chat/completions", provider.base.trim_end_matches('/')))
+                .json(&body)
+        };
+        let request = request.bearer_auth(&provider.key);
+        // A cold-starting provider gets its own first-byte budget, and a longer whole-request timeout with it.
+        let request = match provider.first_byte_timeout {
+            Some(wait) => request.timeout(wait + Duration::from_secs(150)),
+            None => request,
+        };
+        let response = if streamed {
+            tokio::time::timeout(provider.first_byte_timeout.unwrap_or(STREAM_HEADER_TIMEOUT), request.send())
+                .await
+                .ok()
+        } else {
+            Some(request.send().await)
+        };
+        let ttfb = attempt_started.elapsed().as_millis() as i64;
+        let (upstream, status, error, request_id, timed_out) = match response {
+            None => (None, 504, Some("timeout waiting for first byte".to_string()), None, true),
+            Some(Err(e)) => {
+                let kind = if e.is_timeout() {
+                    "timeout"
+                } else if e.is_connect() {
+                    "connection failed"
+                } else {
+                    "network error"
+                };
+                (None, 502, Some(kind.to_string()), None, e.is_timeout() || e.is_connect())
+            }
+            Some(Ok(up)) => {
+                let status = up.status().as_u16();
+                let id = provider_request_id(up.headers());
+                if up.status().is_success() {
+                    (Some(up), status, None, id, false)
+                } else {
+                    let text: String = up.text().await.unwrap_or_default().chars().take(300).collect();
+                    (None, status, Some(format!("HTTP {status}: {text}")), id, false)
+                }
+            }
+        };
+        // A 4xx other than auth, billing and rate limits means the request was bad, not the provider.
+        let provider_fault = upstream.is_none() && matches!(status, 401 | 402 | 403 | 429 | 500..=599);
+        // A scale-to-zero provider that merely timed out is waking up: leave its health alone.
+        if !(provider.serverless && timed_out) {
+            gateway.health.record(route, !provider_fault, ttfb);
+        }
+        record::attempt(
+            &gateway.db,
+            record::Attempt {
+                generation: record.id,
+                attempt: record.attempts,
+                provider: route.provider.clone(),
+                upstream_model: route.upstream_model.clone(),
+                status,
+                ttfb_ms: ttfb,
+                error: error.clone(),
+                provider_request_id: request_id.clone(),
+            },
+        );
+        record.status = status;
+        record.error = error;
+        record.provider_request_id = request_id;
+        record.latency_ms = started.elapsed().as_millis() as i64;
+        let Some(up) = upstream else {
+            if provider_fault {
+                continue;
+            }
+            return Err(Error(
+                StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
+                "The provider rejected the request. Check the model and parameters.".into(),
+            ));
+        };
+        record.ttfb_ms = Some(record.latency_ms);
+        let body = match (provider.native, streamed) {
+            (false, true) => Body::from_stream(ensure_done(up.bytes_stream())),
+            (false, false) => Body::from_stream(up.bytes_stream()),
+            (true, true) => Body::from_stream(bedrock::translate_stream(up.bytes_stream(), &model)),
+            (true, false) => {
+                let unreadable = || Error(StatusCode::BAD_GATEWAY, "The provider returned an unreadable response.".into());
+                let bytes = up.bytes().await.map_err(|_| unreadable())?;
+                let converse: Value = serde_json::from_slice(&bytes).map_err(|_| unreadable())?;
+                Body::from(bedrock::from_converse(&converse, &model).to_string())
+            }
+        };
+        return Ok(Answer { status, body });
+    }
+    record.status = 502;
+    record.latency_ms = started.elapsed().as_millis() as i64;
+    record.error.get_or_insert_with(|| "no configured provider".into());
+    Err(Error(StatusCode::BAD_GATEWAY, "This model is unavailable right now. Try again shortly.".into()))
+}
+
+/// Appends `data: [DONE]` when a provider ends its stream without it.
+fn ensure_done<S>(up: S) -> impl futures_util::Stream<Item = Result<bytes::Bytes, reqwest::Error>>
+where
+    S: futures_util::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Unpin,
+{
+    use futures_util::StreamExt;
+    futures_util::stream::unfold((up, Vec::<u8>::new(), false), |(mut up, mut tail, finished)| async move {
+        if finished {
+            return None;
+        }
+        match up.next().await {
+            Some(Ok(chunk)) => {
+                tail.extend_from_slice(&chunk);
+                if tail.len() > 64 {
+                    tail.drain(..tail.len() - 64);
+                }
+                Some((Ok(chunk), (up, tail, false)))
+            }
+            Some(Err(error)) => Some((Err(error), (up, tail, true))),
+            None if String::from_utf8_lossy(&tail).contains("[DONE]") => None,
+            None => Some((Ok(bytes::Bytes::from_static(b"data: [DONE]\n\n")), (up, tail, true))),
+        }
+    })
+}
+
+/// The provider's own id for a call, so a charge or an error can be matched to its logs.
+fn provider_request_id(headers: &reqwest::header::HeaderMap) -> Option<String> {
+    ["x-amzn-requestid", "x-request-id", "request-id", "x-goog-request-id"]
+        .iter()
+        .find_map(|name| headers.get(*name))
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.chars().filter(|c| !c.is_control()).take(128).collect::<String>())
+        .filter(|value| !value.is_empty())
+}

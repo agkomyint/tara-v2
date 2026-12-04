@@ -1,0 +1,75 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { Ellipsis, LoaderCircle } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { newestFirst, type ChatSession } from "@/lib/chat/sessions";
+import { useWorkspaceStore } from "@/stores/workspace-store";
+
+/** The sessions, newest first, with rename and delete. */
+export function SessionList({ activeId, onNavigate, onDeleted }: { activeId?: string; onNavigate: () => void; onDeleted: (id: string) => void }) {
+  const sessions = useWorkspaceStore((state) => state.sessions);
+  const workingIds = useWorkspaceStore((state) => state.workingIds);
+  const rename = useWorkspaceStore((state) => state.rename);
+  const remove = useWorkspaceStore((state) => state.remove);
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<ChatSession | null>(null);
+  const [deleting, setDeleting] = useState<ChatSession | null>(null);
+  const [name, setName] = useState("");
+
+  const saveName = (event: FormEvent) => {
+    event.preventDefault();
+    if (!renaming || !name.trim()) return;
+    rename(renaming.id, name);
+    setRenaming(null);
+  };
+
+  return <>
+    <SidebarMenu>{newestFirst(sessions).map((session) => <SidebarMenuItem key={session.id} data-active={activeId === session.id} className="flex flex-wrap items-center rounded-lg data-[active=true]:bg-sidebar-accent">
+      <SidebarMenuButton className="h-10 min-w-0 flex-1 rounded-lg px-3 text-[15px] sm:h-8 sm:text-sm" render={<Link href={`/chat/${session.id}`} onClick={onNavigate} aria-current={activeId === session.id ? "page" : undefined} />}>
+        <span className="min-w-0 flex-1 truncate">{session.title}</span>
+        {workingIds.includes(session.id) ? <LoaderCircle className="ml-auto size-3.5 shrink-0 animate-spin text-accent" aria-label="Tara is working" /> : null}
+      </SidebarMenuButton>
+      <button type="button" aria-label={`More options for ${session.title}`} aria-expanded={menuId === session.id} onClick={() => setMenuId(menuId === session.id ? null : session.id)} className="mr-1 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring sm:size-8">
+        <Ellipsis className="size-4" aria-hidden="true" />
+      </button>
+      {menuId === session.id ? <div role="menu" className="absolute right-1 top-full z-50 mt-1 w-44 rounded-lg border border-sidebar-border bg-sidebar p-1 shadow-lg">
+        <MenuAction onClick={() => { setName(session.title); setRenaming(session); setMenuId(null); }}>Rename</MenuAction>
+        <MenuAction onClick={() => { setDeleting(session); setMenuId(null); }}>Delete</MenuAction>
+      </div> : null}
+    </SidebarMenuItem>)}</SidebarMenu>
+    {sessions.length === 0 ? <p className="px-2 py-2 text-xs leading-5 text-muted-foreground">Your conversations will appear here.</p> : null}
+
+    <Dialog open={renaming !== null} onOpenChange={(open) => { if (!open) setRenaming(null); }}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader><DialogTitle>Rename session</DialogTitle></DialogHeader>
+        <form onSubmit={saveName} className="space-y-4">
+          <Input autoFocus aria-label="Session title" maxLength={160} value={name} onChange={(event) => setName(event.target.value)} />
+          <DialogFooter><Button type="submit" variant="accent" disabled={!name.trim()}>Save name</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Delete this session?</DialogTitle>
+          <DialogDescription>This will permanently delete “{deleting?.title}” and its messages.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button type="button" variant="destructive" onClick={() => { if (!deleting) return; remove(deleting.id); onDeleted(deleting.id); setDeleting(null); }}>Delete session</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
+function MenuAction({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+  return <button type="button" role="menuitem" onClick={onClick} className="flex min-h-10 w-full items-center rounded-md px-2 text-left text-sm hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring sm:min-h-8 sm:text-xs">{children}</button>;
+}

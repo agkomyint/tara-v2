@@ -1,0 +1,37 @@
+/** The client every app (web, CLI, TUI, desktop, mobile) uses: `createTara` talks to the core, `createTaraApi` to the product API. */
+
+export type Tool = { name: string; app: string; description: string; input_schema: Record<string, unknown> };
+
+export class TaraError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "TaraError";
+  }
+}
+
+export type TaraOptions = {
+  baseUrl: string;
+  apiKey: string;
+  fetch?: (input: string, init?: RequestInit) => Promise<Response>;
+};
+
+export function createTara({ baseUrl, apiKey, fetch: send = fetch }: TaraOptions) {
+  const base = baseUrl.replace(/\/+$/, "");
+
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await send(`${base}${path}`, { ...init, headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" } });
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw new TaraError(response.status, (body as { error?: string } | null)?.error ?? `Request failed (${response.status})`);
+    return body as T;
+  }
+
+  return {
+    tools: {
+      list: async () => (await request<{ tools: Tool[] }>("/v1/tools")).tools,
+      call: async (name: string, args: Record<string, unknown>) =>
+        (await request<{ result: unknown }>(`/v1/tools/${encodeURIComponent(name)}/call`, { method: "POST", body: JSON.stringify(args) })).result,
+    },
+  };
+}
+
+export * from "./api";

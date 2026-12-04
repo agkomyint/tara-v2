@@ -1,0 +1,526 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "streamdown/styles.css";
+
+@source "../node_modules/streamdown/dist/*.js";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-geist-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-highlight-bg: var(--highlight-bg);
+  --color-highlight-fg: var(--highlight-fg);
+}
+
+body {
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+:root {
+  --background: #17110F;
+  --foreground: #F4EAE0;
+  --card: #241A16;
+  --card-foreground: #F4EAE0;
+  --popover: #241A16;
+  --popover-foreground: #F4EAE0;
+  --primary: #F4EAE0;
+  --primary-foreground: #17110F;
+  --secondary: #2A1F1A;
+  --secondary-foreground: #F4EAE0;
+  --muted: #241A16;
+  --muted-foreground: #B5A394;
+  --accent: #F0A272;
+  --accent-foreground: #2A140B;
+  --destructive: #F27B7B;
+  --border: #46362D;
+  --input: #6A5648;
+  --ring: #F0A272;
+  --chart-1: #F0A272;
+  --chart-2: #B5A394;
+  --chart-3: #8C7868;
+  --chart-4: #5E4C40;
+  --chart-5: #3B2E26;
+  --radius: 0.5rem;
+  --sidebar: #17110F;
+  --sidebar-foreground: #F4EAE0;
+  --sidebar-primary: #F0A272;
+  --sidebar-primary-foreground: #2A140B;
+  --sidebar-accent: #261C18;
+  --sidebar-accent-foreground: #F4EAE0;
+  --sidebar-border: #46362D;
+  --sidebar-ring: #F0A272;
+  --highlight-bg: #4A2B1D;
+  --highlight-fg: #FBE3D2;
+  --ascend: #F5C97A;
+  --ascend-foreground: #050505;
+  --ascend-wash: #211A0E;
+  --grid: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --axis: color-mix(in oklab, var(--foreground) 55%, transparent);
+  --series-1: #E58FA8;
+  --series-2: #F0A272;
+  --series-3: #E9C46A;
+}
+
+.light {
+  --background: #FFFFFF;
+  --foreground: #261C18;
+  --card: #FFFFFF;
+  --card-foreground: #261C18;
+  --popover: #FFFFFF;
+  --popover-foreground: #261C18;
+  --primary: #261C18;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F2F2F2;
+  --secondary-foreground: #261C18;
+  --muted: #FAFAFA;
+  --muted-foreground: #666666;
+  --accent: #3457D5;
+  --accent-foreground: #FFFFFF;
+  --destructive: #C93434;
+  --border: #E6E6E6;
+  --input: #CFCFCF;
+  --ring: #3457D5;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #261C18;
+  --sidebar-primary: #3457D5;
+  --sidebar-primary-foreground: #2A140B;
+  --sidebar-accent: #F2F2F2;
+  --sidebar-accent-foreground: #261C18;
+  --sidebar-border: #E6E6E6;
+  --sidebar-ring: #3457D5;
+  --highlight-bg: #EEF2FF;
+  --highlight-fg: #233D96;
+  --ascend: #C88A3D;
+  --ascend-foreground: #1F1608;
+  --ascend-wash: #FFF1DC;
+  --grid: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --axis: color-mix(in oklab, var(--foreground) 55%, transparent);
+  --series-1: #2F5FD8;
+  --series-2: #D4531F;
+  --series-3: #0F8F5E;
+}
+
+.dark {
+  --background: #17110F;
+  --foreground: #F4EAE0;
+  --card: #241A16;
+  --card-foreground: #F4EAE0;
+  --popover: #241A16;
+  --popover-foreground: #F4EAE0;
+  --primary: #F4EAE0;
+  --primary-foreground: #17110F;
+  --secondary: #2A1F1A;
+  --secondary-foreground: #F4EAE0;
+  --muted: #241A16;
+  --muted-foreground: #B5A394;
+  --accent: #F0A272;
+  --accent-foreground: #2A140B;
+  --destructive: #F27B7B;
+  --border: #46362D;
+  --input: #6A5648;
+  --ring: #F0A272;
+  --chart-1: #F0A272;
+  --chart-2: #B5A394;
+  --chart-3: #8C7868;
+  --chart-4: #5E4C40;
+  --chart-5: #3B2E26;
+  --sidebar: #17110F;
+  --sidebar-foreground: #F4EAE0;
+  --sidebar-primary: #F0A272;
+  --sidebar-primary-foreground: #2A140B;
+  --sidebar-accent: #261C18;
+  --sidebar-accent-foreground: #F4EAE0;
+  --sidebar-border: #46362D;
+  --sidebar-ring: #F0A272;
+  --highlight-bg: #4A2B1D;
+  --highlight-fg: #FBE3D2;
+  --ascend: #F5C97A;
+  --ascend-foreground: #050505;
+  --ascend-wash: #211A0E;
+  --grid: color-mix(in oklab, var(--foreground) 9%, transparent);
+  --axis: color-mix(in oklab, var(--foreground) 55%, transparent);
+  --series-1: #E58FA8;
+  --series-2: #F0A272;
+  --series-3: #E9C46A;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+html.tara-dashboard-shell,
+body.tara-dashboard-shell {
+  height: 100%;
+  overflow: hidden;
+}
+
+@keyframes tara-path-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tara-path-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tara-path-draw 1.6s ease-out 0.25s forwards;
+}
+
+@keyframes tara-route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tara-route-enter {
+  animation: tara-route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tara-snap-link {
+  will-change: transform;
+}
+
+@keyframes tara-ai-dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0) scale(0.9);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+
+.tara-ai-dot {
+  animation: tara-ai-dot 920ms ease-in-out infinite;
+}
+
+@keyframes tara-ai-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.tara-ai-breathe {
+  animation: tara-ai-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes tara-ai-ping {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.7);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.tara-ai-ping {
+  animation: tara-ai-ping 1.35s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes tara-ai-progress {
+  0% {
+    transform: translateX(-115%);
+  }
+  100% {
+    transform: translateX(215%);
+  }
+}
+
+.tara-ai-progress {
+  animation: tara-ai-progress 1.15s ease-in-out infinite;
+}
+
+@keyframes tara-ai-stream-rail {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(320%);
+  }
+}
+
+.tara-ai-stream-rail {
+  animation: tara-ai-stream-rail 1.4s linear infinite;
+}
+
+@keyframes tara-ai-caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.tara-ai-caret {
+  animation: tara-ai-caret 1s step-end infinite;
+}
+
+.tara-ai-tool-row {
+  animation: tara-route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tara-path-draw,
+  .tara-route-enter,
+  .tara-ai-dot,
+  .tara-ai-breathe,
+  .tara-ai-ping,
+  .tara-ai-progress,
+  .tara-ai-stream-rail,
+  .tara-ai-caret,
+  .tara-ai-tool-row {
+    animation: none;
+    transform: none;
+  }
+
+  .tara-path-draw {
+    stroke-dashoffset: 0;
+  }
+
+  .tara-ai-caret {
+    opacity: 1;
+  }
+}
+
+/* Keep the session scrollbar subtle without hiding the scroll affordance. */
+.tara-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 22%, transparent) transparent;
+}
+
+.tara-sidebar-scroll:hover,
+.tara-sidebar-scroll:focus-within {
+  scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 38%, transparent) transparent;
+}
+
+@supports not (scrollbar-width: thin) {
+  .tara-sidebar-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .tara-sidebar-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .tara-sidebar-scroll::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--sidebar-foreground) 22%, transparent);
+  }
+
+  .tara-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--sidebar-foreground) 38%, transparent);
+  }
+}
+
+@media (forced-colors: active) {
+  .tara-sidebar-scroll {
+    scrollbar-color: auto;
+  }
+}
+
+/* Blue contour studies: decorative, quiet, and scaled to the viewport. */
+.tara-ascii-backdrop {
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 74%);
+}
+
+.tara-ascii-orbit {
+  color: var(--accent);
+  transform: translateY(-3.5rem) rotate(-16deg) scaleY(0.88);
+}
+
+.tara-ascii-orbit pre {
+  margin: 0;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: clamp(4.5px, 0.95vw, 11px);
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  white-space: pre;
+}
+
+.tara-ascii-frame {
+  opacity: 0.2;
+}
+
+.tara-ascii-frame-1,
+.tara-ascii-frame-2 {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.tara-ascii-sweep {
+  opacity: 0.32;
+  text-shadow: 0 0 6px color-mix(in oklab, var(--accent) 60%, transparent);
+  mask-image: linear-gradient(125deg, transparent 35%, black 48%, black 52%, transparent 65%);
+  mask-size: 300% 100%;
+  mask-position: 50% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tara-ascii-orbit {
+    animation: tara-ascii-drift 24s ease-in-out infinite;
+  }
+
+  .tara-ascii-frame {
+    animation: tara-ascii-flow 18s ease-in-out infinite;
+  }
+
+  .tara-ascii-frame-1 { animation-delay: -6s; }
+  .tara-ascii-frame-2 { animation-delay: -12s; }
+
+  .tara-ascii-sweep {
+    animation: tara-ascii-shimmer 14s ease-in-out infinite;
+  }
+}
+
+@keyframes tara-ascii-drift {
+  0%, 100% { transform: translateY(-3.5rem) rotate(-16deg) scaleY(0.88); }
+  50% { transform: translateY(-4.25rem) rotate(-10deg) scaleY(0.92); }
+}
+
+@keyframes tara-ascii-flow {
+  0%, 66%, 100% { opacity: 0; }
+  22%, 36% { opacity: 0.22; }
+}
+
+@keyframes tara-ascii-shimmer {
+  0%, 100% { mask-position: 100% 0; opacity: 0.12; }
+  50% { mask-position: 0% 0; opacity: 0.38; }
+}
+
+/* A soft arrival and passing light for the workspace greeting. */
+@media (prefers-reduced-motion: no-preference) {
+  .tara-space-title {
+    animation: tara-space-arrive 1100ms cubic-bezier(0.16, 1, 0.3, 1) both,
+      tara-space-glow 6s ease-in-out 1100ms infinite;
+  }
+}
+
+@keyframes tara-space-arrive {
+  from { opacity: 0; filter: blur(8px); transform: translateY(8px); letter-spacing: 0.12em; }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); letter-spacing: normal; }
+}
+
+@keyframes tara-space-glow {
+  0%, 100% { text-shadow: 0 0 0 transparent; }
+  50% { text-shadow: 0 0 18px color-mix(in oklab, var(--accent) 45%, transparent); }
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 38%, transparent);
+  color: var(--foreground);
+}
+
+/* Landing page motion. Content is visible by default; the page script marks below-the-fold blocks as pending. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal] {
+    transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-reveal="pending"] {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+
+  .landing-rise {
+    animation: landing-rise 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .landing-rise-2 { animation-delay: 0.12s; }
+  .landing-rise-3 { animation-delay: 0.24s; }
+
+  .landing-curve {
+    stroke-dasharray: 1;
+    transition: stroke-dashoffset 1.6s cubic-bezier(0.65, 0, 0.35, 1) 0.3s;
+  }
+
+  .landing-handle {
+    transition: opacity 0.5s ease-out 1.6s;
+  }
+
+  [data-reveal="pending"] .landing-curve { stroke-dashoffset: 1; }
+  [data-reveal="pending"] .landing-handle { opacity: 0; }
+}
+
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}

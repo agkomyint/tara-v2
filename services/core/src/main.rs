@@ -1,0 +1,116 @@
+#![forbid(unsafe_code)]
+
+use std::{env, sync::Arc, time::Duration};
+
+use tara_auth::{Auth, Jwt};
+use tara_core::{App, account::Account, full_router, observe::Observer, tools::Registry};
+use tara_gateway::{Gateway, build_providers, parse_routing};
+use tokio::sync::Semaphore;
+use tracing_subscriber::EnvFilter;
+
+fn var(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Local development only; a server sets real variables and has neither file.
+    let _ = dotenvy::from_filename(concat!(env!("CARGO_MANIFEST_DIR"), "/.env.local"));
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,tower_http=debug".into()))
+        .init();
+
+    let database_url = var("DATABASE_URL").ok_or("set DATABASE_URL")?;
+    let connections = var("CORE_DB_CONNECTIONS").and_then(|value| value.parse().ok()).unwrap_or(20);
+    let db = tara_db::connect(&database_url, connections).await?;
+    if env::args().nth(1).as_deref() == Some("migrate") {
+        tara_db::migrate(&db).await?;
+        println!("core migrations applied");
+        return Ok(());
+    }
+    // Where HQ's pages are served from. Without it HQ is off.
+    let hq_origin = var("HQ_ORIGIN").map(|origin| origin.trim_end_matches('/').to_string());
+    if env::args().nth(1).as_deref() == Some("hq") {
+        let (Some("add-owner"), Some(email)) = (env::args().nth(2).as_deref(), env::args().nth(3)) else {
+            return Err("usage: tara-core hq add-owner <email>".into());
+        };
+        let origin = hq_origin.ok_or("set HQ_ORIGIN")?;
+        let invite = tara_hq::add_owner(&db, &origin, &email).await.map_err(|e| e.1)?;
+        println!("{} is an owner.", invite.email);
+        println!("Register a passkey within {} minutes:\n\n  {}\n", invite.expires_in_minutes, invite.link);
+        println!("Keep this link to yourself: whoever opens it first becomes this person in HQ.");
+        return Ok(());
+    }
+
+    let api_key = var("CORE_API_KEY").ok_or("set CORE_API_KEY")?;
+    if api_key.len() < 16 {
+        return Err("CORE_API_KEY needs at least 16 characters".into());
+    }
+    let apps = match var("CORE_APPS_FILE") {
+        Some(path) => serde_json::from_str(&std::fs::read_to_string(&path)?)?,
+        None => Vec::new(),
+    };
+    let slots = var("CORE_MAX_CALLS").and_then(|value| value.parse().ok()).unwrap_or(256);
+    let app = Arc::new(App {
+        registry: Registry::new(apps)?,
+        api_key,
+        observer: Observer::default(),
+        slots: Semaphore::new(slots),
+    });
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(180))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()?;
+    let jwks = var("AUTH_JWKS_URL").unwrap_or_else(|| "http://127.0.0.1:4871/api/auth/jwks".into());
+    let auth = Auth::new(db.clone(), client.clone(), Jwt::remote(jwks));
+    let routing_path = var("ROUTING_CONFIG").unwrap_or_else(|| "config/routes.json".into());
+    let routing = parse_routing(&std::fs::read_to_string(&routing_path).map_err(|e| format!("cannot read {routing_path}: {e}"))?)?;
+    let providers = build_providers(&routing.providers, var("PROVIDERS").as_deref(), var)?;
+    let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client, routing, providers));
+    tracing::info!("{} chat models can be served", gateway.models().len());
+
+    // Returns credit held by requests that died before settling.
+    let reconciler = db.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(Duration::from_secs(600));
+        loop {
+            every.tick().await;
+            match tara_wallet::refund_stale(&reconciler).await {
+                Ok(0) => {}
+                Ok(count) => tracing::warn!(count, "refunded stale holds"),
+                Err(error) => tracing::error!(error = %error.1, "could not refund stale holds"),
+            }
+        }
+    });
+
+    if let Some(origin) = hq_origin {
+        // A port of its own, kept off the public internet.
+        let bind = var("CORE_HQ_BIND").unwrap_or_else(|| "127.0.0.1:4872".into());
+        let counts = app.clone();
+        let hq = tara_hq::Hq {
+            db: db.clone(),
+            origin,
+            address_header: var("CORE_HQ_IP_HEADER"),
+            tools: Arc::new(move || serde_json::to_value(counts.observer.snapshot()).unwrap_or_default()),
+        };
+        let listener = tokio::net::TcpListener::bind(&bind).await?;
+        tracing::info!("HQ listening on {bind}");
+        tokio::spawn(async move {
+            if let Err(error) = axum::serve(listener, tara_hq::router(hq)).await {
+                tracing::error!(%error, "HQ stopped");
+            }
+        });
+    }
+
+    let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());
+    let listener = tokio::net::TcpListener::bind(&address).await?;
+    tracing::info!("core listening on {address}");
+    axum::serve(listener, full_router(app, Account { db, auth }, gateway))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await?;
+    Ok(())
+}

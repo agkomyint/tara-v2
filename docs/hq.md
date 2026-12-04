@@ -1,0 +1,133 @@
+# HQ plan
+
+HQ is where staff run Tara, at `hq.taraspace.space`. **Staff only.** Distributors are customers' sellers, not
+staff: their area is `taraspace.space/distributor`, on the main site, with their normal account.
+Status: **being built** (steps 1 to 3).
+
+## Rules
+
+1. The core decides. HQ only shows screens and sends requests.
+2. One person, one account. No shared password or key.
+3. A role gets only what its job needs.
+4. Nothing that changes money, access or settings happens without an audit row, saved in the same transaction.
+5. Distributors are outside people. They are not staff and never get into HQ.
+6. Records are never hard-deleted: accounts are disabled, items archived, money corrected by a new entry.
+
+## Shape
+
+```
+hq.taraspace.space -> private door -> apps/hq (screens) -> core, HQ port (private) -> Postgres
+taraspace.space    ----------------> apps/web          -> core, public port
+```
+
+- `apps/hq` is its own Next.js app and deployment in this repository. Shared components move to `packages/ui`.
+- The core serves HQ routes (`/hq/...`) on a second port that the public internet cannot reach
+  (`CORE_HQ_BIND`). The public port has no HQ routes at all.
+- A new crate, `crates/hq`, holds roles, permission checks and the audit log.
+- `CORE_ADMIN_KEY` and the core's `/v1/admin/*` are gone.
+
+## Sign-in
+
+- The same auth service, with a second, separate sign-in for HQ (`/api/hq-auth`): passkeys only.
+- A passkey is required. Everyone should register two, so a lost device does not lock them out.
+- The HQ cookie belongs to `hq.` only, never `.taraspace.space`.
+- **A token from the main site does not work in HQ.** HQ sessions are a table of their own (`hq_session`) that
+  the main sign-in never reads, and the core accepts HQ requests from that table only.
+- Sessions last 8 hours. Money and access changes ask for the passkey again after 15 minutes.
+- The first owner is made by a command on the server: `tara-core hq add-owner <email>`. The same command is the
+  recovery path. The last owner cannot be removed.
+- Removing someone ends their sessions at once.
+
+## Roles
+
+Like Discord: **what can be done is fixed in code; a role is a named set of those switches.**
+
+- A person can hold several roles. Staff live in `core.staff`, apart from the customer account.
+- Owner is locked and has everything. Only an owner creates or edits roles.
+- Nobody can give, change or remove more than they hold, or change their own access.
+- Switches that move money or control access are marked, and need a recent passkey check.
+- Every role change is in the audit log. Roles are archived, never deleted.
+
+| Switch | Finance | Support | Operations |
+| --- | --- | --- | --- |
+| See accounts | yes | yes | |
+| Turn accounts off and on | | yes | |
+| Add paid credit | yes | | |
+| See traffic and errors | | | yes |
+| Read the money log | yes | | |
+| Read the whole log | | | |
+| Invite and remove staff | | | |
+
+Finance, Support and Operations are starting roles the owner can edit. A route with no listed permission cannot
+exist. Support sees balances and request records, never chat text, API keys or passwords.
+
+HQ has no general chat. Notes and threads attach to a record (an account, a ticket) when they are built. Team
+talk stays in Slack or Discord, and public conversations are in the [office](office.md).
+
+## Distributors
+
+At `taraspace.space/distributor`, built after HQ and accounts.
+
+- They sign in as usual. The page and its routes exist only for accounts with the distributor role.
+- They see their own customers, stock, vouchers and history, and nothing of anyone else's.
+- Staff approve applications, discounts and stock purchases in HQ.
+
+## Money safety
+
+- Only `crates/wallet` writes balances. HQ calls it with an idempotency key and a written reason.
+- Distributor stock is a balance of its own, apart from the distributor's personal credit.
+- Carried from akmrouter: purchase request, then review; one approved purchase per payment reference;
+  discount 0 to 50%; voucher codes stored only as hashes.
+- Nobody approves their own request. Only an owner may add credit to their own account.
+- One grant is at most $100, and one person at most $500 in 24 hours (placeholders).
+- Later: a second person approves large grants, and an alert fires for large or unusual ones.
+- A daily job compares every balance with the sum of its ledger entries and reports differences.
+
+## Audit log
+
+`core.audit`: time, actor, role, action, target, before and after, reason, request id, address. Append-only,
+enforced by a trigger. No secrets, codes or private content in it.
+
+akmrouter writes its audit row after the action and only logs a failure to write it. v2 writes it in the
+same transaction: no audit row, no change.
+
+## Observability
+
+Request events move from memory into Postgres, so numbers survive a restart and cover every copy of the core.
+
+- Home: errors, latency, spend today, provider and tool health, anything waiting for approval.
+- Alerts (email at first): error rate, provider down, ledger mismatch, large grant, new staff member,
+  repeated failed sign-ins.
+
+## Screens
+
+| Screen | Replaces |
+| --- | --- |
+| Home, observability | akmrouter admin overview and observability |
+| Accounts, one account | akmrouter accounts, TaraSpace users |
+| Money: purchases, grants, vouchers | akmrouter purchases, TaraSpace economy |
+| Distributor approvals: applications, discounts, stock purchases | akmrouter applications |
+| Models and routes, off switches | akmrouter models and settings |
+| Support: tickets, inquiries, mail, announcements | both |
+| Shop: products, orders | TaraSpace store |
+| Staff, audit log | akmrouter audit |
+
+## Build order
+
+| Step | What | Done when |
+| --- | --- | --- |
+| 1 | `core.staff`, permissions, audit log, HQ port, first-owner command | A test tries every route with every role |
+| 2 | `apps/hq`, passkey sign-in, staff invites | A main-site token is refused; a removed person is signed out |
+| 3 | Accounts and "add paid credit" | API keys can be used; every grant has a ledger and an audit row |
+| 4 | Observability and alerts | Numbers survive a restart |
+| 5 | Distributors, at `/distributor` on the main site | A test shows one distributor cannot reach another's customers |
+| 6 | Models and routes, support, announcements, Shop | When those features move |
+
+Before it goes online: DNS for `hq.`, the private door, backups with a tested restore, and CI for `apps/hq`
+inside the 2-minute limit.
+
+## To decide
+
+- The private door: Cloudflare Access (proposed) or Tailscale. Only staff need to get through it.
+- The grant limits, and when a second person must approve.
+- Whether distributors may recharge any account or only their own customers (proposed: only their own).
