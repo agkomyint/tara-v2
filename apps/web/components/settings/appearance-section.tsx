@@ -1,26 +1,142 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 
 import { SectionHeading } from "@/components/settings/section-heading";
+import { Button } from "@/components/ui/button";
+import {
+  ACCENT_PRESETS,
+  DEFAULT_APPEARANCE,
+  FONT_OPTIONS,
+  PALETTE_OPTIONS,
+  RADIUS_OPTIONS,
+  getAppearanceServerSnapshot,
+  getAppearanceSnapshot,
+  resetStoredAppearance,
+  setStoredAppearance,
+  subscribeAppearance,
+  type AccentId,
+  type Appearance,
+  type FontId,
+  type PaletteId,
+  type RadiusId,
+} from "@/lib/appearance";
 
-const subscribe = () => () => {};
+const fieldset = "space-y-3";
+const legend = "text-[15px] font-medium";
+const hint = "text-[13px] text-muted-foreground";
+const picked = "has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring";
+
+const subscribeTheme = () => () => {};
 
 export function AppearanceSection() {
   const { theme, setTheme } = useTheme();
-  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
-  return <section aria-label="Appearance" className="space-y-6">
+  const mounted = useSyncExternalStore(subscribeTheme, () => true, () => false);
+  const appearance = useSyncExternalStore(subscribeAppearance, getAppearanceSnapshot, getAppearanceServerSnapshot);
+
+  const choose = <K extends keyof Appearance>(key: K, value: Appearance[K]) => {
+    setStoredAppearance({ ...appearance, [key]: value });
+  };
+
+  const reset = () => resetStoredAppearance();
+
+  const changed = JSON.stringify(appearance) !== JSON.stringify(DEFAULT_APPEARANCE);
+
+  return <section aria-label="Appearance" className="space-y-8">
     <SectionHeading title="Appearance" description="Make Tara feel at home on your device." />
-    <fieldset className="space-y-3">
-      <legend className="text-[15px] font-medium">Color theme</legend>
-      <p className="text-[13px] text-muted-foreground">Choose a theme, or follow your device settings.</p>
+    <fieldset className={fieldset}>
+      <legend className={legend}>Color theme</legend>
+      <p className={hint}>Choose a theme, or follow your device settings.</p>
       <div className="grid grid-cols-3 gap-2">
-        {(["light", "dark", "system"] as const).map((value) => <label key={value} className="relative flex min-h-16 cursor-pointer items-center justify-center rounded-lg border border-border px-2 has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring">
+        {(["light", "dark", "system"] as const).map((value) => <label key={value} className={`relative flex min-h-16 cursor-pointer items-center justify-center rounded-lg border border-border px-2 ${picked}`}>
           <input type="radio" name="settings-theme" value={value} checked={mounted && theme === value} onChange={() => setTheme(value)} className="sr-only" />
           <span className="text-[15px] font-medium capitalize">{value}</span>
         </label>)}
       </div>
     </fieldset>
+    <fieldset className={fieldset}>
+      <legend className={legend}>Color theme</legend>
+      <p className={hint}>The full palette behind everything. Cocoa is the Tara default.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
+          <input type="radio" name="settings-palette" value="cocoa" checked={appearance.palette === "cocoa"} onChange={() => void choose("palette", "cocoa" satisfies PaletteId)} className="sr-only" />
+          <span aria-hidden="true" className="size-8 shrink-0 rounded-lg border border-border" style={{ background: "linear-gradient(135deg, #17110F 50%, #FFFFFF 50%)" }} />
+          <span className="text-[15px] font-medium">Cocoa</span>
+        </label>
+        {PALETTE_OPTIONS.map((preset) => <label key={preset.id} className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
+          <input type="radio" name="settings-palette" value={preset.id} checked={appearance.palette === preset.id} onChange={() => void choose("palette", preset.id)} className="sr-only" />
+          <span aria-hidden="true" className="size-8 shrink-0 rounded-lg border border-border" style={{ background: preset.swatch }} />
+          <span className="text-[15px] font-medium">{preset.label}</span>
+        </label>)}
+      </div>
+    </fieldset>
+    <fieldset className={fieldset}>
+      <legend className={legend}>Accent color</legend>
+      <p className={hint}>Buttons, highlights and the sidebar mark follow this color.</p>
+      <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap gap-2.5">
+        <AccentSwatch
+          label="Default"
+          selected={appearance.accent === "default"}
+          onSelect={() => void choose("accent", "default" satisfies AccentId)}
+          swatch="linear-gradient(135deg, #F0A272 50%, #3457D5 50%)"
+        />
+        {ACCENT_PRESETS.map((preset) => <AccentSwatch
+          key={preset.id}
+          label={preset.label}
+          selected={appearance.accent === preset.id}
+          onSelect={() => void choose("accent", preset.id)}
+          swatch={preset.swatch}
+        />)}
+      </div>
+    </fieldset>
+    <fieldset className={fieldset}>
+      <legend className={legend}>Corners</legend>
+      <p className={hint}>How round buttons, cards and bubbles are.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {RADIUS_OPTIONS.map((option) => <label key={option.id} className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
+          <input type="radio" name="settings-radius" value={option.id} checked={appearance.radius === option.id} onChange={() => void choose("radius", option.id satisfies RadiusId)} className="sr-only" />
+          <span aria-hidden="true" className="size-6 shrink-0 border-2 border-accent bg-muted" style={{ borderRadius: option.value }} />
+          <span className="text-[15px] font-medium">{option.label}</span>
+        </label>)}
+      </div>
+    </fieldset>
+    <fieldset className={fieldset}>
+      <legend className={legend}>Font</legend>
+      <p className={hint}>The typeface Tara uses across the app.</p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {FONT_OPTIONS.map((option) => <label key={option.id} className={`flex cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
+          <input type="radio" name="settings-font" value={option.id} checked={appearance.font === option.id} onChange={() => void choose("font", option.id satisfies FontId)} className="sr-only" />
+          <span aria-hidden="true" className="text-2xl leading-none" style={option.stack ? { fontFamily: option.stack } : undefined}>Ag</span>
+          <span><span className="block text-[15px] font-medium">{option.label}</span><span className="block text-xs text-muted-foreground">{option.hint}</span></span>
+        </label>)}
+      </div>
+    </fieldset>
+    <div className="rounded-xl border border-border bg-card p-4" aria-label="Preview">
+      <p className="mb-3 text-xs font-medium tracking-wide text-muted-foreground uppercase">Preview</p>
+      <div className="flex items-center gap-3">
+        <span className="inline-flex h-9 items-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-foreground">Send</span>
+        <span className="inline-flex min-h-9 flex-1 items-center rounded-lg bg-muted px-3 text-sm text-muted-foreground">Tara answers in your style</span>
+      </div>
+    </div>
+    <div>
+      <Button type="button" variant="outline" size="sm" disabled={!changed} onClick={reset}>Reset to defaults</Button>
+    </div>
   </section>;
+}
+
+function AccentSwatch({ label, selected, onSelect, swatch }: { label: string; selected: boolean; onSelect: () => void; swatch: string }) {
+  return <button
+    type="button"
+    role="radio"
+    aria-checked={selected}
+    aria-label={`${label} accent`}
+    title={`${label} accent`}
+    onClick={onSelect}
+    className="flex size-11 cursor-pointer items-center justify-center rounded-full border border-border transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-ring aria-checked:border-2 aria-checked:border-ring"
+    style={{ background: swatch }}
+  >
+    {selected ? <Check className="size-4 text-white drop-shadow-[0_1px_2px_rgb(0_0_0/0.8)]" aria-hidden="true" /> : null}
+  </button>;
 }

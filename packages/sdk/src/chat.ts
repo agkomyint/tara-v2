@@ -7,7 +7,7 @@ import { TaraError } from "./index";
 export type TurnStatus = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
 /** `asking`: a reply is waiting for this person. */
 export type ChatSummary = { id: string; title: string; updated_at: string; working: boolean; asking: boolean };
-export type ChatMessage = { id: string; turn: string; role: "user" | "assistant"; text: string; tools: string[] };
+export type ChatMessage = { id: string; turn: string; role: "user" | "assistant"; text: string; tools: string[]; images?: string[] };
 export type ChatAgent = { id: string; status: TurnStatus; task: string | null };
 /** Something the reply needs from the person: an answer, or a yes before it does something. */
 export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "denied" | "missed"; answer?: string } & (
@@ -32,6 +32,8 @@ export type ChatEvent =
 
 export const isOpen = (status: TurnStatus) => status === "queued" || status === "running" || status === "waiting";
 
+/** A file the person uploaded: its storage key, and — for images — a data URI the model reads. */
+export type ChatUpload = { key: string; url?: string };
 export type TaraChatOptions = {
   /** Empty for the website itself. */
   baseUrl: string;
@@ -66,7 +68,8 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
      * Set `ask` only if the app shows questions and approvals; without it Tara is not offered what needs them.
      * A new message closes anything still waiting to be answered.
      */
-    send: async (chatId: string, message: { id: string; text: string; model: string; ask?: boolean }) => void (await request(`${chat(chatId)}/turns`, "POST", message)),
+    send: async (chatId: string, message: { id: string; text: string; model: string; ask?: boolean; images?: ChatUpload[] }) =>
+      void (await request(`${chat(chatId)}/turns`, "POST", message)),
     rename: async (id: string, title: string) => void (await request(chat(id), "PATCH", { title })),
     remove: async (id: string) => void (await request(chat(id), "DELETE")),
     stop: async (turn: string) => void (await request(`/v1/turns/${encodeURIComponent(turn)}/stop`, "POST")),

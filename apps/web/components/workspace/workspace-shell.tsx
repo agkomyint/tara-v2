@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import { Sidebar, SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
@@ -12,7 +12,13 @@ import { useWorkspaceStore } from "@/stores/workspace-store";
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  useViewer();
+  const guest = useViewer().status === "guest";
+  // Signed out, there is only the new-chat screen and booking links, and no sidebar to open.
+  const allowed = !guest || pathname === "/chat" || pathname.startsWith("/book/");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  useEffect(() => {
+    if (!allowed) router.replace("/chat");
+  }, [allowed, router]);
   const startedChatId = useWorkspaceStore((state) => state.startedChatId);
   const setStartedChat = useWorkspaceStore((state) => state.setStartedChat);
   const startNewChat = useWorkspaceStore((state) => state.startNewChat);
@@ -39,6 +45,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   // Ctrl/Cmd+Shift+O starts a new session from anywhere in the workspace.
   useEffect(() => {
+    if (guest) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "o") return;
       event.preventDefault();
@@ -47,19 +54,19 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router, startNewChat]);
+  }, [guest, router, startNewChat]);
 
-  return <SidebarProvider defaultOpen={false} className="h-dvh min-h-0 overflow-hidden bg-background text-foreground">
-    <Sidebar variant="overlay" collapsible="offcanvas" className="z-50 border-r border-sidebar-border bg-sidebar shadow-xl">
+  return <SidebarProvider open={!guest && sidebarOpen} onOpenChange={setSidebarOpen} className="h-dvh min-h-0 overflow-hidden bg-background text-foreground">
+    {guest ? null : <Sidebar variant="overlay" collapsible="offcanvas" className="z-50 border-r border-sidebar-border bg-sidebar shadow-xl">
       <WorkspaceSidebar
         pathname={pathname}
         activeId={activeId}
         showNewChat={!onNewScreen || Boolean(startedChatId)}
         onDeleted={(id) => { if (id === activeId) { startNewChat(); router.push("/chat"); } }}
       />
-    </Sidebar>
+    </Sidebar>}
     <SidebarInset className="min-h-0 min-w-0">
-      {children}
+      {allowed ? children : null}
     </SidebarInset>
   </SidebarProvider>;
 }

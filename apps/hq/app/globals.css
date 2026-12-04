@@ -78,3 +78,11 @@
     cursor: pointer;
   }
 }
+
+/* The same thin thumb as the website. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+  }
+}

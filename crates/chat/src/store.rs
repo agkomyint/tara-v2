@@ -54,14 +54,54 @@ pub struct Sent<'a> {
     pub text: &'a str,
     /// The app can show a question and send the answer back.
     pub can_ask: bool,
+    /// Images stored under the sender's own upload prefix, with data URIs the model reads.
+    pub images: &'a [Image<'a>],
+}
+
+/// One attached image: where it is stored, and what the model is shown.
+#[derive(Clone, Copy)]
+pub struct Image<'a> {
+    pub key: &'a str,
+    pub url: &'a str,
+}
+
+/// The gateway takes at most this many images per request, so a message never carries more.
+const MAX_IMAGES_PER_MESSAGE: usize = 4;
+/// A data URI of about half a megabyte; larger photos must be shrunk by the app first.
+const MAX_IMAGE_URL_CHARS: usize = 700_000;
+/// Storage keys look like `chat/{account}/{uuid}-{name}`.
+const MAX_IMAGE_KEY_CHARS: usize = 300;
+
+fn image_data_url(url: &str) -> bool {
+    ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,", "data:image/gif;base64,"]
+        .iter()
+        .any(|prefix| url.len() > prefix.len() && url.starts_with(prefix))
 }
 
 /// Saves a message and queues its reply. Sending the same `turn` again changes nothing.
 pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &Sent<'_>) -> Result<()> {
-    let Sent { model, text, can_ask } = *message;
+    let Sent { model, text, can_ask, images } = *message;
     let text = text.trim();
-    if text.is_empty() || text.len() > MAX_TEXT || text.contains('\0') {
+    if images.len() > MAX_IMAGES_PER_MESSAGE {
+        return Err(bad("At most 4 images per message"));
+    }
+    if text.contains('\0') || text.len() > MAX_TEXT || (text.is_empty() && images.is_empty()) {
         return Err(bad("Write a message of up to 100,000 characters"));
+    }
+    // Keys are minted per account by the product API; the core checks each one names this
+    // account's own prefix, so a message can never point at someone else's upload.
+    let prefix = format!("chat/{account}/");
+    for image in images {
+        if image.key.len() > MAX_IMAGE_KEY_CHARS
+            || !image.key.starts_with(&prefix)
+            || image.key.contains("..")
+            || image.key.contains('\0')
+        {
+            return Err(bad("No such upload"));
+        }
+        if image.url.len() > MAX_IMAGE_URL_CHARS || !image_data_url(image.url) {
+            return Err(bad("An image could not be read"));
+        }
     }
     let mut tx = db.begin().await?;
     // Holding the account row makes the limits exact and keeps a chat's turns numbered in the order they came.
@@ -106,13 +146,41 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
         .bind(can_ask)
         .execute(&mut *tx)
         .await?;
-    add(&mut tx, turn, &json!({"role": "user", "content": text})).await?;
+    add(&mut tx, turn, &user_message(text, images)).await?;
     sqlx::query("UPDATE core.chat SET updated_at = now() WHERE id = $1")
         .bind(chat)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// A user message as the model reads it. Images travel as content parts, like the
+/// gateway accepts; their storage keys ride alongside under `tara_attachments` so the
+/// app can serve them back, and `history` strips that field before the gateway sees it.
+fn user_message(text: &str, images: &[Image<'_>]) -> Value {
+    if images.is_empty() {
+        return json!({"role": "user", "content": text});
+    }
+    let mut parts = Vec::with_capacity(images.len() + 1);
+    if !text.is_empty() {
+        parts.push(json!({"type": "text", "text": text}));
+    }
+    for image in images {
+        parts.push(json!({"type": "image_url", "image_url": {"url": image.url}}));
+    }
+    let mut body = json!({"role": "user", "content": parts});
+    body["tara_attachments"] = images.iter().map(|image| image.key).collect::<Vec<_>>().into();
+    body
+}
+
+/// The stored body without anything the gateway must not see.
+fn for_model(message: &Value) -> Value {
+    let mut clean = message.clone();
+    if let Some(object) = clean.as_object_mut() {
+        object.remove("tara_attachments");
+    }
+    clean
 }
 
 async fn owned(tx: &mut Transaction<'_, Postgres>, account: Uuid, chat: Uuid) -> Result<()> {
@@ -474,7 +542,7 @@ impl Claimed {
     pub async fn history(&self, db: &PgPool) -> Result<Vec<Value>> {
         if self.parent.is_some() {
             let mut messages = vec![json!({"role": "system", "content": AGENT_BRIEF})];
-            messages.extend(self.messages(db).await?);
+            messages.extend(self.messages(db).await?.into_iter().map(|message| for_model(&message)));
             return Ok(messages);
         }
         let rows = sqlx::query(
@@ -515,7 +583,7 @@ impl Claimed {
             kept.push(messages);
         }
         kept.reverse();
-        Ok(kept.concat())
+        Ok(kept.concat().iter().map(for_model).collect())
     }
 }
 
@@ -704,14 +772,34 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             if role == "tool" {
                 return None;
             }
-            let text = body["content"].as_str().unwrap_or("");
+            // Text is a string on plain messages and text parts on ones with images.
+            let text = match &body["content"] {
+                Value::String(text) => text.clone(),
+                Value::Array(parts) => parts
+                    .iter()
+                    .filter_map(|part| part["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                _ => String::new(),
+            };
             let tools: Vec<&str> = body["tool_calls"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|c| c["function"]["name"].as_str())
                 .collect();
-            Some(json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools}))
+            // Storage keys, never the data URIs: the app serves those itself.
+            let images: Vec<&str> = body["tara_attachments"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let mut message = json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools});
+            if !images.is_empty() {
+                message["images"] = json!(images);
+            }
+            Some(message)
         })
         .collect();
     let turns = sqlx::query("SELECT id, status, error FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL ORDER BY seq DESC LIMIT 20")

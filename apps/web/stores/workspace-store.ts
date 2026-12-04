@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import { chatClient } from "@/lib/chat/client";
 import { listModels, type Model } from "@/lib/chat/models";
+import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
 
 export type Viewer = { status: "loading" } | { status: "guest" } | { status: "user"; user: User } | { status: "error"; message: string };
 
@@ -33,7 +34,7 @@ export type WorkspaceState = {
   /** Shows a chat and watches its reply. The returned function stops watching; the reply carries on. */
   open: (id: string) => () => void;
   /** `sent` resolves to what went wrong, or null once the server has the message. */
-  send: (sessionId: string | null, text: string) => { id: string; sent: Promise<string | null> };
+  send: (sessionId: string | null, text: string, pictures?: Picture[]) => { id: string; sent: Promise<string | null> };
   stop: (id: string) => Promise<void>;
   /** Answers a question or an approval. */
   answer: (id: string, turn: string, call: string, reply: ChatReply) => Promise<void>;
@@ -49,6 +50,7 @@ type Options = {
   storage: () => Storage | undefined;
   /** How long to wait before watching again. */
   retryMs?: number;
+  upload?: typeof uploadPicture;
 };
 
 export const isWorking = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status)) ?? false;
@@ -60,7 +62,7 @@ export const isBusy = (view: ChatView | undefined) => view?.turns.some((turn) =>
 
 const message = (problem: unknown) => (problem instanceof Error ? problem.message : "Tara could not do that. Try again.");
 
-export function createWorkspaceStore({ api, models, storage, retryMs = 700 }: Options) {
+export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture }: Options) {
   let watcher: { id: string; controller: AbortController } | null = null;
   const sending = new Map<string, Promise<string | null>>();
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -181,17 +183,17 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700 }: Op
           if (watcher?.id === id) watcher.controller.abort();
         };
       },
-      send: (sessionId, text) => {
+      send: (sessionId, text, pictures = []) => {
         const id = sessionId ?? crypto.randomUUID();
         const clean = text.trim();
         const view = get().chats[id];
-        if (!clean || sending.has(id) || isBusy(view)) return { id, sent: Promise.resolve("Wait for the reply, or stop it.") };
+        if ((!clean && !pictures.length) || sending.has(id) || isBusy(view)) return { id, sent: Promise.resolve("Wait for the reply, or stop it.") };
         const turn = crypto.randomUUID();
         const listed = get().sessions.find((session) => session.id === id);
-        const base: ChatView = view ?? { id, title: listed?.title ?? clean.slice(0, 64), messages: [], turns: [] };
+        const base: ChatView = view ?? { id, title: listed?.title ?? (clean.slice(0, 64) || "New session"), messages: [], turns: [] };
         const shown: ChatView = {
           ...base,
-          messages: [...base.messages, { id: turn, turn, role: "user", text: clean, tools: [] }],
+          messages: [...base.messages, { id: turn, turn, role: "user", text: clean, tools: [], ...(pictures.length ? { images: pictures.map((picture) => picture.url) } : {}) }],
           turns: [...base.turns, { id: turn, status: "queued", error: null, agents: [], asks: [] }],
         };
         set({
@@ -204,7 +206,8 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700 }: Op
         const post = async () => {
           const model = get().model ?? (await models())[0]?.id;
           if (!model) throw new Error("No model is available right now.");
-          const body = { id: turn, text: clean, model, ask: true };
+          const images = await Promise.all(pictures.map((picture) => upload(picture.url, pictureBudget(pictures.length))));
+          const body = { id: turn, text: clean, model, ask: true, ...(images.length ? { images } : {}) };
           try {
             await api.send(id, body);
           } catch (problem) {

@@ -7,6 +7,7 @@ import * as bookings from "./booking/store.ts";
 import type { Db } from "./db/index.ts";
 import type { HqAuth } from "./hq-auth.ts";
 import type { Kv } from "./kv.ts";
+import { imageType, MAX_UPLOAD_BYTES, newKey, UPLOAD_TYPES, type Storage } from "./uploads/r2.ts";
 
 export type AppConfig = { webOrigin: string; appOrigins: string[]; adminKey?: string };
 type Person = { id: string; name: string; email: string; image?: string | null };
@@ -22,6 +23,18 @@ function sameKey(given: string, expected: string) {
   const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The whole body, or null once it passes `limit`: a larger one is never held in memory. */
+async function readUpTo(request: Request, limit: number) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (request.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
 }
 
 /** Counts per route since this copy started. Never request bodies, names or addresses. */
@@ -41,7 +54,7 @@ function observer() {
   };
 }
 
-export function createApp({ db, auth, hqAuth, kv, config, log = console.log }: { db: Db; auth: Auth; hqAuth?: HqAuth; kv: Kv; config: AppConfig; log?: (line: string) => void }) {
+export function createApp({ db, auth, hqAuth, kv, storage, config, log = console.log }: { db: Db; auth: Auth; hqAuth?: HqAuth; kv: Kv; storage?: Storage; config: AppConfig; log?: (line: string) => void }) {
   const observed = observer();
 
   async function person(request: Request): Promise<Person | null> {
@@ -117,6 +130,40 @@ export function createApp({ db, auth, hqAuth, kv, config, log = console.log }: {
     if (cancelPath && method === "POST") {
       if (!z.uuid().safeParse(cancelPath[1]).success) return named("booking.cancel", error("Booking not found.", 404));
       return named("booking.cancel", reply(await bookings.cancel(db, me.id, cancelPath[1]!), (value) => value));
+    }
+
+    // The picture itself is the body. It goes through the API, so no bucket has to allow browsers in.
+    if (path === "/v1/uploads" && method === "POST") {
+      if (!storage) return named("upload.create", error("File uploads are not set up.", 503));
+      const bytes = await readUpTo(request, MAX_UPLOAD_BYTES);
+      if (!bytes) return named("upload.create", error("That picture is too large.", 413));
+      const type = imageType(bytes);
+      if (!type) return named("upload.create", error("Send a JPEG, PNG, WebP or GIF picture.", 400));
+      const key = newKey(me.id, type);
+      try {
+        await storage.put(key, bytes, type);
+      } catch {
+        return named("upload.create", error("The upload failed. Try again.", 502));
+      }
+      return named("upload.create", json({ key }, 201));
+    }
+
+    const attachmentPath = "/v1/attachments/";
+    if (path.startsWith(attachmentPath) && method === "GET") {
+      const key = path.slice(attachmentPath.length).split("/").map(decodeURIComponent).join("/");
+      // Only the uploader's own files, never anything else in the bucket.
+      if (!storage || key.includes("..") || !key.startsWith(`chat/${me.id}/`)) return named("attachment.read", error("Not found.", 404));
+      try {
+        const object = await storage.getObject(key);
+        if (!object.body || !UPLOAD_TYPES.some((type) => type === object.contentType)) {
+          return named("attachment.read", error("Not found.", 404));
+        }
+        return named("attachment.read", new Response(object.body, {
+          headers: { ...Object.fromEntries(new Headers(HEADERS)), "content-type": object.contentType!, "cache-control": "private, max-age=86400" },
+        }));
+      } catch {
+        return named("attachment.read", error("Not found.", 404));
+      }
     }
     return named("unknown", error("Not found.", 404));
   }

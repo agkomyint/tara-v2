@@ -5,6 +5,7 @@ import type { ChatAsk, ChatReply } from "@tara/sdk";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const outcome = { answered: "You answered", allowed: "You allowed it", denied: "You did not allow it", missed: "Not answered, so nothing was done" };
 
@@ -21,7 +22,7 @@ export function AskCard({ ask, onReply }: { ask: ChatAsk; onReply: (reply: ChatR
   return <section aria-label={title} className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
     <p className="font-medium break-words whitespace-pre-wrap">{title}</p>
     {/* All of it, so nobody says yes to what they cannot see. */}
-    {ask.kind === "approval" ? <pre className="max-h-60 overflow-auto rounded-lg bg-muted/50 p-3 text-xs break-words whitespace-pre-wrap">{JSON.stringify(ask.arguments, null, 2)}</pre> : null}
+    {ask.kind === "approval" ? <ScrollArea className="max-h-60 rounded-lg bg-muted/50"><pre className="p-3 text-xs break-words whitespace-pre-wrap">{JSON.stringify(ask.arguments, null, 2)}</pre></ScrollArea> : null}
     {ask.state !== "open"
       ? <p className="text-muted-foreground">{outcome[ask.state]}{ask.answer ? `: ${ask.answer}` : ""}</p>
       : ask.kind === "approval"

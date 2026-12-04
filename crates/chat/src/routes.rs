@@ -33,7 +33,8 @@ pub fn router(chat: Chat) -> Router {
         .route("/v1/turns/{id}/events", get(events))
         .route("/v1/turns/{id}/stop", post(stop))
         .route("/v1/turns/{id}/calls/{call}", post(reply))
-        .layer(DefaultBodyLimit::max(512 * 1024))
+        // Chat messages may carry images as data URIs, like the gateway itself accepts.
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .with_state(chat)
 }
 
@@ -80,6 +81,16 @@ struct NewMessage {
     /// The app can show a question or an approval and send the answer back.
     #[serde(default)]
     ask: bool,
+    /// Images stored under the sender's own upload prefix, with data URIs the model reads.
+    #[serde(default)]
+    images: Vec<ImagePart>,
+}
+
+/// One attached image: where it is stored, and what the model is shown.
+#[derive(Deserialize)]
+struct ImagePart {
+    key: String,
+    url: String,
 }
 
 /// Saves the message and answers at once. The reply is made whether or not the sender stays.
@@ -92,6 +103,7 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
         model: &input.model,
         text: &input.text,
         can_ask: input.ask,
+        images: &input.images.iter().map(|image| store::Image { key: &image.key, url: &image.url }).collect::<Vec<_>>(),
     };
     store::send(&chat.db, user.id, id, input.id, &sent).await?;
     chat.wake.notify_one();

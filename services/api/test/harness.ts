@@ -8,6 +8,7 @@ import { createApp } from "../src/app.ts";
 import { createAuth } from "../src/auth.ts";
 import type { Db } from "../src/db/index.ts";
 import { createHqAuth } from "../src/hq-auth.ts";
+import type { Storage } from "../src/uploads/r2.ts";
 import * as schema from "../src/db/schema.ts";
 import { memoryKv } from "../src/kv.ts";
 
@@ -17,12 +18,12 @@ export const HQ = "http://localhost:3200";
 const SECRET = "test-secret-that-is-long-enough-123456";
 
 /** The whole API in memory, for tests of it and of the apps that call it. */
-export async function testApp() {
-  return (await testServer()).app;
+export async function testApp(storage?: Storage) {
+  return (await testServer(storage)).app;
 }
 
 /** The app, with the database under it, and the core's tables beside the API's own. */
-export async function testServer() {
+export async function testServer(storage?: Storage) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
   // HQ sign-in reads who is staff, which the core owns.
@@ -33,6 +34,6 @@ export async function testServer() {
   const kv = memoryKv();
   const auth = createAuth(db as unknown as Db, kv, { secret: SECRET, webOrigin: WEB, trustedOrigins: [WEB, DESKTOP], ipHeader: "x-tara-ip", passwords: true });
   const hqAuth = createHqAuth(db as unknown as Db, kv, { secret: SECRET, origin: HQ, ipHeader: "x-tara-ip" });
-  const app = createApp({ db: db as unknown as Db, auth, hqAuth, kv, config: { webOrigin: WEB, appOrigins: [DESKTOP], adminKey: "test-admin-key-123456" }, log: () => {} });
+  const app = createApp({ db: db as unknown as Db, auth, hqAuth, kv, storage, config: { webOrigin: WEB, appOrigins: [DESKTOP], adminKey: "test-admin-key-123456" }, log: () => {} });
   return { app, pglite };
 }

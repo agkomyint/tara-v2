@@ -10,6 +10,7 @@ import { SearchDialog } from "@/components/workspace/search-dialog";
 import { SessionList } from "@/components/workspace/session-list";
 import { workspaceNav } from "@/lib/workspace-nav";
 import { useWorkspaceStore } from "@/stores/workspace-store";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const icons = { "/spaces": LayoutGrid, "/messages": Mail, "/gather": Users, "/calendar": CalendarDays, "/bag": ShoppingBag, "/reviews": Star, "/leaderboard": Trophy };
 
@@ -51,8 +52,10 @@ export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }:
           </SidebarMenuItem>;
         })}
       </SidebarMenu> : null}
-      <nav aria-label="Sessions" className="tara-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {signedIn ? <SessionList activeId={activeId} onNavigate={navigate} onDeleted={onDeleted} /> : null}
+      <nav aria-label="Sessions" className="flex min-h-0 flex-1 flex-col">
+        <ScrollArea className="flex-1" viewportProps={{ className: "overscroll-contain" }}>
+          {signedIn ? <SessionList activeId={activeId} onNavigate={navigate} onDeleted={onDeleted} /> : null}
+        </ScrollArea>
       </nav>
     </SidebarContent>
     {signedIn ? <SidebarFooter className="px-3 py-1.5">

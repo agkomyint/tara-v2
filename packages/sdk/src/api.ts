@@ -55,6 +55,20 @@ export function createTaraApi({ baseUrl, token, fetch: send = (input, init) => f
 
   return {
     me: async () => (await request<{ user: User }>("/v1/me")).user,
+    uploads: {
+      /** Sends a JPEG, PNG, WebP or GIF of up to 1 MB. The key goes with the chat message. */
+      add: async (picture: Blob) => {
+        const headers: Record<string, string> = { "content-type": picture.type };
+        const current = token?.();
+        if (current) headers.authorization = `Bearer ${current}`;
+        const response = await send(`${base}/v1/uploads`, { method: "POST", headers, body: picture });
+        const body = (await response.json().catch(() => null)) as { key?: string; error?: string } | null;
+        if (!response.ok || !body?.key) throw new TaraError(response.status, body?.error ?? "The upload failed. Try again.");
+        return body.key;
+      },
+      /** Where an uploaded file is served back from, on the same address. */
+      url: (key: string) => `${base}/v1/attachments/${key.split("/").map(encodeURIComponent).join("/")}`,
+    },
     auth: {
       /** Returns the Google address to send the browser to. */
       google: async (callbackURL: string) => (await request<{ url: string }>("/api/auth/sign-in/social", "POST", { provider: "google", callbackURL })).url,

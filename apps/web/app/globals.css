@@ -189,6 +189,303 @@ body {
   --series-3: #E9C46A;
 }
 
+/* Named color themes. Chosen in Settings → Appearance; the cocoa default is the
+   .light/.dark rules above. Accent, radius and font overrides still apply on top. */
+html[data-palette="midnight"].dark {
+  --background: #0A0F1C;
+  --foreground: #E4E9F4;
+  --card: #101728;
+  --card-foreground: #E4E9F4;
+  --popover: #101728;
+  --popover-foreground: #E4E9F4;
+  --secondary: #141C30;
+  --secondary-foreground: #E4E9F4;
+  --muted: #101728;
+  --muted-foreground: #93A0B8;
+  --border: #243150;
+  --input: #3A4A6B;
+  --sidebar: #0A0F1C;
+  --sidebar-foreground: #E4E9F4;
+  --sidebar-accent: #121B32;
+  --sidebar-accent-foreground: #E4E9F4;
+  --sidebar-border: #243150;
+  --highlight-bg: #1A2B4D;
+  --highlight-fg: #D6E4FF;
+}
+html[data-palette="midnight"].light {
+  --background: #F5F7FC;
+  --foreground: #131B2C;
+  --card: #FFFFFF;
+  --card-foreground: #131B2C;
+  --popover: #FFFFFF;
+  --popover-foreground: #131B2C;
+  --secondary: #E7EDF6;
+  --secondary-foreground: #131B2C;
+  --muted: #EDF1F8;
+  --muted-foreground: #5B6B85;
+  --border: #DFE6F2;
+  --input: #B9C6DC;
+  --sidebar: #F5F7FC;
+  --sidebar-foreground: #131B2C;
+  --sidebar-accent: #E7EDF6;
+  --sidebar-accent-foreground: #131B2C;
+  --sidebar-border: #DFE6F2;
+  --highlight-bg: #E0EAFB;
+  --highlight-fg: #1E3A6E;
+}
+html[data-palette="forest"].dark {
+  --background: #0B130E;
+  --foreground: #E3EDE3;
+  --card: #101B14;
+  --card-foreground: #E3EDE3;
+  --popover: #101B14;
+  --popover-foreground: #E3EDE3;
+  --secondary: #132219;
+  --secondary-foreground: #E3EDE3;
+  --muted: #101B14;
+  --muted-foreground: #9DB3A1;
+  --border: #223527;
+  --input: #3E5A47;
+  --sidebar: #0B130E;
+  --sidebar-foreground: #E3EDE3;
+  --sidebar-accent: #11241A;
+  --sidebar-accent-foreground: #E3EDE3;
+  --sidebar-border: #223527;
+  --highlight-bg: #1B3325;
+  --highlight-fg: #D6EDDC;
+}
+html[data-palette="forest"].light {
+  --background: #F4F7F3;
+  --foreground: #152019;
+  --card: #FFFFFF;
+  --card-foreground: #152019;
+  --popover: #FFFFFF;
+  --popover-foreground: #152019;
+  --secondary: #E3EADF;
+  --secondary-foreground: #152019;
+  --muted: #EAF0E8;
+  --muted-foreground: #5E6F63;
+  --border: #D8E2D6;
+  --input: #B4C4B0;
+  --sidebar: #F4F7F3;
+  --sidebar-foreground: #152019;
+  --sidebar-accent: #E3EADF;
+  --sidebar-accent-foreground: #152019;
+  --sidebar-border: #D8E2D6;
+  --highlight-bg: #DCE9DA;
+  --highlight-fg: #1E4A2E;
+}
+html[data-palette="dusk"].dark {
+  --background: #130F18;
+  --foreground: #EAE4F0;
+  --card: #1A1424;
+  --card-foreground: #EAE4F0;
+  --popover: #1A1424;
+  --popover-foreground: #EAE4F0;
+  --secondary: #1F1830;
+  --secondary-foreground: #EAE4F0;
+  --muted: #1A1424;
+  --muted-foreground: #AC9DBE;
+  --border: #2C2340;
+  --input: #4C3F68;
+  --sidebar: #130F18;
+  --sidebar-foreground: #EAE4F0;
+  --sidebar-accent: #1E1729;
+  --sidebar-accent-foreground: #EAE4F0;
+  --sidebar-border: #2C2340;
+  --highlight-bg: #2D2148;
+  --highlight-fg: #E4D8FF;
+}
+html[data-palette="dusk"].light {
+  --background: #F7F4FA;
+  --foreground: #1D1526;
+  --card: #FFFFFF;
+  --card-foreground: #1D1526;
+  --popover: #FFFFFF;
+  --popover-foreground: #1D1526;
+  --secondary: #E7DFF1;
+  --secondary-foreground: #1D1526;
+  --muted: #EEE8F4;
+  --muted-foreground: #6A5D7C;
+  --border: #DFD5E9;
+  --input: #BBAECC;
+  --sidebar: #F7F4FA;
+  --sidebar-foreground: #1D1526;
+  --sidebar-accent: #E7DFF1;
+  --sidebar-accent-foreground: #1D1526;
+  --sidebar-border: #DFD5E9;
+  --highlight-bg: #E4D8F2;
+  --highlight-fg: #40246A;
+}
+html[data-palette="ocean"].dark {
+  --background: #081417;
+  --foreground: #DCEEEE;
+  --card: #0C1D21;
+  --card-foreground: #DCEEEE;
+  --popover: #0C1D21;
+  --popover-foreground: #DCEEEE;
+  --secondary: #10262C;
+  --secondary-foreground: #DCEEEE;
+  --muted: #0C1D21;
+  --muted-foreground: #8FA9A8;
+  --border: #1E353B;
+  --input: #38616A;
+  --sidebar: #081417;
+  --sidebar-foreground: #DCEEEE;
+  --sidebar-accent: #0E2229;
+  --sidebar-accent-foreground: #DCEEEE;
+  --sidebar-border: #1E353B;
+  --highlight-bg: #123840;
+  --highlight-fg: #CDEFF2;
+}
+html[data-palette="ocean"].light {
+  --background: #F0F7F6;
+  --foreground: #10201F;
+  --card: #FFFFFF;
+  --card-foreground: #10201F;
+  --popover: #FFFFFF;
+  --popover-foreground: #10201F;
+  --secondary: #E2ECEB;
+  --secondary-foreground: #10201F;
+  --muted: #E7F0EF;
+  --muted-foreground: #57706E;
+  --border: #D3E2E0;
+  --input: #AEC4C2;
+  --sidebar: #F0F7F6;
+  --sidebar-foreground: #10201F;
+  --sidebar-accent: #E2ECEB;
+  --sidebar-accent-foreground: #10201F;
+  --sidebar-border: #D3E2E0;
+  --highlight-bg: #D8ECEB;
+  --highlight-fg: #144E4B;
+}
+html[data-palette="clay"].dark {
+  --background: #17100C;
+  --foreground: #F2E4D8;
+  --card: #201511;
+  --card-foreground: #F2E4D8;
+  --popover: #201511;
+  --popover-foreground: #F2E4D8;
+  --secondary: #261912;
+  --secondary-foreground: #F2E4D8;
+  --muted: #201511;
+  --muted-foreground: #B49A86;
+  --border: #38231B;
+  --input: #64422F;
+  --sidebar: #17100C;
+  --sidebar-foreground: #F2E4D8;
+  --sidebar-accent: #221711;
+  --sidebar-accent-foreground: #F2E4D8;
+  --sidebar-border: #38231B;
+  --highlight-bg: #3A2418;
+  --highlight-fg: #F6DECB;
+}
+html[data-palette="clay"].light {
+  --background: #FAF4ED;
+  --foreground: #241812;
+  --card: #FFFFFF;
+  --card-foreground: #241812;
+  --popover: #FFFFFF;
+  --popover-foreground: #241812;
+  --secondary: #EFE5D6;
+  --secondary-foreground: #241812;
+  --muted: #F1E9DD;
+  --muted-foreground: #7A675A;
+  --border: #E4D6C4;
+  --input: #C4AF97;
+  --sidebar: #FAF4ED;
+  --sidebar-foreground: #241812;
+  --sidebar-accent: #EFE5D6;
+  --sidebar-accent-foreground: #241812;
+  --sidebar-border: #E4D6C4;
+  --highlight-bg: #F0DFCB;
+  --highlight-fg: #5A3418;
+}
+html[data-palette="blossom"].dark {
+  --background: #180F14;
+  --foreground: #F4E2E9;
+  --card: #221420;
+  --card-foreground: #F4E2E9;
+  --popover: #221420;
+  --popover-foreground: #F4E2E9;
+  --secondary: #291A26;
+  --secondary-foreground: #F4E2E9;
+  --muted: #221420;
+  --muted-foreground: #B795A4;
+  --border: #3B2433;
+  --input: #654257;
+  --sidebar: #180F14;
+  --sidebar-foreground: #F4E2E9;
+  --sidebar-accent: #241722;
+  --sidebar-accent-foreground: #F4E2E9;
+  --sidebar-border: #3B2433;
+  --highlight-bg: #40243A;
+  --highlight-fg: #F6D9E6;
+}
+html[data-palette="blossom"].light {
+  --background: #FBF3F6;
+  --foreground: #26131D;
+  --card: #FFFFFF;
+  --card-foreground: #26131D;
+  --popover: #FFFFFF;
+  --popover-foreground: #26131D;
+  --secondary: #EFE2E9;
+  --secondary-foreground: #26131D;
+  --muted: #F4E8EE;
+  --muted-foreground: #7E6472;
+  --border: #E7D5DE;
+  --input: #C2A8B8;
+  --sidebar: #FBF3F6;
+  --sidebar-foreground: #26131D;
+  --sidebar-accent: #EFE2E9;
+  --sidebar-accent-foreground: #26131D;
+  --sidebar-border: #E7D5DE;
+  --highlight-bg: #F3DBE6;
+  --highlight-fg: #6E2145;
+}
+html[data-palette="slate"].dark {
+  --background: #101114;
+  --foreground: #E8EAED;
+  --card: #17181D;
+  --card-foreground: #E8EAED;
+  --popover: #17181D;
+  --popover-foreground: #E8EAED;
+  --secondary: #1C1E24;
+  --secondary-foreground: #E8EAED;
+  --muted: #17181D;
+  --muted-foreground: #9AA0A8;
+  --border: #2A2D34;
+  --input: #4E525B;
+  --sidebar: #101114;
+  --sidebar-foreground: #E8EAED;
+  --sidebar-accent: #191B21;
+  --sidebar-accent-foreground: #E8EAED;
+  --sidebar-border: #2A2D34;
+  --highlight-bg: #262A33;
+  --highlight-fg: #E2E6EC;
+}
+html[data-palette="slate"].light {
+  --background: #F4F4F5;
+  --foreground: #17181C;
+  --card: #FFFFFF;
+  --card-foreground: #17181C;
+  --popover: #FFFFFF;
+  --popover-foreground: #17181C;
+  --secondary: #E6E7EA;
+  --secondary-foreground: #17181C;
+  --muted: #ECEDEF;
+  --muted-foreground: #65686F;
+  --border: #DDDEE2;
+  --input: #B9BBC1;
+  --sidebar: #F4F4F5;
+  --sidebar-foreground: #17181C;
+  --sidebar-accent: #E6E7EA;
+  --sidebar-accent-foreground: #17181C;
+  --sidebar-border: #DDDEE2;
+  --highlight-bg: #E2E4E9;
+  --highlight-fg: #2A2E37;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -358,39 +655,31 @@ body.tara-dashboard-shell {
   }
 }
 
-/* Keep the session scrollbar subtle without hiding the scroll affordance. */
-.tara-sidebar-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 22%, transparent) transparent;
+/* Soft edges for ScrollArea: each side fades only as far as there is more to scroll to. */
+.tara-fade-y {
+  mask-image: linear-gradient(to bottom, transparent, black min(1.5rem, var(--scroll-area-overflow-y-start, 0px)), black calc(100% - min(1.5rem, var(--scroll-area-overflow-y-end, 0px))), transparent);
 }
 
-.tara-sidebar-scroll:hover,
-.tara-sidebar-scroll:focus-within {
-  scrollbar-color: color-mix(in oklab, var(--sidebar-foreground) 38%, transparent) transparent;
+.tara-fade-x {
+  mask-image: linear-gradient(to right, transparent, black min(1.5rem, var(--scroll-area-overflow-x-start, 0px)), black calc(100% - min(1.5rem, var(--scroll-area-overflow-x-end, 0px))), transparent);
 }
 
-@supports not (scrollbar-width: thin) {
-  .tara-sidebar-scroll::-webkit-scrollbar {
-    width: 6px;
-  }
-
-  .tara-sidebar-scroll::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .tara-sidebar-scroll::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    background: color-mix(in oklab, var(--sidebar-foreground) 22%, transparent);
-  }
-
-  .tara-sidebar-scroll::-webkit-scrollbar-thumb:hover {
-    background: color-mix(in oklab, var(--sidebar-foreground) 38%, transparent);
+/* Text boxes, code blocks and the page itself scroll natively: keep their thumb thin and quiet. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
   }
 }
 
 @media (forced-colors: active) {
-  .tara-sidebar-scroll {
+  * {
     scrollbar-color: auto;
+  }
+
+  .tara-fade-y,
+  .tara-fade-x {
+    mask-image: none;
   }
 }
 

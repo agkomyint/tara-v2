@@ -1,0 +1,104 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+
+import type { Storage } from "../src/uploads/r2.ts";
+import { testApp, WEB } from "./harness.ts";
+
+function fakeStorage(files: Map<string, { bytes: Uint8Array; contentType: string }>): Storage {
+  return {
+    async put(key, bytes, contentType) {
+      files.set(key, { bytes, contentType });
+    },
+    async getObject(key) {
+      const found = files.get(key);
+      if (!found) throw new Error("NoSuchKey");
+      return { body: new ReadableStream({ start: (controller) => { controller.enqueue(found.bytes); controller.close(); } }), contentType: found.contentType };
+    },
+  };
+}
+
+type Init = { method?: string; body?: unknown; token?: string; cookie?: string; origin?: string };
+let address = 0;
+
+function caller(app: (request: Request) => Promise<Response>) {
+  return (path: string, { method = "GET", body, token, cookie, origin }: Init = {}) => {
+    const headers = new Headers({ "content-type": "application/json", "x-tara-ip": `10.1.0.${(address = (address + 1) % 250)}` });
+    if (token) headers.set("authorization", `Bearer ${token}`);
+    if (cookie) headers.set("cookie", cookie);
+    if (origin) headers.set("origin", origin);
+    return app(new Request(`${WEB}${path}`, { method, headers, body: body === undefined ? undefined : body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : JSON.stringify(body) }));
+  };
+}
+
+async function signUp(call: ReturnType<typeof caller>, name: string) {
+  const response = await call("/api/auth/sign-up/email", { method: "POST", origin: WEB, body: { name, email: `${name}-up@example.test`, password: "password-123456" } });
+  expect(response.status).toBe(200);
+  const cookie = response.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
+  return { cookie, token: response.headers.get("set-auth-token")! };
+}
+
+const good = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+
+describe("uploads", () => {
+  let plain: ReturnType<typeof caller>;
+  let stored: ReturnType<typeof caller>;
+  let files: Map<string, { bytes: Uint8Array; contentType: string }>;
+  let me: { cookie: string; token: string };
+  let other: { cookie: string; token: string };
+
+  beforeAll(async () => {
+    plain = caller(await testApp());
+    files = new Map();
+    stored = caller(await testApp(fakeStorage(files)));
+    me = await signUp(stored, "uploader");
+    other = await signUp(stored, "uploader-other");
+  });
+
+  test("nothing opens without sign-in", async () => {
+    expect((await plain("/v1/uploads", { method: "POST", body: good })).status).toBe(401);
+    expect((await plain("/v1/attachments/chat/someone/photo.jpg")).status).toBe(401);
+  });
+
+  test("a cookie write from another site is refused", async () => {
+    expect((await stored("/v1/uploads", { method: "POST", cookie: me.cookie, origin: "https://evil.example", body: good })).status).toBe(403);
+  });
+
+  test("without storage an upload answers 503 and the rest stays up", async () => {
+    // Each test server has its own database, so this one needs its own person.
+    const local = await signUp(plain, "plain-uploader");
+    expect((await plain("/v1/uploads", { method: "POST", cookie: local.cookie, origin: WEB, body: good })).status).toBe(503);
+    expect((await plain("/v1/me", { cookie: me.cookie })).status).toBe(401);
+  });
+
+  test("only real pictures of a small size are taken", async () => {
+    const send = async (body: Uint8Array) => (await stored("/v1/uploads", { method: "POST", token: me.token, body })).status;
+    expect(await send(new TextEncoder().encode("<svg onload=alert(1)>"))).toBe(400);
+    expect(await send(new Uint8Array())).toBe(400);
+    const large = new Uint8Array(1024 * 1024 + 1);
+    large.set(good);
+    expect(await send(large)).toBe(413);
+    expect(files.size).toBe(0);
+  });
+
+  test("uploading, serving, and someone else's key", async () => {
+    const response = await stored("/v1/uploads", { method: "POST", token: me.token, body: good });
+    expect(response.status).toBe(201);
+    const { key } = (await response.json()) as { key: string };
+    expect(key).toMatch(/^chat\/[0-9a-f-]+\/[0-9a-f-]+\.jpeg$/);
+
+    const served = await stored(`/v1/attachments/${key}`, { token: me.token });
+    expect(served.status).toBe(200);
+    expect(served.headers.get("content-type")).toBe("image/jpeg");
+    expect(new Uint8Array(await served.arrayBuffer())).toEqual(good);
+
+    // Someone else's key, a forged prefix, and a missing key are all 404.
+    expect((await stored(`/v1/attachments/${key}`, { token: other.token })).status).toBe(404);
+    expect((await stored("/v1/attachments/lastwagon/someone/photo.jpg", { token: me.token })).status).toBe(404);
+    expect((await stored("/v1/attachments/chat/missing/photo.jpg", { token: me.token })).status).toBe(404);
+  });
+
+  test("non-image content is never served as an attachment", async () => {
+    const { key } = (await (await stored("/v1/uploads", { method: "POST", token: me.token, body: good })).json()) as { key: string };
+    files.set(key, { bytes: new TextEncoder().encode("x"), contentType: "text/html" });
+    expect((await stored(`/v1/attachments/${key}`, { token: me.token })).status).toBe(404);
+  });
+});

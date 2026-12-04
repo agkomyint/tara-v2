@@ -3,6 +3,7 @@ import { createAuth } from "./auth.ts";
 import { connect } from "./db/index.ts";
 import { createHqAuth } from "./hq-auth.ts";
 import { redisKv } from "./kv.ts";
+import { r2Storage } from "./uploads/r2.ts";
 
 const env = (name: string) => process.env[name]?.trim() || undefined;
 function required(name: string, min = 1) {
@@ -35,7 +36,15 @@ const auth = createAuth(db, kv, {
 const hqOrigin = env("HQ_ORIGIN");
 const secret = required("BETTER_AUTH_SECRET", 32);
 const hqAuth = hqOrigin ? createHqAuth(db, kv, { secret, origin: new URL(hqOrigin).origin, ipHeader }) : undefined;
-const handle = createApp({ db, auth, hqAuth, kv, config: { webOrigin, appOrigins, adminKey } });
+// Chat uploads (R2). Absent without all four, and the rest of the API stays up.
+const r2Account = env("CLOUDFLARE_R2_ACCOUNT_ID");
+const r2Key = env("CLOUDFLARE_R2_ACCESS_KEY_ID");
+const r2Secret = env("CLOUDFLARE_R2_SECRET_ACCESS_KEY");
+const r2Bucket = env("CLOUDFLARE_R2_BUCKET");
+const storage = r2Account && r2Key && r2Secret && r2Bucket
+  ? r2Storage({ accountId: r2Account, accessKeyId: r2Key, secretAccessKey: r2Secret, bucket: r2Bucket })
+  : undefined;
+const handle = createApp({ db, auth, hqAuth, kv, storage, config: { webOrigin, appOrigins, adminKey } });
 
 const server = Bun.serve({
   port: Number(env("PORT") ?? 4871),

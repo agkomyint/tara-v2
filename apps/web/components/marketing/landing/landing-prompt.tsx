@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowUp, Check, FileText, LoaderCircle, Search } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 const question = "Help me plan research on air quality in my city.";
 
@@ -84,7 +85,8 @@ export function LandingPrompt() {
         </div>
       </div>
       <div className="absolute inset-x-0 bottom-0 top-20 flex min-h-0 flex-col overflow-hidden bg-background">
-        <div ref={scroll} tabIndex={0} aria-label="Demo conversation, scroll to read" onScroll={() => { const panel = scroll.current; if (panel) following.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 36; }} className={`${sent ? "opacity-100" : "pointer-events-none opacity-0"} min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 pb-20 transition-opacity duration-500 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none`}>
+        <ScrollArea className={`${sent ? "opacity-100" : "pointer-events-none opacity-0"} flex-1 transition-opacity duration-500 motion-reduce:transition-none`} viewportRef={scroll} viewportProps={{ tabIndex: 0, "aria-label": "Demo conversation, scroll to read", className: "overscroll-contain", onScroll: () => { const panel = scroll.current; if (panel) following.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 36; } }}>
+          <div className="space-y-4 p-4 pb-20">
           {sent && <div className={`ml-auto w-fit max-w-[90%] rounded-2xl bg-muted px-4 py-2.5 leading-6 ${appear}`}>{question}</div>}
           {sent && !researching && <p className={`flex items-center gap-2 text-xs text-muted-foreground ${appear}`}><LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />Thinking…</p>}
           {researching && <div className="space-y-2 text-xs text-muted-foreground">
@@ -103,7 +105,8 @@ export function LandingPrompt() {
               );
             })}
           </div>}
-        </div>
+          </div>
+        </ScrollArea>
         <div className={`absolute inset-x-0 bottom-0 m-2 flex items-center gap-3 rounded-xl border border-border bg-card/85 px-3 py-2 backdrop-blur transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${sent ? "translate-y-0" : "-translate-y-[110px] sm:-translate-y-[130px]"}`}>
           <p className={`min-w-0 flex-1 leading-6 ${typedChars > 0 && !sent ? "text-foreground" : "text-muted-foreground"}`}>{sent ? "Ask a follow-up" : typedChars > 0 ? question.slice(0, typedChars) : "Ask Tara a research question"}{!sent && typedChars > 0 && <span aria-hidden="true" className="text-accent motion-safe:animate-pulse">▍</span>}</p>
           <span aria-hidden="true" className={`flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-300 motion-reduce:transition-none ${typed && !sent ? "bg-accent text-accent-foreground" : "bg-muted text-muted-foreground"}`}><ArrowUp className="size-3.5" /></span>

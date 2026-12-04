@@ -43,6 +43,8 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
 `apps/web` carries over the v1 look: tokens in `app/globals.css` (never hard-code colours), primitives in
 `components/ui/` (shadcn, Base UI), brand in `components/brand/`. Compose these before writing new surfaces.
 Every button variant sets background and text colour; use a named variant such as `accent`.
+Anything that scrolls as a panel or list uses `ScrollArea` (`components/ui/scroll-area.tsx`), not `overflow-auto`;
+only text boxes, code blocks and the page itself scroll natively.
 Landing page facts live in `components/marketing/landing/platform-data.ts`; do not add a number that cannot be checked.
 
 ## Commands

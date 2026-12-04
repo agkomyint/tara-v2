@@ -198,3 +198,43 @@ describe("chat client", () => {
     await expect(client.list()).rejects.toThrow("No such model");
   });
 });
+
+describe("pictures", () => {
+  const picture = { id: "p1", url: "data:image/png;base64,AAAA", name: "a.png" };
+
+  test("a message of pictures alone uploads each and sends their keys", async () => {
+    const core = server();
+    const bodies: Parameters<TaraChat["send"]>[1][] = [];
+    const budgets: number[] = [];
+    const store = createWorkspaceStore({
+      api: { ...core.api, send: async (_chat, sent) => void bodies.push(sent) },
+      models: async () => [{ id: "m", owned_by: "x" }],
+      storage: () => undefined,
+      upload: async (url, budget) => {
+        budgets.push(budget);
+        return { key: "chat/u1/a.png", url };
+      },
+    });
+    store.getState().setViewer({ status: "user", user });
+    const { id, sent } = store.getState().send(null, "", [picture]);
+    expect(store.getState().chats[id]?.messages[0]?.images).toEqual([picture.url]);
+    expect(store.getState().sessions[0]?.title).toBe("New session");
+    expect(await sent).toBeNull();
+    expect(bodies[0]?.images).toEqual([{ key: "chat/u1/a.png", url: picture.url }]);
+    expect(budgets).toEqual([300_000]);
+  });
+
+  test("a failed upload sends nothing and says why", async () => {
+    const core = server();
+    const store = createWorkspaceStore({
+      api: core.api,
+      models: async () => [{ id: "m", owned_by: "x" }],
+      storage: () => undefined,
+      upload: async () => { throw new Error("The upload failed. Try again."); },
+    });
+    store.getState().setViewer({ status: "user", user });
+    expect(await store.getState().send(null, "look", [picture]).sent).toBe("The upload failed. Try again.");
+    expect(core.calls).toEqual([]);
+    expect(store.getState().sessions).toEqual([]);
+  });
+});

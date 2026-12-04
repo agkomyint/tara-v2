@@ -34,6 +34,8 @@ struct Model {
     helpers_most: AtomicUsize,
     /// The tools offered in the latest request.
     offered: Mutex<Vec<String>>,
+    /// The messages of every request, so tests can see what the model was shown.
+    seen: Mutex<Vec<Value>>,
 }
 
 fn call(index: usize, name: &str, arguments: &Value) -> [Value; 2] {
@@ -50,6 +52,7 @@ fn call(index: usize, name: &str, arguments: &Value) -> [Value; 2] {
 async fn provider(State(model): State<Arc<Model>>, Json(body): Json<Value>) -> Response {
     model.calls.fetch_add(1, Ordering::SeqCst);
     let messages = body["messages"].as_array().unwrap();
+    model.seen.lock().unwrap().push(json!(messages));
     let asked = messages.iter().filter_map(|m| m["tool_calls"].as_array()).map(Vec::len).sum::<usize>();
     let answered = messages.iter().filter(|m| m["role"] == "tool").count();
     if asked != answered {
@@ -723,4 +726,71 @@ async fn only_the_owner_signed_in_can_answer() {
     assert_eq!(reply(&s, "nobody", turn, &ask, yes).await, StatusCode::UNAUTHORIZED);
     assert_eq!(asked(&s, &mine, chat).await, ask);
     assert!(s.tools.ran("pay").is_empty());
+}
+
+const PHOTO_URL: &str = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+async fn send_photo(s: &Setup, token: &str, chat: Uuid, key: &str, url: &str, text: &str) -> (StatusCode, String) {
+    let turn = Uuid::new_v4();
+    request(
+        &s.app,
+        token,
+        "POST",
+        &format!("/v1/chats/{chat}/turns"),
+        Some(json!({"id": turn, "text": text, "model": "m", "images": [{"key": key, "url": url}]})),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_photo_reaches_the_model_and_comes_back_as_a_key_not_bytes() {
+    let Some(s) = setup().await else { return };
+    let (user, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let key = format!("chat/{user}/photo.jpg");
+    let (status, body) = send_photo(&s, &token, chat, &key, PHOTO_URL, "what is this?").await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let value = settled(&s, &token, chat).await;
+    assert_eq!(statuses(&value), ["done"], "{value}");
+    // The app is shown the key to serve, never the data URI.
+    assert_eq!(value["messages"][0]["text"], "what is this?");
+    assert_eq!(value["messages"][0]["images"], json!([key]));
+    // The model is shown the image part, without anything about storage.
+    let seen = s.model.seen.lock().unwrap();
+    let shown = seen.last().unwrap();
+    let content = shown[0]["content"].as_array().unwrap();
+    assert_eq!(content[0], json!({"type": "text", "text": "what is this?"}));
+    assert_eq!(content[1], json!({"type": "image_url", "image_url": {"url": PHOTO_URL}}));
+    assert!(!shown.to_string().contains("tara_attachments"), "{shown}");
+}
+
+#[tokio::test]
+async fn uploads_from_someone_else_or_in_a_bad_shape_are_refused() {
+    let Some(s) = setup().await else { return };
+    let (user, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    let mine = format!("chat/{user}/photo.jpg");
+    // Someone else's upload, a key that escapes, and a URL that is not image data.
+    for (key, url) in [
+        (format!("chat/{}/photo.jpg", Uuid::new_v4()), PHOTO_URL),
+        (format!("chat/{user}/../photo.jpg"), PHOTO_URL),
+        (mine.clone(), "https://example.com/photo.jpg"),
+        (mine.clone(), "data:text/html;base64,AAAA"),
+    ] {
+        let (status, _) = send_photo(&s, &token, chat, &key, url, "hi").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{key} {url}");
+    }
+    // More than the gateway takes per request.
+    let turn = Uuid::new_v4();
+    let images: Vec<Value> = (0..5).map(|n| json!({"key": format!("{mine}-{n}"), "url": PHOTO_URL})).collect();
+    let (status, _) = request(
+        &s.app,
+        &token,
+        "POST",
+        &format!("/v1/chats/{chat}/turns"),
+        Some(json!({"id": turn, "text": "hi", "model": "m", "images": images})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
