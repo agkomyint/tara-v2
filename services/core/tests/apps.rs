@@ -11,6 +11,9 @@ use sqlx::PgPool;
 use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, encode};
 use tara_cloud::{Config, Servers};
 use tara_core::{App, apps, observe::Observer, tools::Registry};
+use tara_messages::Messages;
+use tara_people::People;
+use tara_realtime::Realtime;
 use tara_spaces::{Spaces, Storage};
 use tokio::sync::Semaphore;
 use tower::ServiceExt;
@@ -26,14 +29,29 @@ fn app_on(db: PgPool) -> Router {
     );
     let spaces = Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses");
     // No keys, so no server can be bought here.
-    let servers = Servers::new(db, reqwest::Client::new(), Config::read(|_| None));
+    let servers = Servers::new(db.clone(), reqwest::Client::new(), Config::read(|_| None));
     let app = Arc::new(App {
         registry: Registry::new(Vec::new()).unwrap(),
         api_key: "development-key-123".into(),
         observer: Observer::default(),
         slots: Semaphore::new(4),
     });
-    apps::router(app, auth, spaces, servers)
+    let calendar = tara_calendar::Calendar::new(db.clone());
+    let reviews = tara_reviews::Reviews::new(db.clone());
+    let (people, messages) = (People::new(db.clone()), Messages::new(db));
+    apps::router(
+        app,
+        auth,
+        apps::Services {
+            spaces,
+            servers,
+            people,
+            messages,
+            calendar,
+            reviews,
+            live: Realtime::off(),
+        },
+    )
 }
 
 async fn call(app: &Router, token: Option<&str>, method: &str, path: &str, headers: &[(&str, &str)], body: Option<Value>) -> (StatusCode, Value) {
@@ -85,6 +103,10 @@ async fn nobody_and_api_keys_are_refused() {
         ("POST", "/v1/apps/servers/list"),
         ("POST", "/v1/apps/servers/create"),
         ("POST", "/v1/apps/servers/delete"),
+        ("POST", "/v1/apps/people/find"),
+        ("POST", "/v1/apps/messages/list"),
+        ("POST", "/v1/apps/messages/read"),
+        ("POST", "/v1/apps/messages/send"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(
@@ -175,7 +197,27 @@ async fn servers_are_an_app_that_asks_before_it_spends() {
     assert_eq!(plans["result"]["plans"][0]["priceUsd"], 9.1);
     let buy = json!({"name": "Blog", "plan": "micro", "image": "debian_12", "sshKey": "ssh-ed25519 AAAA", "priceUsd": 9.1});
     let path = "/v1/apps/servers/create";
-    assert_eq!(call(&app, Some(&owner), "POST", path, &[], Some(buy.clone())).await.0, StatusCode::PRECONDITION_REQUIRED);
+    assert_eq!(
+        call(&app, Some(&owner), "POST", path, &[], Some(buy.clone())).await.0,
+        StatusCode::PRECONDITION_REQUIRED
+    );
     let yes = &[("tara-confirm", "yes")];
     assert_eq!(call(&app, Some(&owner), "POST", path, yes, Some(buy)).await.0, StatusCode::SERVICE_UNAVAILABLE);
+}
+
+#[tokio::test]
+async fn nothing_is_sent_without_the_persons_yes() {
+    let Some(db) = tara_db::testing::pool().await else { return };
+    let app = app_on(db.clone());
+    let owner = sign_in(&db).await;
+    let message = json!({"to": ["someone"], "body": "hi"});
+    let path = "/v1/apps/messages/send";
+    assert_eq!(
+        call(&app, Some(&owner), "POST", path, &[], Some(message.clone())).await.0,
+        StatusCode::PRECONDITION_REQUIRED
+    );
+    let yes = &[("tara-confirm", "yes")];
+    assert_eq!(call(&app, Some(&owner), "POST", path, yes, Some(message)).await.0, StatusCode::NOT_FOUND);
+    let (status, listed) = call(&app, Some(&owner), "POST", "/v1/apps/messages/list", &[], Some(json!({}))).await;
+    assert_eq!((status, &listed["result"]["threads"]), (StatusCode::OK, &json!([])));
 }

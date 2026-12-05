@@ -3,10 +3,15 @@
 use std::{env, sync::Arc, time::Duration};
 
 use tara_auth::{Auth, Jwt};
+use tara_calendar::Calendar;
 use tara_chat::{Chat, Limits, Live};
 use tara_cloud::{Config as ServerConfig, Servers};
-use tara_core::{App, account::Account, chat_tools::ChatTools, full_router, observe::Observer, tools::Registry};
+use tara_core::{App, account::Account, apps::Services, chat_tools::ChatTools, full_router, observe::Observer, tools::Registry};
 use tara_gateway::{Gateway, build_providers, parse_routing};
+use tara_messages::Messages;
+use tara_people::People;
+use tara_realtime::Realtime;
+use tara_reviews::Reviews;
 use tara_sandboxes::{Config as SandboxConfig, Sandboxes};
 use tara_spaces::{Spaces, Storage};
 use tokio::sync::Semaphore;
@@ -70,13 +75,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sandbox_client = client.clone();
     let server_client = client.clone();
     let storage_client = client.clone();
+    let realtime_client = client.clone();
     let jwks = var("AUTH_JWKS_URL").unwrap_or_else(|| "http://127.0.0.1:4871/api/auth/jwks".into());
     let auth = Auth::new(db.clone(), client.clone(), Jwt::remote(jwks));
     let routing_path = var("ROUTING_CONFIG").unwrap_or_else(|| "config/routes.json".into());
     let routing = parse_routing(&std::fs::read_to_string(&routing_path).map_err(|e| format!("cannot read {routing_path}: {e}"))?)?;
     let providers = build_providers(&routing.providers, var("PROVIDERS").as_deref(), var)?;
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client, routing, providers));
-    tracing::info!("{} chat models can be served", gateway.models().len());
+    // Routes and prices live in the database; the file only adds what is new. HQ's changes are taken up here.
+    gateway.sync_routes().await?;
+    tracing::info!("{} models can be served", gateway.catalog().len());
+    let routed = gateway.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            every.tick().await;
+            if let Err(error) = routed.reload_routes().await {
+                tracing::error!(%error, "could not reload the routes");
+            }
+        }
+    });
 
     // Returns credit held by requests that died before settling.
     let reconciler = db.clone();
@@ -140,6 +158,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Every copy of the core has the same key, so each accepts the file addresses the others signed.
     let spaces = Spaces::new(db.clone(), auth.clone(), storage, format!("space-files:{}", app.api_key).as_bytes());
+    // Without the Supabase variables screens reload when looked at, and nothing is pushed.
+    let live_updates = Realtime::read(realtime_client, var);
+    let (people, messages) = (People::new(db.clone()), Messages::new(db.clone()).with_live(live_updates.clone()));
+    let calendar = Calendar::new(db.clone()).with_live(live_updates.clone());
+    let reviews = Reviews::new(db.clone());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -151,6 +174,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sandboxes: sandboxes.clone(),
             spaces: spaces.clone(),
             servers: servers.clone(),
+            people: people.clone(),
+            messages: messages.clone(),
+            calendar: calendar.clone(),
+            reviews: reviews.clone(),
         }),
         limits,
     );
@@ -160,12 +187,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("core listening on {address}");
     let stopping = chat.clone();
-    axum::serve(listener, full_router(app, Account { db, auth }, gateway, chat, sandboxes, spaces, servers))
-        .with_graceful_shutdown(async move {
-            stop_signal().await;
-            stopping.shut_down();
-        })
-        .await?;
+    axum::serve(
+        listener,
+        full_router(
+            app,
+            Account { db, auth },
+            gateway,
+            chat,
+            sandboxes,
+            Services {
+                spaces,
+                servers,
+                people,
+                messages,
+                calendar,
+                reviews,
+                live: live_updates,
+            },
+        ),
+    )
+    .with_graceful_shutdown(async move {
+        stop_signal().await;
+        stopping.shut_down();
+    })
+    .await?;
     worker.await?;
     Ok(())
 }

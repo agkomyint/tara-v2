@@ -1,6 +1,16 @@
 {
   "disabled_providers": [],
   "providers": {
+    "polly": {
+      "api": "aws"
+    },
+    "search": {
+      "api": "searxng"
+    },
+    "exa": {
+      "api": "exa",
+      "base_url": "https://api.exa.ai"
+    },
     "bedrock": {
       "api": "bedrock"
     },
@@ -25,6 +35,27 @@
     }
   },
   "prices": {
+    "polly-standard": {
+      "input_usd_per_million": "4.60",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "polly-neural": {
+      "input_usd_per_million": "18.40",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "polly-generative": {
+      "input_usd_per_million": "34.50",
+      "output_usd_per_million": "0",
+      "request_millicredits": null
+    },
+    "tara-search": {
+      "request_millicredits": 5
+    },
+    "exa-search": {
+      "request_millicredits": 8
+    },
     "glm-5": {
       "input_usd_per_million": "1.1500",
       "output_usd_per_million": "3.6800",
@@ -182,6 +213,71 @@
     }
   },
   "routes": [
+    {
+      "alias": "polly-standard",
+      "provider": "polly",
+      "upstream_model": "standard",
+      "kind": "speech",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Amazon Polly standard, $4 per million characters; sold at +15% (checked 2026-12-01)"
+        }
+      ]
+    },
+    {
+      "alias": "polly-neural",
+      "provider": "polly",
+      "upstream_model": "neural",
+      "kind": "speech",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Amazon Polly neural, $16 per million characters; sold at +15% (checked 2026-12-01)"
+        }
+      ]
+    },
+    {
+      "alias": "polly-generative",
+      "provider": "polly",
+      "upstream_model": "generative",
+      "kind": "speech",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Amazon Polly generative, $30 per million characters; sold at +15% (checked 2026-12-01)"
+        }
+      ]
+    },
+    {
+      "alias": "tara-search",
+      "provider": "search",
+      "upstream_model": "searxng",
+      "kind": "search",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Tara's own SearXNG"
+        }
+      ]
+    },
+    {
+      "alias": "exa-search",
+      "provider": "exa",
+      "upstream_model": "exa",
+      "kind": "search",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Exa search with highlights, $0.007 per request of up to 10 results; sold at +15%"
+        }
+      ]
+    },
     {
       "alias": "glm-5",
       "provider": "bedrock",

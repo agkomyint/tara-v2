@@ -16,6 +16,10 @@ pub struct ChatTools {
     pub sandboxes: tara_sandboxes::Sandboxes,
     pub spaces: tara_spaces::Spaces,
     pub servers: tara_cloud::Servers,
+    pub people: tara_people::People,
+    pub messages: tara_messages::Messages,
+    pub calendar: tara_calendar::Calendar,
+    pub reviews: tara_reviews::Reviews,
 }
 
 impl ChatTools {
@@ -77,6 +81,35 @@ impl Tools for ChatTools {
                 repeatable: tool.repeatable,
                 ask_first: tool.ask_first,
             }))
+            // These set a value, or remember the call that sent something, so any of them may run again.
+            .chain(self.people.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.messages.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.calendar.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.reviews.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
             .collect()
     }
 
@@ -105,6 +138,26 @@ impl Tools for ChatTools {
             }
             if self.server_specs().iter().any(|tool| tool.name == name) {
                 let result = self.servers.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.people.specs().iter().any(|tool| tool.name == name) {
+                let result = self.people.run(account, name, arguments).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.messages.specs().iter().any(|tool| tool.name == name) {
+                let result = self.messages.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.calendar.specs().iter().any(|tool| tool.name == name) {
+                let result = self.calendar.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.reviews.specs().iter().any(|tool| tool.name == name) {
+                let result = self.reviews.run(account, name, arguments, once).await.map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }

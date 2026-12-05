@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, KeyRound, LayoutDashboard, LogOut, Moon, ScrollText, ShieldCheck, Sun, Users } from "lucide-react";
+import { Activity, Boxes, KeyRound, LayoutDashboard, LogOut, Moon, ScrollText, ShieldCheck, Sun, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -18,6 +18,7 @@ const pages: { href: string; label: string; icon: typeof Users; needs?: Permissi
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/accounts", label: "Accounts", icon: Users, needs: ["accounts.see"] },
   { href: "/traffic", label: "Traffic", icon: Activity, needs: ["traffic.see"] },
+  { href: "/models", label: "Models", icon: Boxes, needs: ["traffic.see"] },
   { href: "/log", label: "Log", icon: ScrollText, needs: ["audit.money", "audit.all"] },
   { href: "/staff", label: "Staff", icon: ShieldCheck, needs: ["staff.manage"] },
   { href: "/passkeys", label: "Your passkeys", icon: KeyRound },

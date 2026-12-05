@@ -55,17 +55,17 @@ pub fn full_router(
     gateway: Arc<tara_gateway::Gateway>,
     chat: tara_chat::Chat,
     sandboxes: tara_sandboxes::Sandboxes,
-    spaces: tara_spaces::Spaces,
-    servers: tara_cloud::Servers,
+    services: apps::Services,
 ) -> Router {
     let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
-    let actions = apps::router(app.clone(), account.auth.clone(), spaces.clone(), servers);
+    let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
     layered(
         tool_routes(app)
             .merge(actions)
             .merge(artifacts)
             .merge(tara_sandboxes::router(sandboxes))
-            .merge(tara_spaces::router(spaces))
+            .merge(tara_spaces::router(services.spaces))
+            .merge(tara_realtime::router(account.auth.clone(), services.live))
             .merge(account::router(account))
             .merge(tara_gateway::router(gateway))
             .merge(tara_chat::router(chat)),

@@ -11,7 +11,7 @@ describe("Spaces in Orbit", () => {
     const store = createPanelStore(() => undefined, () => undefined);
     store.getState().launch("spaces");
     store.getState().setSpace("photo-wall");
-    expect(parseView(viewOf(store.getState()))).toEqual({ tabs: ["spaces"], active: "spaces", artifact: null, space: "photo-wall" });
+    expect(parseView(viewOf(store.getState()))).toEqual({ tabs: ["spaces"], active: "spaces", artifact: null, space: "photo-wall", thread: null, item: null });
     expect(parseView({ space: 7 }).space).toBeNull();
     expect(parseView({ space: "a".repeat(61) }).space).toBeNull();
   });

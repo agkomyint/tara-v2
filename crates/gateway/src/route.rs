@@ -6,7 +6,7 @@ use axum::body::Body;
 use serde_json::{Value, json};
 use tara_db::{Error, StatusCode, bad};
 
-use crate::{Gateway, bedrock, record};
+use crate::{Gateway, bedrock, config::Api, record};
 
 /// A streamed answer sends its headers as soon as the provider starts, so a long wait means it is stuck.
 const STREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -21,14 +21,16 @@ pub struct Answer {
 pub async fn send(gateway: &Gateway, mut body: Value, record: &mut record::Generation, started: Instant) -> Result<Answer, Error> {
     let model = record.model.clone();
     let streamed = record.streamed;
-    for route in gateway.health.order(gateway.routes_for(&model)) {
-        let Some(provider) = gateway.provider(&route.provider) else { continue };
+    let table = gateway.table();
+    for route in gateway.health.order(table.routes_for(&model, "chat")) {
+        let Some(provider) = gateway.provider_for(route) else { continue };
         record.attempts += 1;
         record.provider = Some(route.provider.clone());
         record.upstream_model = Some(route.upstream_model.clone());
         body["model"] = json!(route.upstream_model);
         let attempt_started = Instant::now();
-        let request = if provider.native {
+        let native = provider.api == Api::Bedrock;
+        let request = if native {
             let converse = bedrock::to_converse(&body).map_err(|message| bad(&message))?;
             gateway
                 .client
@@ -110,7 +112,7 @@ pub async fn send(gateway: &Gateway, mut body: Value, record: &mut record::Gener
             ));
         };
         record.ttfb_ms = Some(record.latency_ms);
-        let body = match (provider.native, streamed) {
+        let body = match (native, streamed) {
             (false, true) => Body::from_stream(ensure_done(up.bytes_stream())),
             (false, false) => Body::from_stream(up.bytes_stream()),
             (true, true) => Body::from_stream(bedrock::translate_stream(up.bytes_stream(), &model)),
@@ -155,7 +157,7 @@ where
 }
 
 /// The provider's own id for a call, so a charge or an error can be matched to its logs.
-fn provider_request_id(headers: &reqwest::header::HeaderMap) -> Option<String> {
+pub fn provider_request_id(headers: &reqwest::header::HeaderMap) -> Option<String> {
     ["x-amzn-requestid", "x-request-id", "request-id", "x-goog-request-id"]
         .iter()
         .find_map(|name| headers.get(*name))

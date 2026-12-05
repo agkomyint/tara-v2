@@ -1,7 +1,7 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { AudioWaveform, Backpack, Blocks, Brush, Images, DoorOpen, NotebookPen, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
+import { AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Images, DoorOpen, Mail, NotebookPen, Settings, SquareTerminal, Star, type LucideIcon } from "lucide-react";
 
-export type AppId = "artifacts" | "spaces" | "bag" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise";
+export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "spaces" | "bag" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise";
 
 export type OrbitApp = {
   name: string;
@@ -13,6 +13,9 @@ export type OrbitApp = {
 
 export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   artifacts: { name: "Artifacts", note: "Small apps Tara makes for you", icon: Blocks, needsAccount: true },
+  messages: { name: "Messages", note: "Write to other members", icon: Mail, needsAccount: true },
+  calendar: { name: "Calendar", note: "Events, invitations and tasks", icon: CalendarDays, needsAccount: true },
+  reviews: { name: "Reviews", note: "What members think of places and things", icon: Star, needsAccount: true },
   spaces: { name: "Spaces", note: "Places to hold things and share them", icon: DoorOpen, needsAccount: false },
   bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack, needsAccount: true },
   pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images, needsAccount: false },
@@ -42,9 +45,13 @@ export type OrbitView = {
   artifact: string | null;
   /** The Space being looked at, by its address; null shows the list. */
   space: string | null;
+  /** The conversation being read; null shows the list. */
+  thread: string | null;
+  /** The reviewed thing being looked at; null shows everyone's reviews and "" your own. */
+  item: string | null;
 };
 
-export const EMPTY_VIEW: OrbitView = { tabs: [], active: null, artifact: null, space: null };
+export const EMPTY_VIEW: OrbitView = { tabs: [], active: null, artifact: null, space: null, thread: null, item: null };
 
 const isApp = (value: unknown): value is AppId => typeof value === "string" && Object.hasOwn(ORBIT_APPS, value);
 
@@ -57,5 +64,7 @@ export function parseView(saved: unknown): OrbitView {
     active: isApp(view.active) && tabs.includes(view.active) ? view.active : null,
     artifact: typeof view.artifact === "string" && view.artifact.length <= 64 ? view.artifact : null,
     space: typeof view.space === "string" && view.space.length <= 60 ? view.space : null,
+    thread: typeof view.thread === "string" && view.thread.length <= 36 ? view.thread : null,
+    item: typeof view.item === "string" && view.item.length <= 120 ? view.item : null,
   };
 }

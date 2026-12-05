@@ -55,12 +55,7 @@ pub fn amz_date(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
+    format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 /// SigV4 `Authorization` header. `headers` are lowercase names with trimmed values, sorted by name,
@@ -78,21 +73,11 @@ pub fn authorization(
     date: &str,
 ) -> String {
     let canonical_headers: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
-    let signed = headers
-        .iter()
-        .map(|(k, _)| *k)
-        .collect::<Vec<_>>()
-        .join(";");
-    let request = format!(
-        "{method}\n{path}\n\n{canonical_headers}\n{signed}\n{}",
-        sha_hex(payload)
-    );
+    let signed = headers.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(";");
+    let request = format!("{method}\n{path}\n\n{canonical_headers}\n{signed}\n{}", sha_hex(payload));
     let day = &date[..8];
     let scope = format!("{day}/{region}/{service}/aws4_request");
-    let to_sign = format!(
-        "AWS4-HMAC-SHA256\n{date}\n{scope}\n{}",
-        sha_hex(request.as_bytes())
-    );
+    let to_sign = format!("AWS4-HMAC-SHA256\n{date}\n{scope}\n{}", sha_hex(request.as_bytes()));
     let mut key = hmac(format!("AWS4{secret_key}").as_bytes(), day.as_bytes());
     for part in [region, service, "aws4_request"] {
         key = hmac(&key, part.as_bytes());
@@ -133,25 +118,46 @@ impl Lightsail {
             .body(payload)
             .send()
             .await
-            .map_err(|e| AwsError { code: "NetworkError".into(), message: e.without_url().to_string(), unsure: true })?;
+            .map_err(|e| AwsError {
+                code: "NetworkError".into(),
+                message: e.without_url().to_string(),
+                unsure: true,
+            })?;
         let status = response.status();
         let value: Value = response.json().await.unwrap_or(Value::Null);
         if status.is_success() {
             // An answer that cannot be read says nothing about what is there.
             return match value {
-                Value::Null => Err(AwsError { code: "UnreadableAnswer".into(), message: "Lightsail answered with no JSON".into(), unsure: true }),
+                Value::Null => Err(AwsError {
+                    code: "UnreadableAnswer".into(),
+                    message: "Lightsail answered with no JSON".into(),
+                    unsure: true,
+                }),
                 value => Ok(value),
             };
         }
         let code = value.get("__type").and_then(Value::as_str).unwrap_or("UnknownError");
         Err(AwsError {
             code: code.rsplit('#').next().unwrap_or(code).to_owned(),
-            message: value.get("message").or_else(|| value.get("Message")).and_then(Value::as_str).unwrap_or("Lightsail request failed").to_owned(),
+            message: value
+                .get("message")
+                .or_else(|| value.get("Message"))
+                .and_then(Value::as_str)
+                .unwrap_or("Lightsail request failed")
+                .to_owned(),
             unsure: !status.is_client_error(),
         })
     }
 
-    pub async fn create_instance(&self, client: &reqwest::Client, name: &str, bundle_id: &str, blueprint_id: &str, user_data: &str, tags: &[(&str, &str)]) -> Result<(), AwsError> {
+    pub async fn create_instance(
+        &self,
+        client: &reqwest::Client,
+        name: &str,
+        bundle_id: &str,
+        blueprint_id: &str,
+        user_data: &str,
+        tags: &[(&str, &str)],
+    ) -> Result<(), AwsError> {
         let tags: Vec<Value> = tags.iter().map(|(k, v)| json!({"key": k, "value": v})).collect();
         self.call(
             client,
@@ -201,7 +207,9 @@ impl Lightsail {
 
     /// Replaces every firewall rule of an instance.
     pub async fn put_ports(&self, client: &reqwest::Client, name: &str, ports: &[Value]) -> Result<(), AwsError> {
-        self.call(client, "PutInstancePublicPorts", &json!({"instanceName": name, "portInfos": ports})).await.map(|_| ())
+        self.call(client, "PutInstancePublicPorts", &json!({"instanceName": name, "portInfos": ports}))
+            .await
+            .map(|_| ())
     }
 }
 

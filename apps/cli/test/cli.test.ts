@@ -1,7 +1,8 @@
-import { createTaraApi, createTaraApps, createTaraChat, waitForDevice } from "@tara/sdk";
+import { createTaraApi, createTaraApps, createTaraChat, createTaraModels, waitForDevice } from "@tara/sdk";
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { testApp, WEB } from "../../../services/api/test/harness.ts";
+import { actionInput, parseArgs } from "../src/actions.ts";
 import { run } from "../src/commands.ts";
 import type { Context } from "../src/context.ts";
 import { clean } from "../src/format.ts";
@@ -34,7 +35,11 @@ const core = async (input: string, init?: RequestInit) => {
   if (pathname === "/v1/apps/spaces") return Response.json(spaces);
   if (pathname.startsWith("/v1/apps/spaces/")) return Response.json({ result: { name: "Wall\u001b[2J\u009b" }, show: { app: "spaces", id: "wall" } });
   if (pathname.startsWith("/v1/apps/")) return Response.json({ error: { message: "There is no such app" } }, { status: 404 });
-  if (pathname === "/v1/models") return Response.json({ data: [{ id: "first-model" }] });
+  if (pathname === "/v1/models") return Response.json({ data: [
+    { id: "an-embedder", kind: "embedding", pricing: { per: "million", unit: "tokens", input_usd: "0.02", output_usd: "0" } },
+    { id: "first-model", kind: "chat", pricing: { per: "million", unit: "tokens", input_usd: "1", output_usd: "2" } },
+  ] });
+  if (pathname === "/v1/search") return Response.json({ results: [{ title: "Rust[2J", url: "https://rust-lang.org", content: "" }], billed: { requests: 1, millicredits: 5 } });
   if (pathname.endsWith("/turns")) return Response.json({}, { status: 202 });
   return Response.json(view);
 };
@@ -64,6 +69,7 @@ function terminal(person: Awaited<ReturnType<typeof browser>>) {
     api: (token) => createTaraApi({ baseUrl: WEB, token, fetch: send }),
     apps: (token) => createTaraApps({ baseUrl: WEB, token, fetch: core }),
     chat: (token) => createTaraChat({ baseUrl: WEB, token, fetch: core }),
+    models: (token) => createTaraModels({ baseUrl: WEB, token, fetch: core }),
     async waitForDevice(api, login) {
       await person.approve(login.user_code);
       return waitForDevice(api, "tara-cli", { ...login, interval: 0.001 });
@@ -125,6 +131,12 @@ describe("tara cli", () => {
 
   test("text from other people cannot control the terminal", () => {
     expect(clean("a\u001b[2Jb\nc‮d")).toBe("a [2Jb c d");
+  });
+
+  test("a list of words can be typed with commas", () => {
+    const send = { name: "send", description: "", ask_first: true, input_schema: { properties: { to: { type: "array", items: { type: "string" } }, body: { type: "string" } }, required: ["to", "body"] } };
+    expect(actionInput(send, parseArgs(["ada, bo", "hi there"]))).toEqual({ to: ["ada", "bo"], body: "hi there" });
+    expect(actionInput(send, parseArgs(['["ada"]', "hi"]))).toEqual({ to: ["ada"], body: "hi" });
   });
 
   test("lists, searches and runs app actions, and asks before what needs a yes", async () => {
@@ -192,5 +204,20 @@ describe("tara cli", () => {
     expect(await run(["status", "c1"], me.context)).toBe(0);
     const report = me.text();
     for (const part of ["Needs you: Photo wall", "Used: create_space", "One thing left.", "set_space_access", "24 hours"]) expect(report).toContain(part);
+  });
+
+  test("lists models with their prices and searches the web", async () => {
+    const me = terminal(await browser("modelsperson"));
+    expect(await run(["login"], me.context)).toBe(0);
+    me.text();
+
+    expect(await run(["models"], me.context)).toBe(0);
+    expect(me.text()).toContain("an-embedder  $0.02 in, $0 out, per million tokens");
+    asked.length = 0;
+    expect(await run(["search", "rust", "lang"], me.context)).toBe(0);
+    expect(asked.at(-1)?.path).toBe("/v1/search?q=rust+lang");
+    const found = me.text();
+    expect(found).toContain("https://rust-lang.org");
+    expect(found).not.toContain("");
   });
 });

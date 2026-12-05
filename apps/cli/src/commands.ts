@@ -4,6 +4,7 @@ import { act, listApps, safeJson } from "./actions.ts";
 import { signedApi, type Context } from "./context.ts";
 import { bookingLine, clean, when } from "./format.ts";
 import { start, status } from "./jobs.ts";
+import { models, search } from "./models.ts";
 import { tui } from "./tui.ts";
 
 export const HELP = `tara <command>
@@ -19,6 +20,9 @@ export const HELP = `tara <command>
 
   do "what you want" [--model id]   hand Tara a job; it runs on the server, so you can leave
   status [chat-id]              how your jobs and chats are going
+
+  models                        every model, its kind and its price
+  search "words" [--json]       search the web (paid from your credit)
 
   apps [app or words]           what Orbit's apps can do, or search them
   <app> <action> [inputs]       do it, for example: tara spaces create "Photo wall"
@@ -107,6 +111,10 @@ async function command(argv: string[], context: Context) {
       return start(rest, context);
     case "status":
       return status(rest, context);
+    case "models":
+      return models(rest, context);
+    case "search":
+      return search(rest, context);
     case "apps":
       return listApps(rest, context);
     default:

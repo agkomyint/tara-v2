@@ -12,7 +12,7 @@ const OPEN_KEY = "tara:v2:panel";
 /** Session storage, so pictures survive the trip to Google and back, and go when the tab does. */
 const ATTACHED_KEY = "tara:v2:attached";
 
-/** `tabs`, `active`, `artifact` and `space` are the view of the session being looked at. */
+/** `tabs`, `active`, `artifact`, `space`, `thread` and `item` are the view of the session being looked at. */
 export type PanelState = OrbitView & {
   open: boolean;
   /** Whether `open` has been read from what was saved. Until then Orbit only holds its place. */
@@ -27,7 +27,7 @@ export type PanelState = OrbitView & {
   library: Picture[];
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
-  /** Goes up when artifacts or Spaces changed, so lists are read again. */
+  /** Goes up when artifacts, Spaces, messages, the calendar or reviews changed, so lists are read again. */
   changed: number;
   /** Artifacts changed and have not been looked at: shown as a dot. */
   unseen: boolean;
@@ -59,13 +59,21 @@ export type PanelState = OrbitView & {
   setSpace: (slug: string | null) => void;
   /** Tara made or changed one: its tab appears without taking over what is shown. */
   spacesChanged: () => void;
+  setThread: (id: string | null) => void;
+  /** Tara wrote or filed something: the tab appears without taking over what is shown. */
+  messagesChanged: () => void;
+  /** Tara changed an event or a task: the tab appears without taking over what is shown. */
+  calendarChanged: () => void;
+  setItem: (item: string | null) => void;
+  /** Tara posted or changed a review: the tab appears without taking over what is shown. */
+  reviewsChanged: () => void;
   /** Tara's action says to open this. A narrow screen is not covered: the app is ready when Orbit is opened. */
   reveal: (show: ActionShow, wide: boolean) => void;
   /** Forgets everything made here, on sign-out. */
   reset: () => void;
 };
 
-export const viewOf = ({ tabs, active, artifact, space }: OrbitView): OrbitView => ({ tabs, active, artifact, space });
+export const viewOf = ({ tabs, active, artifact, space, thread, item }: OrbitView): OrbitView => ({ tabs, active, artifact, space, thread, item });
 
 export function createPanelStore(local: () => Storage | undefined, session: () => Storage | undefined) {
   const quietly = <T>(read: () => T): T | undefined => {
@@ -159,11 +167,29 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         const { tabs, changed } = get();
         set({ changed: changed + 1, tabs: tabs.includes("spaces") ? tabs : [...tabs, "spaces"] });
       },
+      setThread: (thread) => set({ thread }),
+      messagesChanged: () => {
+        const { tabs, changed } = get();
+        set({ changed: changed + 1, tabs: tabs.includes("messages") ? tabs : [...tabs, "messages"] });
+      },
+      calendarChanged: () => {
+        const { tabs, changed } = get();
+        set({ changed: changed + 1, tabs: tabs.includes("calendar") ? tabs : [...tabs, "calendar"] });
+      },
+      setItem: (item) => set({ item }),
+      reviewsChanged: () => {
+        const { tabs, changed } = get();
+        set({ changed: changed + 1, tabs: tabs.includes("reviews") ? tabs : [...tabs, "reviews"] });
+      },
       reveal: ({ app, id }, wide) => {
-        // Spaces is the only app with actions so far; anything else is from a newer server.
-        if (app !== "spaces" || !id || id.length > 60) return;
-        set({ space: id });
-        get().launch("spaces");
+        // Anything else is from a newer server.
+        if (app === "spaces" && id && id.length <= 60) set({ space: id });
+        else if (app === "messages" && id && id.length <= 36) set({ thread: id });
+        // No id is the person's own list.
+        else if (app === "reviews" && id.length <= 120) set({ item: id });
+        // The calendar shows the whole month: no one thing to select.
+        else if (app !== "calendar") return;
+        get().launch(app);
         if (wide) set({ open: true });
       },
       reset: () => {

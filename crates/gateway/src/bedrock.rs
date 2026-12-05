@@ -1,5 +1,4 @@
-//! Native Amazon Bedrock (Converse), copied from akmrouter. `invoke_url` waits for embeddings and images.
-#![allow(dead_code)]
+//! Native Amazon Bedrock (Converse and InvokeModel), copied from akmrouter.
 //! Native AWS Bedrock provider (Converse API).
 //!
 //! Clients speak the OpenAI chat API to us. This module converts the request to Converse and the answer back,

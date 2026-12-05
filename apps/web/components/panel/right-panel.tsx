@@ -6,7 +6,10 @@ import { ArrowLeftRight, PanelLeftClose, PanelRightClose, X } from "lucide-react
 import { FULL } from "@/components/panel/add-pictures";
 import { ArtifactsApp } from "@/components/panel/artifacts-app";
 import { BagApp } from "@/components/panel/bag-app";
+import { CalendarApp } from "@/components/panel/calendar-app";
+import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LinuxApp } from "@/components/panel/linux-app";
+import { MessagesApp } from "@/components/panel/messages-app";
 import { NoiseApp } from "@/components/panel/noise-app";
 import { NotesApp } from "@/components/panel/notes-app";
 import { OrbitDock, OrbitSwitcher } from "@/components/panel/orbit-dock";
@@ -169,6 +172,9 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
             : app === "notes" ? <NotesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
             : app === "noise" ? <NoiseApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
             : app === "bag" ? <BagApp />
+            : app === "messages" ? <MessagesApp bar={active === app ? bar : null} />
+            : app === "calendar" ? <CalendarApp bar={active === app ? bar : null} />
+            : app === "reviews" ? <ReviewsApp bar={active === app ? bar : null} />
             : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
             : app === "settings" ? <SettingsApp />
             : app === "linux" ? (active === app ? <LinuxApp /> : null)

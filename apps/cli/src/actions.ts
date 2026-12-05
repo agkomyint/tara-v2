@@ -37,7 +37,13 @@ export function parseArgs(argv: string[]): Options {
 
 const flagOf = (property: string) => property.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
-function typed(flag: string, type: string | undefined, value: string | undefined): unknown {
+type Property = { type?: string; items?: { type?: string } };
+
+function typed(flag: string, { type, items }: Property = {}, value: string | undefined): unknown {
+  // A list of words can be written ada,bo instead of as JSON.
+  if (type === "array" && items?.type === "string" && value !== undefined && !value.trimStart().startsWith("[")) {
+    return value.split(",").map((word) => word.trim()).filter(Boolean);
+  }
   if (type === "boolean") {
     if (value === undefined || value === "true") return true;
     if (value === "false") return false;
@@ -60,18 +66,18 @@ export function actionInput(action: AppAction, options: Options): Record<string,
   const { properties = {}, required = [] } = action.input_schema;
   let input: Record<string, unknown> = {};
   if (options.input !== undefined) {
-    const parsed = typed("input", "object", options.input);
+    const parsed = typed("input", { type: "object" }, options.input);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("--input needs a JSON object.");
     input = parsed as Record<string, unknown>;
   }
   for (const [flag, value] of options.flags) {
     const property = Object.keys(properties).find((name) => name === flag || flagOf(name) === flag);
     if (!property) throw new Error(`This action has no --${clean(flag)}.`);
-    input[property] = typed(flag, properties[property].type, value);
+    input[property] = typed(flag, properties[property], value);
   }
   const open = required.filter((name) => !(name in input));
   if (options.words.length > open.length) throw new Error(`Too many words. Put text with spaces in quotes.`);
-  options.words.forEach((word, at) => (input[open[at]] = typed(flagOf(open[at]), properties[open[at]]?.type, word)));
+  options.words.forEach((word, at) => (input[open[at]] = typed(flagOf(open[at]), properties[open[at]], word)));
   return input;
 }
 

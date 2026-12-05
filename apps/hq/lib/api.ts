@@ -74,3 +74,9 @@ export type StaffMember = { email: string; owner: boolean; roles: string[]; acti
 export type Role = { id: string; name: string; permissions: Permission[] };
 export type Roles = { roles: Role[]; permissions: { key: Permission; label: string; sensitive: boolean }[] };
 export type Invite = { email: string; link: string; expires_in_minutes: number };
+
+export type ModelRoute = { alias: string; provider: string; upstream_model: string; kind: string; priority: number; enabled: boolean };
+export type ModelSettings = {
+  routes: ModelRoute[];
+  prices: { alias: string; input_usd_per_million: string | null; output_usd_per_million: string | null; request_units: number | null }[];
+};

@@ -9,7 +9,7 @@ use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
 use crate::{
-    Gateway, record,
+    Gateway, call, record,
     request::{DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS, show_billed_usage, token_cost, token_request_body, token_request_input_bytes, with_hidden_reasoning},
     route::{self, Answer},
 };
@@ -54,13 +54,10 @@ impl Bill {
 pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value, limit: bool) -> Result<Response> {
     let input_bytes = token_request_input_bytes(&body)?;
     let model = body.get("model").and_then(Value::as_str).ok_or_else(|| bad("model is required"))?.to_owned();
-    if gateway.routes_for(&model).is_empty() {
-        return Err(Error(StatusCode::NOT_FOUND, "No such model".into()));
-    }
+    let table = gateway.table();
+    call::expect(&table, &model, "chat")?;
     // A model without a price is refused, never served free.
-    let rates = gateway
-        .rates(&model)
-        .ok_or_else(|| Error(StatusCode::NOT_FOUND, "This model has no price".into()))?;
+    let rates = table.price(&model).and_then(|price| price.rates()).ok_or_else(call::unpriced)?;
     let max_output = body
         .get("max_completion_tokens")
         .or_else(|| body.get("max_tokens"))

@@ -1,12 +1,12 @@
 import { authorization, browserFetch, failure, type Fetch } from "@/lib/core";
 
-export type Model = { id: string; owned_by: string };
+export type Model = { id: string; owned_by: string; kind?: string };
 
-/** The models the gateway can serve right now. */
+/** The models a chat can name right now. */
 export async function listModels(fetcher: Fetch = browserFetch, signal?: AbortSignal): Promise<Model[]> {
   const response = await fetcher("/v1/models", { headers: await authorization(fetcher, signal), signal });
   if (!response.ok) throw await failure(response);
-  return ((await response.json()) as { data: Model[] }).data;
+  return ((await response.json()) as { data: Model[] }).data.filter((model) => !model.kind || model.kind === "chat");
 }
 
 /** Models grouped by maker for the picker, makers and models in alphabetical order. Models with no maker go under "Other". */

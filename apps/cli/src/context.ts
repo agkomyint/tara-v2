@@ -1,4 +1,4 @@
-import type { DeviceLogin, TaraApi, TaraApps, TaraChat } from "@tara/sdk";
+import type { createTaraModels, DeviceLogin, TaraApi, TaraApps, TaraChat } from "@tara/sdk";
 
 import type { SessionStore } from "./session.ts";
 
@@ -9,6 +9,8 @@ export type Context = {
   api(token: () => string | null): TaraApi;
   /** Orbit's apps, on the core. */
   apps(token: () => Promise<string>): TaraApps;
+  /** The models, on the core. */
+  models(token: () => Promise<string>): ReturnType<typeof createTaraModels>;
   /** Chats, on the core. */
   chat(token: () => Promise<string>): TaraChat;
   waitForDevice(api: TaraApi, login: DeviceLogin): Promise<string>;

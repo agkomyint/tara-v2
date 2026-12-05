@@ -25,11 +25,16 @@ uuid = { version = "1", features = ["v4", "serde"] }
 
 tara-artifacts = { path = "crates/artifacts" }
 tara-auth = { path = "crates/auth" }
+tara-calendar = { path = "crates/calendar" }
+tara-reviews = { path = "crates/reviews" }
 tara-chat = { path = "crates/chat" }
 tara-cloud = { path = "crates/cloud" }
 tara-db = { path = "crates/db" }
 tara-gateway = { path = "crates/gateway" }
 tara-hq = { path = "crates/hq" }
+tara-messages = { path = "crates/messages" }
+tara-people = { path = "crates/people" }
+tara-realtime = { path = "crates/realtime" }
 tara-sandboxes = { path = "crates/sandboxes" }
 tara-spaces = { path = "crates/spaces" }
 tara-wallet = { path = "crates/wallet" }

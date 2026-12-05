@@ -64,7 +64,8 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
 
   return {
     /** The models a message can name, best first. */
-    models: async () => ((await (await request("/v1/models")).json()) as { data: { id: string }[] }).data,
+    models: async () =>
+      ((await (await request("/v1/models")).json()) as { data: { id: string; kind?: string }[] }).data.filter((model) => !model.kind || model.kind === "chat"),
     list: async (search = "", signal?: AbortSignal) =>
       ((await (await request(`/v1/chats?q=${encodeURIComponent(search)}`, "GET", undefined, signal)).json()) as { chats: ChatSummary[] }).chats,
     read: async (id: string, signal?: AbortSignal) => (await (await request(chat(id), "GET", undefined, signal)).json()) as ChatView,

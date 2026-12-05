@@ -4,6 +4,9 @@ import { create } from "zustand";
 import { chatClient } from "@/lib/chat/client";
 import { listModels, type Model } from "@/lib/chat/models";
 import { changesArtifacts } from "@/lib/artifacts/client";
+import { changesCalendar } from "@/lib/calendar/client";
+import { changesReviews } from "@/lib/reviews/client";
+import { changesMessages } from "@/lib/messages/client";
 import { changesSpaces } from "@/lib/spaces/client";
 import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
 import { isWide, usePanelStore } from "@/stores/panel-store";
@@ -318,6 +321,9 @@ export const useWorkspaceStore = createWorkspaceStore({
   onToolDone: (name) => {
     if (changesArtifacts(name)) usePanelStore.getState().artifactsChanged();
     if (changesSpaces(name)) usePanelStore.getState().spacesChanged();
+    if (changesMessages(name)) usePanelStore.getState().messagesChanged();
+    if (changesCalendar(name)) usePanelStore.getState().calendarChanged();
+    if (changesReviews(name)) usePanelStore.getState().reviewsChanged();
   },
   onShow: (show) => usePanelStore.getState().reveal(show, isWide()),
 });

@@ -15,8 +15,13 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tara_auth::Auth;
+use tara_calendar::Calendar;
 use tara_cloud::Servers;
 use tara_db::{Error, Result, StatusCode, bad};
+use tara_messages::Messages;
+use tara_people::People;
+use tara_realtime::Realtime;
+use tara_reviews::Reviews;
 use tara_spaces::Spaces;
 use uuid::Uuid;
 
@@ -48,12 +53,40 @@ const APPS: &[Manifest] = &[
         description: "Rent Linux servers that stay on",
         keywords: &["server", "vps", "hosting", "deploy", "docker", "ssh", "lightsail", "cloud"],
     },
+    Manifest {
+        app: "people",
+        name: "People",
+        description: "Your profile and the members you can find",
+        keywords: &["profile", "handle", "find", "member", "block"],
+    },
+    Manifest {
+        app: "messages",
+        name: "Messages",
+        description: "Write to other members",
+        keywords: &["message", "inbox", "chat", "send", "reply", "dm"],
+    },
+    Manifest {
+        app: "calendar",
+        name: "Calendar",
+        description: "Events, invitations and your tasks",
+        keywords: &["calendar", "event", "meeting", "invite", "schedule", "task", "todo", "planner"],
+    },
+    Manifest {
+        app: "reviews",
+        name: "Reviews",
+        description: "What members think of hotels, food, products and more",
+        keywords: &["review", "rating", "stars", "hotel", "food", "product", "recommend"],
+    },
 ];
 
 #[derive(Clone, Copy)]
 enum Kind {
     Spaces,
     Servers,
+    People,
+    Messages,
+    Calendar,
+    Reviews,
 }
 
 /// One action of any app.
@@ -84,33 +117,56 @@ pub struct Show {
     pub id: String,
 }
 
-/// Only changes show something; reading and listing leave the screen alone.
+/// Only changes show something; reading and listing leave the screen alone. An app with no screen yet shows nothing.
 pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
-    let id = match tool {
-        "create_space" => result["space"]["slug"].as_str(),
-        "update_space" | "set_space_access" => result["slug"].as_str(),
-        "write_space_page" => arguments["space"].as_str(),
-        _ => None,
-    }?;
-    Some(Show { app: "spaces", id: id.into() })
+    let (app, id) = match tool {
+        "create_space" => ("spaces", result["space"]["slug"].as_str()),
+        "update_space" | "set_space_access" => ("spaces", result["slug"].as_str()),
+        "write_space_page" => ("spaces", arguments["space"].as_str()),
+        "send_message" | "reply_message" => ("messages", result["threadId"].as_str()),
+        // A declined conversation is gone, so there is nothing to open.
+        "update_conversation" if arguments["action"] != "decline" => ("messages", result["threadId"].as_str()),
+        "create_event" | "update_event" | "answer_event" => ("calendar", result["eventId"].as_str()),
+        "add_task" | "update_task" => ("calendar", result["taskId"].as_str()),
+        // Many tasks at once: the calendar itself is what to look at.
+        "schedule_tasks" => ("calendar", Some("")),
+        // A taken-down or hidden review has no page to look at: the list of one's own does.
+        "post_review" => ("reviews", result["item"].as_str()),
+        "update_review" if result["status"] == "live" => ("reviews", result["item"].as_str()),
+        "update_review" => ("reviews", Some("")),
+        _ => return None,
+    };
+    Some(Show { app, id: id?.into() })
 }
 
 #[derive(Clone)]
 struct Apps {
     app: Arc<App>,
     auth: Auth,
-    spaces: Spaces,
-    servers: Servers,
+    services: Services,
+}
+
+/// What does the work of each app.
+#[derive(Clone)]
+pub struct Services {
+    pub spaces: Spaces,
+    pub servers: Servers,
+    pub people: People,
+    pub messages: Messages,
+    pub calendar: Calendar,
+    pub reviews: Reviews,
+    /// Where screens learn that something changed. Not an app: it has no actions.
+    pub live: Realtime,
 }
 
 /// Signed-in people only, as for Spaces: API keys are refused until the rules have settled.
-pub fn router(app: Arc<App>, auth: Auth, spaces: Spaces, servers: Servers) -> Router {
+pub fn router(app: Arc<App>, auth: Auth, services: Services) -> Router {
     Router::new()
         .route("/v1/apps", get(list))
         .route("/v1/apps/{app}", get(describe))
         .route("/v1/apps/{app}/{action}", post(run))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .with_state(Apps { app, auth, spaces, servers })
+        .with_state(Apps { app, auth, services })
 }
 
 #[derive(Deserialize)]
@@ -124,41 +180,36 @@ async fn list(State(apps): State<Apps>, headers: HeaderMap, Query(query): Query<
     Ok(Json(json!({"apps": search(&query.q)})))
 }
 
+/// Each crate has its own `Spec` with these fields.
+macro_rules! actions {
+    ($specs:expr) => {
+        $specs
+            .into_iter()
+            .map(|spec| Action {
+                tool: spec.name,
+                action: spec.action,
+                description: spec.description.into(),
+                input_schema: spec.input_schema,
+                ask_first: spec.ask_first,
+            })
+            .collect()
+    };
+}
+
 impl Apps {
     /// The app with this id and its actions.
     fn actions(&self, app: &str) -> Result<(Kind, Vec<Action>)> {
-        match app {
-            "spaces" => Ok((
-                Kind::Spaces,
-                self.spaces
-                    .specs()
-                    .into_iter()
-                    .map(|spec| Action {
-                        tool: spec.name,
-                        action: spec.action,
-                        description: spec.description.into(),
-                        input_schema: spec.input_schema,
-                        ask_first: spec.ask_first,
-                    })
-                    .collect(),
-            )),
+        let services = &self.services;
+        Ok(match app {
+            "spaces" => (Kind::Spaces, actions!(services.spaces.specs())),
             // Listed even when no server can be bought: a person can still see what they have.
-            "servers" => Ok((
-                Kind::Servers,
-                self.servers
-                    .specs()
-                    .into_iter()
-                    .map(|spec| Action {
-                        tool: spec.name,
-                        action: spec.action,
-                        description: spec.description.into(),
-                        input_schema: spec.input_schema,
-                        ask_first: spec.ask_first,
-                    })
-                    .collect(),
-            )),
-            _ => Err(Error(StatusCode::NOT_FOUND, "There is no such app".into())),
-        }
+            "servers" => (Kind::Servers, actions!(services.servers.specs())),
+            "people" => (Kind::People, actions!(services.people.specs())),
+            "messages" => (Kind::Messages, actions!(services.messages.specs())),
+            "calendar" => (Kind::Calendar, actions!(services.calendar.specs())),
+            "reviews" => (Kind::Reviews, actions!(services.reviews.specs())),
+            _ => return Err(Error(StatusCode::NOT_FOUND, "There is no such app".into())),
+        })
     }
 }
 
@@ -207,8 +258,12 @@ async fn run(State(apps): State<Apps>, Path((app, action)): Path<(String, String
         .map_err(|_| Error(StatusCode::TOO_MANY_REQUESTS, "Busy, try again shortly".into()))?;
     let started = Instant::now();
     let result = match kind {
-        Kind::Spaces => apps.spaces.run(user.id, spec.tool, arguments.clone(), &once).await,
-        Kind::Servers => apps.servers.run(user.id, spec.tool, arguments.clone(), &once).await,
+        Kind::Spaces => apps.services.spaces.run(user.id, spec.tool, arguments.clone(), &once).await,
+        Kind::Servers => apps.services.servers.run(user.id, spec.tool, arguments.clone(), &once).await,
+        Kind::People => apps.services.people.run(user.id, spec.tool, arguments.clone()).await,
+        Kind::Messages => apps.services.messages.run(user.id, spec.tool, arguments.clone(), &once).await,
+        Kind::Calendar => apps.services.calendar.run(user.id, spec.tool, arguments.clone(), &once).await,
+        Kind::Reviews => apps.services.reviews.run(user.id, spec.tool, arguments.clone(), &once).await,
     };
     // As in chat: that it ran and how it went, never what went in or came out.
     let outcome = if result.is_ok() { Outcome::Ok } else { Outcome::Failed };
@@ -228,7 +283,8 @@ mod tests {
     #[test]
     fn search_needs_every_word() {
         let found = |query: &str| search(query).iter().map(|app| app.app).collect::<Vec<_>>();
-        assert_eq!(found(""), ["spaces", "servers"]);
+        assert_eq!(found(""), ["spaces", "servers", "people", "messages", "calendar", "reviews"]);
+        assert_eq!(found("inbox"), ["messages"]);
         assert_eq!(found("vps"), ["servers"]);
         assert_eq!(found("SHARE files"), ["spaces"]);
         assert!(found("share rockets").is_empty());
@@ -246,6 +302,33 @@ mod tests {
         assert_eq!(show("write_space_page", &json!({"space": "wall"}), &json!({"fileId": "x"})), space("wall"));
         assert_eq!(show("read_space", &json!({"space": "wall"}), &json!({"slug": "wall"})), None);
         assert_eq!(show("list_spaces", &json!({}), &json!({"spaces": []})), None);
+        let thread = Some(Show {
+            app: "messages",
+            id: "t1".into(),
+        });
+        assert_eq!(show("send_message", &json!({}), &json!({"threadId": "t1"})), thread);
+        assert_eq!(show("reply_message", &json!({}), &json!({"threadId": "t1"})), thread);
+        assert_eq!(show("update_conversation", &json!({"action": "accept"}), &json!({"threadId": "t1"})), thread);
+        assert_eq!(show("update_conversation", &json!({"action": "decline"}), &json!({"threadId": "t1"})), None);
+        assert_eq!(show("read_messages", &json!({}), &json!({"threadId": "t1"})), None);
+        let calendar = |id: &str| {
+            Some(Show {
+                app: "calendar",
+                id: id.into(),
+            })
+        };
+        assert_eq!(show("create_event", &json!({}), &json!({"eventId": "e1"})), calendar("e1"));
+        assert_eq!(show("add_task", &json!({}), &json!({"taskId": "k1"})), calendar("k1"));
+        assert_eq!(show("schedule_tasks", &json!({}), &json!({"scheduled": 2})), calendar(""));
+        assert_eq!(show("plan_day", &json!({}), &json!({"saved": false})), None);
+        let reviews = |id: &str| Some(Show { app: "reviews", id: id.into() });
+        assert_eq!(show("post_review", &json!({}), &json!({"item": "food-x"})), reviews("food-x"));
+        assert_eq!(
+            show("update_review", &json!({}), &json!({"item": "food-x", "status": "live"})),
+            reviews("food-x")
+        );
+        assert_eq!(show("update_review", &json!({}), &json!({"item": "food-x", "status": "archived"})), reviews(""));
+        assert_eq!(show("report_review", &json!({}), &json!({"reported": true})), None);
         assert_eq!(show("create_artifact", &json!({}), &json!({})), None);
     }
 }

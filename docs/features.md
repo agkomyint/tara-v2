@@ -20,8 +20,18 @@ It is already Rust (Axum, about 21,500 lines) with its own money tests, so its c
 ## Where it stands
 
 Moved and tested: accounts for the gateway, API keys, the wallet (hold, settle, refund), chat completions with
-streaming and fallback, the model list, request records, and `GET /v1/admin/gateway`.
-Not moved: everything else in the akmrouter table below, including Anthropic Messages, Responses, embeddings,
+streaming and fallback, embeddings, rerank, image editing, text to speech, web search, the model list with kinds and
+prices, request records, and `GET /v1/admin/gateway`. Routes and prices are in the database (`core.model_route`,
+`core.model_price`); `config/routes.json` only adds what is new, and owners change them in HQ under Models.
+All of it is tested against stand-in providers, not yet run against real ones.
+
+Where each can be used: API, SDK and web (Settings, Models) have every kind. The CLI lists models and searches
+(`tara models`, `tara search`); embeddings, rerank, images and speech have no command. The desktop app has none of
+it. Tara has no search action yet.
+
+Gaps: no model makes a picture from words (all image models edit a picture), and none turns speech into text.
+
+Not moved: everything else in the akmrouter table below, including Anthropic Messages, Responses,
 distributors and per-minute rate limits. Paid credit is added only by staff in HQ, so API keys of an account
 without it answer "Insufficient credit". Servers are rewritten in `crates/cloud` (as an Orbit app, paid from paid
 credit), not yet run against real Lightsail; object storage is not started. Code is copied into crates (`crates/auth`, `crates/wallet`, `crates/gateway`), not into core modules.
@@ -61,9 +71,9 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | Feature | Note |
 | --- | --- |
 | Chat completions, Anthropic Messages, Responses APIs | Claude Code, Codex and opencode keep working |
-| Embeddings, rerank, images, speech | |
-| Web search (Tara/SearXNG, Exa) | Tara's search tool uses the same code |
-| Model routes, providers, prices, public catalog | `config/routes.json` moves with it |
+| Embeddings, rerank, images, speech | **core, web, SDK**: images are editing only; speech is text to speech only |
+| Web search (Tara/SearXNG, Exa) | **core, web, SDK, CLI**. Tara's search tool is to use the same code |
+| Model routes, providers, prices, public catalog | **core, HQ**: routes and prices in the database. Providers are still set by environment; the catalog needs a sign-in or key |
 | API keys, request logs, usage analytics, playground | |
 | Wallet, ledger, transfers, purchases, vouchers | becomes the one wallet above |
 | Distributors: customers, credit, vouchers, usage, audit, applications | |
@@ -78,20 +88,20 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | Recommendations | |
 | Docs and models pages, distributor sign-up | |
 
-## From TaraSpace (product API in `services/api`, screens in `apps/web`)
+## From TaraSpace (product logic in the core, one crate a feature; screens in `apps/web`)
 
 | Feature | Note |
 | --- | --- |
 | Booking | **done**: API, web, CLI/TUI, desktop. No emails, calendar entry or Meet link yet |
-| Calendar, events, ICS, planner | |
+| Calendar, events, ICS, planner | **core**: events with invitations, tasks, day planning, bookings shown, as an Orbit app (web screen, CLI and Tara use it). Desktop screen, ICS, invite emails, Meet room and message thread per event to do |
 | Meet rooms (LiveKit) | |
 | Gather: meet now, drop-ins, matching, circles | needs a scheduled job and a live queue |
-| Messages (live updates) | replace Supabase Realtime, or keep it: decide |
-| Profiles, people, leaderboard | |
+| Messages | **core**: threads, requests, blocks, reports, as an Orbit app (web screen, CLI and Tara use it). Desktop screen, staff review of reports to do. Live updates through Supabase Realtime (kept): the web listens, CLI and desktop do not |
+| Profiles, people, leaderboard | **core**: handle, about, listed, find, block (CLI and Tara use it; web has them inside Messages). Occupation and interests, leaderboard to do |
 | Spaces: pages, answers, inbox, stats, business fields | **core and web (Orbit app)**: files, pages and doors ([spaces.md](spaces.md)). Public web address, CLI and desktop screens, answers, inbox, stats and business fields to do; replies charged through the core |
 | Space mailboxes (Stalwart) | needs its mail server |
 | Badges | |
-| Reviews | |
+| Reviews | **core**: post, edit, take down, search, one page per reviewed thing, reports that hide, as an Orbit app (web screen, CLI and Tara use it); signed in only. Photos, public pages for guests and search engines, staff hide/show in HQ and a desktop screen to do |
 | Bag: Tarapoints, artifacts (multi-file) | points are managed apart from credit |
 | Shop: listings, orders, addresses, gifts, credit products | money moves only in the core |
 | Chat with Tara, history, photos, model picker | `services/agent` (eve). **Web only**: real replies through the model gateway, model picker, session list, search, rename, delete. No agent or tools yet; history stays in the browser; no photos |
@@ -135,7 +145,7 @@ This is months of work, not days. A first launch can be steps 1 to 3; v1 keeps r
 - Launch with steps 1 to 3, or wait for everything?
 - Sign-in: Google for anyone, plus email accounts made by distributors (v1 platform has no open sign-up)?
 - Does free weekly credit work with API keys? (Built as no, apps only; change if wanted.)
-- Realtime: keep Supabase, or our own over Redis?
+- Realtime: Supabase, kept for now.
 
 ## Risks
 

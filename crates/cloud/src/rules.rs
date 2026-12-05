@@ -18,7 +18,10 @@ pub fn parse_ssh_key(text: &str) -> Result<(String, String), &'static str> {
         return Err("Supported key types: ssh-ed25519, ssh-rsa (2048+ bits), ecdsa-sha2-nistp256/384/521");
     }
     let blob = general_purpose::STANDARD.decode(data).map_err(|_| "The key data is not valid base64")?;
-    let length = blob.get(..4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or("The key is too short")?;
+    let length = blob
+        .get(..4)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+        .ok_or("The key is too short")?;
     if blob.get(4..length.saturating_add(4)) != Some(kind.as_bytes()) {
         return Err("The key data does not match its type");
     }
@@ -133,9 +136,15 @@ mod tests {
         };
         assert_eq!(port_infos(std::slice::from_ref(&ssh)).unwrap()[0]["cidrs"], json!(["0.0.0.0/0"]));
         for bad in [
-            PortRule { protocol: "icmp".into(), ..ssh.clone() },
+            PortRule {
+                protocol: "icmp".into(),
+                ..ssh.clone()
+            },
             PortRule { to_port: 21, ..ssh.clone() },
-            PortRule { sources: vec!["10.0.0.0/40".into()], ..ssh.clone() },
+            PortRule {
+                sources: vec!["10.0.0.0/40".into()],
+                ..ssh.clone()
+            },
         ] {
             assert!(port_infos(&[bad]).is_err());
         }

@@ -128,7 +128,11 @@ async fn buy(servers: &Servers, account: Uuid, once: &str) -> Result<Server, (St
 
 /// Moves a server's times into the past.
 async fn pass(db: &PgPool, id: Uuid, change: &str) {
-    sqlx::query(&format!("UPDATE core.server SET {change} WHERE id = $1")).bind(id).execute(db).await.unwrap();
+    sqlx::query(&format!("UPDATE core.server SET {change} WHERE id = $1"))
+        .bind(id)
+        .execute(db)
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -148,11 +152,17 @@ async fn a_server_is_paid_once_from_added_credit() {
     };
     assert_eq!(servers.create(user, wrong, "w").await.unwrap_err().0, StatusCode::BAD_REQUEST);
     let made = buy(&servers, user, "a").await.unwrap();
-    assert_eq!((made.status.as_str(), made.ssh_user.as_str(), paid(&db, user).await), ("provisioning", "ubuntu", 0));
+    assert_eq!(
+        (made.status.as_str(), made.ssh_user.as_str(), paid(&db, user).await),
+        ("provisioning", "ubuntu", 0)
+    );
     // The same request again buys nothing.
     assert_eq!(buy(&servers, user, "a").await.unwrap().id, made.id);
     let listed = servers.list(user).await.unwrap();
-    assert_eq!((listed.len(), listed[0].status.as_str(), listed[0].public_ip.as_deref()), (1, "active", Some("203.0.113.7")));
+    assert_eq!(
+        (listed.len(), listed[0].status.as_str(), listed[0].public_ip.as_deref()),
+        (1, "active", Some("203.0.113.7"))
+    );
     assert_eq!(aws.lock().unwrap().instances.len(), 1);
 
     // Someone else's server is not theirs to see or touch.
@@ -191,14 +201,24 @@ async fn a_server_that_is_never_made_is_refunded() {
     aws.lock().unwrap().refuse = Some(Http::INTERNAL_SERVER_ERROR);
     let made = buy(&servers, user, "b").await.unwrap();
     servers.maintain().await.unwrap();
-    assert_eq!((servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await), ("provisioning", 0));
+    assert_eq!(
+        (servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await),
+        ("provisioning", 0)
+    );
     pass(&db, made.id, "created_at = now() - interval '16 minutes'").await;
     servers.maintain().await.unwrap();
     servers.maintain().await.unwrap();
-    assert_eq!((servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await), ("failed", PRICE));
+    assert_eq!(
+        (servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await),
+        ("failed", PRICE)
+    );
 
     // If it turns up after all, it is deleted: nobody is paying for it.
-    let name: String = sqlx::query_scalar("SELECT instance_name FROM core.server WHERE id = $1").bind(made.id).fetch_one(&db).await.unwrap();
+    let name: String = sqlx::query_scalar("SELECT instance_name FROM core.server WHERE id = $1")
+        .bind(made.id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
     aws.lock().unwrap().instances.insert(name, "running".into());
     aws.lock().unwrap().instances.insert("someone-elses".into(), "running".into());
     servers.maintain().await.unwrap();
@@ -234,14 +254,20 @@ async fn terms_renew_and_unpaid_servers_stop_then_go() {
     // Credit arrives within the grace: it comes back by itself.
     add(&db, user, PRICE).await;
     servers.maintain().await.unwrap();
-    assert_eq!((servers.get(user, made.id).await.unwrap().status.as_str(), state().as_deref()), ("active", Some("running")));
+    assert_eq!(
+        (servers.get(user, made.id).await.unwrap().status.as_str(), state().as_deref()),
+        ("active", Some("running"))
+    );
 
     // With renewal off it stops even with credit, and is deleted after the grace.
     add(&db, user, PRICE).await;
     servers.auto_renew(user, made.id, false).await.unwrap();
     pass(&db, made.id, "expires_at = now()").await;
     servers.maintain().await.unwrap();
-    assert_eq!((servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await), ("suspended", PRICE));
+    assert_eq!(
+        (servers.get(user, made.id).await.unwrap().status.as_str(), paid(&db, user).await),
+        ("suspended", PRICE)
+    );
     pass(&db, made.id, "suspended_at = now() - interval '4 days'").await;
     servers.maintain().await.unwrap();
     assert_eq!(servers.get(user, made.id).await.unwrap_err().0, StatusCode::NOT_FOUND);

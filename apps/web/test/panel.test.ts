@@ -89,16 +89,30 @@ describe("Orbit", () => {
     store.getState().showArtifact("a1");
     store.getState().adopt("two");
     store.getState().enter("one");
-    expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null });
+    expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null, thread: null, item: null });
     store.getState().enter("two");
     expect(store.getState()).toMatchObject({ tabs: ["artifacts"], artifact: "a1" });
     store.getState().reset();
     expect(store.getState()).toMatchObject({ session: null, kept: {}, tabs: [] });
   });
 
+  test("an action's show opens that conversation, and Tara writing leaves what is shown alone", () => {
+    const store = createPanelStore(() => undefined, () => undefined);
+    store.getState().launch("notes");
+    store.getState().messagesChanged();
+    expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "messages"], changed: 1 });
+    store.getState().reveal({ app: "messages", id: "t1" }, true);
+    expect(store.getState()).toMatchObject({ active: "messages", thread: "t1", open: true });
+    store.getState().reveal({ app: "later-app", id: "x" }, true);
+    store.getState().reveal({ app: "messages", id: "x".repeat(37) }, true);
+    expect(store.getState()).toMatchObject({ active: "messages", thread: "t1" });
+    store.getState().reset();
+    expect(store.getState().thread).toBeNull();
+  });
+
   test("a saved view drops what this version does not know", () => {
-    expect(parseView(null)).toEqual({ tabs: [], active: null, artifact: null, space: null });
-    expect(parseView({ tabs: ["notes", "later-app", "notes", "toString"], active: "bag", artifact: 3 })).toEqual({ tabs: ["notes"], active: null, artifact: null, space: null });
+    expect(parseView(null)).toEqual({ tabs: [], active: null, artifact: null, space: null, thread: null, item: null });
+    expect(parseView({ tabs: ["notes", "later-app", "notes", "toString"], active: "bag", artifact: 3 })).toEqual({ tabs: ["notes"], active: null, artifact: null, space: null, thread: null, item: null });
   });
 
   test("a session's view is saved as it changes and read back on return", async () => {
@@ -127,7 +141,7 @@ describe("Orbit", () => {
     store.getState().launch("paint");
     await settle();
     expect(saves).toEqual(["old"]);
-    expect(server.get("old")).toEqual({ tabs: ["bag", "notes", "paint"], active: "paint", artifact: null, space: null });
+    expect(server.get("old")).toEqual({ tabs: ["bag", "notes", "paint"], active: "paint", artifact: null, space: null, thread: null, item: null });
 
     await sync.open(null, true);
     store.getState().launch("notes");
@@ -135,7 +149,7 @@ describe("Orbit", () => {
     expect(saves).toEqual(["old"]);
     store.getState().adopt("new");
     await settle();
-    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null });
+    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null, thread: null, item: null });
   });
 
   test("only the tools that change artifacts refresh them", () => {

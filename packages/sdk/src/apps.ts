@@ -8,7 +8,7 @@ export type AppAction = {
   name: string;
   description: string;
   /** JSON Schema of the arguments. */
-  input_schema: { properties?: Record<string, { type?: string }>; required?: string[] };
+  input_schema: { properties?: Record<string, { type?: string; items?: { type?: string } }>; required?: string[] };
   /** Send `yes` only once the person has agreed. */
   ask_first: boolean;
 };

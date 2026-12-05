@@ -24,6 +24,8 @@ use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
 use lightsail::{AwsError, Lightsail};
+/// AWS request signing, for the other AWS services the core calls.
+pub use lightsail::{amz_date, authorization};
 pub use rules::PortRule;
 pub use tools::Spec;
 
@@ -169,7 +171,10 @@ fn off() -> Error {
 
 fn upstream(error: AwsError) -> Error {
     tracing::warn!(code = %error.code, message = %error.message, "lightsail call failed");
-    Error(StatusCode::BAD_GATEWAY, "The server provider did not accept the request. Try again shortly.".into())
+    Error(
+        StatusCode::BAD_GATEWAY,
+        "The server provider did not accept the request. Try again shortly.".into(),
+    )
 }
 
 /// The person agrees to a price, so what is charged must be that price.
@@ -177,18 +182,27 @@ fn agreed(price_usd: f64, price: i64) -> Result<()> {
     if (price_usd * 1000.0).round() == price as f64 {
         return Ok(());
     }
-    Err(bad(&format!("The price is ${:.2} for each {} days. Ask for that.", usd(price), CATALOG.term_days)))
+    Err(bad(&format!(
+        "The price is ${:.2} for each {} days. Ask for that.",
+        usd(price),
+        CATALOG.term_days
+    )))
 }
 
 /// Takes a term's price, or says why added credit does not cover it.
 async fn charge(tx: &mut Transaction<'_, Postgres>, account: Uuid, price: i64, key: &str) -> Result<bool> {
-    tara_wallet::charge_in(tx, account, price, key, "server_term").await.map_err(|error| match error.0 {
-        StatusCode::PAYMENT_REQUIRED => Error(
-            StatusCode::PAYMENT_REQUIRED,
-            format!("A term costs ${:.2} of added credit; the free weekly credit does not pay for servers.", usd(price)),
-        ),
-        _ => error,
-    })
+    tara_wallet::charge_in(tx, account, price, key, "server_term")
+        .await
+        .map_err(|error| match error.0 {
+            StatusCode::PAYMENT_REQUIRED => Error(
+                StatusCode::PAYMENT_REQUIRED,
+                format!(
+                    "A term costs ${:.2} of added credit; the free weekly credit does not pay for servers.",
+                    usd(price)
+                ),
+            ),
+            _ => error,
+        })
 }
 
 /// What to buy. `price_usd` is the price the person saw.
@@ -235,13 +249,15 @@ impl Servers {
 
     /// The row, with its name at the provider. Another account's server does not exist.
     async fn owned(&self, account: Uuid, id: Uuid) -> Result<(Server, String)> {
-        let row = sqlx::query(&format!("SELECT {COLUMNS} FROM core.server WHERE id = $2 AND account_id = $3 AND status <> 'deleted'"))
-            .bind(CATALOG.suspend_grace_days)
-            .bind(id)
-            .bind(account)
-            .fetch_optional(&self.db)
-            .await?
-            .ok_or_else(missing)?;
+        let row = sqlx::query(&format!(
+            "SELECT {COLUMNS} FROM core.server WHERE id = $2 AND account_id = $3 AND status <> 'deleted'"
+        ))
+        .bind(CATALOG.suspend_grace_days)
+        .bind(id)
+        .bind(account)
+        .fetch_optional(&self.db)
+        .await?
+        .ok_or_else(missing)?;
         Ok((server(&row), row.get("instance_name")))
     }
 
@@ -261,7 +277,10 @@ impl Servers {
         // One that is starting or changing is looked up at the provider, so asking again shows it move.
         let busy = rows.iter().any(|row| {
             row.get::<String, _>("status") == "provisioning"
-                || matches!(row.get::<Option<String>, _>("power").as_deref(), Some("pending" | "stopping" | "starting" | "rebooting"))
+                || matches!(
+                    row.get::<Option<String>, _>("power").as_deref(),
+                    Some("pending" | "stopping" | "starting" | "rebooting")
+                )
         });
         if busy
             && let Some(aws) = self.lightsail.as_deref()
@@ -281,7 +300,11 @@ impl Servers {
             return Err(bad("The name must be 1 to 40 characters"));
         }
         let plan = CATALOG.plans.iter().find(|plan| plan.id == input.plan).ok_or_else(|| bad("Unknown plan"))?;
-        let image = CATALOG.images.iter().find(|image| image.id == input.image).ok_or_else(|| bad("Unknown image"))?;
+        let image = CATALOG
+            .images
+            .iter()
+            .find(|image| image.id == input.image)
+            .ok_or_else(|| bad("Unknown image"))?;
         let (key, fingerprint) = rules::parse_ssh_key(input.ssh_key).map_err(bad)?;
         agreed(input.price_usd, plan.price)?;
 
@@ -302,10 +325,11 @@ impl Servers {
             tx.commit().await?;
             return self.get(account, before).await;
         }
-        let have: i64 = sqlx::query_scalar("SELECT count(*) FROM core.server WHERE account_id = $1 AND status IN ('provisioning', 'active', 'suspended', 'deleting')")
-            .bind(account)
-            .fetch_one(&mut *tx)
-            .await?;
+        let have: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM core.server WHERE account_id = $1 AND status IN ('provisioning', 'active', 'suspended', 'deleting')")
+                .bind(account)
+                .fetch_one(&mut *tx)
+                .await?;
         if have >= CATALOG.max_per_account {
             return Err(bad(&format!("You can have up to {} servers. Delete one first.", CATALOG.max_per_account)));
         }
@@ -334,7 +358,14 @@ impl Servers {
         let tags = [("tara2-server", id.to_string()), ("tara2-env", self.environment.to_string())];
         let tags: Vec<(&str, &str)> = tags.iter().map(|(key, value)| (*key, value.as_str())).collect();
         let created = aws
-            .create_instance(&self.client, &instance, &plan.bundle_id, &image.id, &rules::user_data(&image.ssh_user, &key), &tags)
+            .create_instance(
+                &self.client,
+                &instance,
+                &plan.bundle_id,
+                &image.id,
+                &rules::user_data(&image.ssh_user, &key),
+                &tags,
+            )
             .await;
         if let Err(error) = created {
             // With no clear answer the machine may exist. The maintenance job finds out either way.
@@ -351,15 +382,20 @@ impl Servers {
     /// For a server that never came up: marks it failed and gives its first term back, once.
     async fn fail_and_refund(&self, id: Uuid, reason: &str) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        let row = sqlx::query(
-            "UPDATE core.server SET status = 'failed', error = $2 WHERE id = $1 AND status = 'provisioning' RETURNING account_id, price",
-        )
-        .bind(id)
-        .bind(format!("It could not be made ({reason}). Your credit was returned."))
-        .fetch_optional(&mut *tx)
-        .await?;
+        let row = sqlx::query("UPDATE core.server SET status = 'failed', error = $2 WHERE id = $1 AND status = 'provisioning' RETURNING account_id, price")
+            .bind(id)
+            .bind(format!("It could not be made ({reason}). Your credit was returned."))
+            .fetch_optional(&mut *tx)
+            .await?;
         let Some(row) = row else { return Ok(()) };
-        tara_wallet::grant_in(&mut tx, row.get("account_id"), row.get("price"), &format!("server:{id}:refund"), "server_refund").await?;
+        tara_wallet::grant_in(
+            &mut tx,
+            row.get("account_id"),
+            row.get("price"),
+            &format!("server:{id}:refund"),
+            "server_refund",
+        )
+        .await?;
         tx.commit().await?;
         tracing::warn!(server = %id, reason, "server failed; term refunded");
         Ok(())
@@ -388,7 +424,11 @@ impl Servers {
     }
 
     async fn set_power(&self, id: Uuid, power: &str) -> Result<()> {
-        sqlx::query("UPDATE core.server SET power = $2 WHERE id = $1").bind(id).bind(power).execute(&self.db).await?;
+        sqlx::query("UPDATE core.server SET power = $2 WHERE id = $1")
+            .bind(id)
+            .bind(power)
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 
@@ -472,7 +512,10 @@ impl Servers {
             "provisioning" => Err(bad("Wait until the server has started, then delete it")),
             _ => {
                 self.aws()?;
-                sqlx::query("UPDATE core.server SET status = 'deleting' WHERE id = $1").bind(id).execute(&self.db).await?;
+                sqlx::query("UPDATE core.server SET status = 'deleting' WHERE id = $1")
+                    .bind(id)
+                    .execute(&self.db)
+                    .await?;
                 self.destroy(id, &instance).await
             }
         }
@@ -600,11 +643,13 @@ impl Servers {
             }
             // Still ended: it was not paid. The check on the end keeps a term paid just now safe.
             if row.get::<String, _>("status") == "active" {
-                let suspended = sqlx::query("UPDATE core.server SET status = 'suspended', suspended_at = now() WHERE id = $1 AND status = 'active' AND expires_at <= now()")
-                    .bind(id)
-                    .execute(&self.db)
-                    .await?
-                    .rows_affected();
+                let suspended = sqlx::query(
+                    "UPDATE core.server SET status = 'suspended', suspended_at = now() WHERE id = $1 AND status = 'active' AND expires_at <= now()",
+                )
+                .bind(id)
+                .execute(&self.db)
+                .await?
+                .rows_affected();
                 if suspended == 1 {
                     tracing::info!(server = %id, "server suspended: term ended unpaid");
                 }
@@ -615,11 +660,16 @@ impl Servers {
 
     /// Every suspended server that still runs, so a stop that failed is tried again.
     async fn stop_unpaid(&self, aws: &Lightsail, found: &HashMap<&str, &Value>) -> Result<()> {
-        let rows = sqlx::query("SELECT id, instance_name FROM core.server WHERE status = 'suspended'").fetch_all(&self.db).await?;
+        let rows = sqlx::query("SELECT id, instance_name FROM core.server WHERE status = 'suspended'")
+            .fetch_all(&self.db)
+            .await?;
         for row in rows {
             let id: Uuid = row.get("id");
             let instance: String = row.get("instance_name");
-            let state = found.get(instance.as_str()).and_then(|found| found.pointer("/state/name")).and_then(Value::as_str);
+            let state = found
+                .get(instance.as_str())
+                .and_then(|found| found.pointer("/state/name"))
+                .and_then(Value::as_str);
             if !matches!(state, Some("running" | "pending")) {
                 continue;
             }
@@ -637,7 +687,9 @@ impl Servers {
             .bind(CATALOG.suspend_grace_days)
             .execute(&self.db)
             .await?;
-        let rows = sqlx::query("SELECT id, instance_name FROM core.server WHERE status = 'deleting'").fetch_all(&self.db).await?;
+        let rows = sqlx::query("SELECT id, instance_name FROM core.server WHERE status = 'deleting'")
+            .fetch_all(&self.db)
+            .await?;
         for row in rows {
             let id: Uuid = row.get("id");
             match self.destroy(id, &row.get::<String, _>("instance_name")).await {
@@ -651,10 +703,11 @@ impl Servers {
     /// An instance that turns up after its row was refunded or deleted would be billed to Tara for ever.
     async fn delete_leftovers(&self, aws: &Lightsail, found: &HashMap<&str, &Value>) -> Result<()> {
         let names: Vec<&str> = found.keys().copied().collect();
-        let leftovers: Vec<String> = sqlx::query_scalar("SELECT instance_name FROM core.server WHERE status IN ('failed', 'deleted') AND instance_name = ANY($1)")
-            .bind(names)
-            .fetch_all(&self.db)
-            .await?;
+        let leftovers: Vec<String> =
+            sqlx::query_scalar("SELECT instance_name FROM core.server WHERE status IN ('failed', 'deleted') AND instance_name = ANY($1)")
+                .bind(names)
+                .fetch_all(&self.db)
+                .await?;
         for instance in leftovers {
             match aws.instance_action(&self.client, "DeleteInstance", &instance).await {
                 Ok(()) => tracing::warn!(%instance, "deleted an instance left behind"),
@@ -680,7 +733,10 @@ impl Servers {
 }
 
 fn by_name(instances: &[Value]) -> HashMap<&str, &Value> {
-    instances.iter().filter_map(|instance| Some((instance.get("name")?.as_str()?, instance))).collect()
+    instances
+        .iter()
+        .filter_map(|instance| Some((instance.get("name")?.as_str()?, instance)))
+        .collect()
 }
 
 #[cfg(test)]

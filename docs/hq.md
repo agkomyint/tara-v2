@@ -107,7 +107,7 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | Accounts, one account | akmrouter accounts, TaraSpace users |
 | Money: purchases, grants, vouchers | akmrouter purchases, TaraSpace economy |
 | Distributor approvals: applications, discounts, stock purchases | akmrouter applications |
-| Models and routes, off switches | akmrouter models and settings |
+| Models and routes, off switches | akmrouter models and settings. Routes on/off, priority and prices are **done** (Models, owners only) |
 | Support: tickets, inquiries, mail, announcements | both |
 | Shop: products, orders | TaraSpace store |
 | Staff, audit log | akmrouter audit |

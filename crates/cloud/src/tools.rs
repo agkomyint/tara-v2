@@ -41,7 +41,12 @@ impl Servers {
         let id = json!({"type": "string", "format": "uuid", "description": "From list_servers."});
         let price = json!({"type": "number", "description": "The price in US dollars for one term, from list_server_plans or list_servers. The person sees it when asked."});
         vec![
-            spec("list_server_plans", "plans", "The server sizes, their prices per 30 days and the systems they can run.", object(json!({}), &[])),
+            spec(
+                "list_server_plans",
+                "plans",
+                "The server sizes, their prices per 30 days and the systems they can run.",
+                object(json!({}), &[]),
+            ),
             spec(
                 "list_servers",
                 "list",
@@ -73,7 +78,10 @@ impl Servers {
                     "power_server",
                     "power",
                     "Start, stop or reboot a server. A stopped server still costs its term.",
-                    object(json!({"serverId": id, "action": {"type": "string", "enum": ["start", "stop", "reboot"]}}), &["serverId", "action"]),
+                    object(
+                        json!({"serverId": id, "action": {"type": "string", "enum": ["start", "stop", "reboot"]}}),
+                        &["serverId", "action"],
+                    ),
                 )
             },
             Spec {
@@ -104,7 +112,12 @@ impl Servers {
                     object(json!({"serverId": id}), &["serverId"]),
                 )
             },
-            spec("read_server_firewall", "firewall", "Which ports of a server are open, and to whom.", object(json!({"serverId": id}), &["serverId"])),
+            spec(
+                "read_server_firewall",
+                "firewall",
+                "Which ports of a server are open, and to whom.",
+                object(json!({"serverId": id}), &["serverId"]),
+            ),
             Spec {
                 ask_first: true,
                 ..spec(

@@ -15,10 +15,12 @@ pub struct Route {
     pub priority: i32,
     #[serde(default = "enabled")]
     pub enabled: bool,
-    /// `chat` (default), `embedding`, `rerank` or `image`. Only chat is served so far.
+    /// One of [`KINDS`]; `chat` when not said.
     #[serde(default = "chat")]
     pub kind: String,
 }
+
+pub const KINDS: [&str; 6] = ["chat", "embedding", "rerank", "image", "speech", "search"];
 
 fn enabled() -> bool {
     true
@@ -29,10 +31,13 @@ fn chat() -> String {
 }
 
 /// USD per million tokens, as decimal strings so no price passes through a float.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
 pub struct Price {
     pub input_usd_per_million: Option<String>,
     pub output_usd_per_million: Option<String>,
+    /// Wallet units for one request, for what is not priced by size.
+    #[serde(default, rename = "request_millicredits")]
+    pub request_units: Option<i64>,
 }
 
 impl Price {
@@ -49,7 +54,7 @@ impl Price {
 pub struct ProviderSpec {
     #[serde(default)]
     base_url: String,
-    /// `openai` (default) or `bedrock`.
+    /// `openai` (default), `bedrock`, `aws` (signed with a key pair), `searxng` or `exa`.
     #[serde(default)]
     api: String,
     /// A provider that cold-starts gets longer to send its first byte.
@@ -65,7 +70,7 @@ pub struct RoutingConfig {
     #[serde(default)]
     pub prices: HashMap<String, Price>,
     #[serde(default)]
-    disabled_providers: Vec<String>,
+    pub disabled_providers: Vec<String>,
     #[serde(default)]
     pub providers: HashMap<String, ProviderSpec>,
 }
@@ -79,10 +84,17 @@ pub fn parse_routing(text: &str) -> Result<RoutingConfig, String> {
         {
             return Err("A route needs an alias, a provider and an upstream model".into());
         }
+        if !KINDS.contains(&route.kind.as_str()) {
+            return Err(format!("Unknown kind `{}` for `{}`", route.kind, route.alias));
+        }
+        if config.routes.iter().any(|other| other.alias == route.alias && other.kind != route.kind) {
+            return Err(format!("`{}` has routes of different kinds", route.alias));
+        }
     }
     for (alias, price) in &config.prices {
         let half = price.input_usd_per_million.is_some() != price.output_usd_per_million.is_some();
-        if half || (price.input_usd_per_million.is_some() && price.rates().is_none()) {
+        let odd_request = price.request_units.is_some_and(|units| !(1..=1_000_000).contains(&units));
+        if half || odd_request || (price.input_usd_per_million.is_some() && price.rates().is_none()) {
             return Err(format!("Invalid price for `{alias}`"));
         }
     }
@@ -95,35 +107,92 @@ pub fn parse_routing(text: &str) -> Result<RoutingConfig, String> {
     Ok(config)
 }
 
+/// How a provider is spoken to, which also says what it can serve.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Api {
+    OpenAi,
+    Bedrock,
+    /// An AWS service signed with a key pair. Speech.
+    Aws,
+    Searxng,
+    Exa,
+}
+
+impl Api {
+    pub fn serves(self, kind: &str) -> bool {
+        match self {
+            Api::OpenAi => kind == "chat",
+            Api::Bedrock => matches!(kind, "chat" | "embedding" | "rerank" | "image"),
+            Api::Aws => kind == "speech",
+            Api::Searxng | Api::Exa => kind == "search",
+        }
+    }
+
+    /// Speech and search are set up by their own keys, whatever `PROVIDERS` lists.
+    fn tool(self) -> bool {
+        matches!(self, Api::Aws | Api::Searxng | Api::Exa)
+    }
+}
+
 #[derive(Clone)]
 pub struct Provider {
     pub base: String,
     pub key: String,
-    /// Bedrock speaks Converse, not the OpenAI format, so requests are translated.
-    pub native: bool,
+    /// The public half of an AWS key pair, and its region. Empty for everything else.
+    pub key_id: String,
+    pub region: String,
+    pub api: Api,
     pub first_byte_timeout: Option<Duration>,
     pub serverless: bool,
 }
 
+fn api(id: &str, said: &str) -> Result<Api, String> {
+    Ok(match said {
+        "" if id == bedrock::PROVIDER => Api::Bedrock,
+        "" | "openai" => Api::OpenAi,
+        "bedrock" => Api::Bedrock,
+        "aws" => Api::Aws,
+        "searxng" => Api::Searxng,
+        "exa" => Api::Exa,
+        other => return Err(format!("Unknown api `{other}` for provider `{id}`")),
+    })
+}
+
 /// `list` is `PROVIDERS` (comma separated ids; unset means every provider with a base URL). Each takes
-/// `<ID>_BASE_URL` (optional override) and `<ID>_API_KEY` from `env`.
+/// `<ID>_BASE_URL` (optional override) and `<ID>_API_KEY` from `env`; an `aws` one takes `<ID>_ACCESS_KEY_ID`,
+/// `<ID>_SECRET_ACCESS_KEY` and `<ID>_REGION`.
 pub fn build_providers(
     specs: &HashMap<String, ProviderSpec>,
     list: Option<&str>,
     env: impl Fn(&str) -> Option<String>,
 ) -> Result<HashMap<String, Provider>, String> {
-    let ids: Vec<String> = match list {
+    let mut ids: Vec<String> = match list {
         Some(list) => list.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect(),
         None => specs.keys().cloned().collect(),
     };
+    for (id, spec) in specs {
+        if api(id, &spec.api)?.tool() && !ids.contains(id) {
+            ids.push(id.clone());
+        }
+    }
+    let env = |name: String| env(&name).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
     let mut providers = HashMap::new();
     for id in ids {
         let prefix = id.to_uppercase();
         let spec = specs.get(&id).cloned().unwrap_or_default();
-        let base = env(&format!("{prefix}_BASE_URL")).filter(|v| !v.is_empty()).unwrap_or(spec.base_url);
+        let api = api(&id, &spec.api)?;
+        let region = if api == Api::Aws {
+            env(format!("{prefix}_REGION")).unwrap_or_else(|| "us-east-1".into())
+        } else {
+            String::new()
+        };
+        let mut base = env(format!("{prefix}_BASE_URL")).unwrap_or(spec.base_url);
+        if base.is_empty() && api == Api::Aws {
+            base = format!("https://{id}.{region}.amazonaws.com");
+        }
         if base.is_empty() {
             // One provider that is not set up must not stop the others.
-            if list.is_some() {
+            if list.is_some() && !api.tool() {
                 tracing::warn!("provider `{id}` is skipped: set {prefix}_BASE_URL");
             }
             continue;
@@ -132,17 +201,22 @@ pub fn build_providers(
         if !["http", "https"].contains(&url.scheme()) || !url.username().is_empty() || url.password().is_some() {
             return Err(format!("Invalid URL for provider `{id}`"));
         }
-        let native = match spec.api.as_str() {
-            "" | "openai" => id == bedrock::PROVIDER,
-            "bedrock" => true,
-            other => return Err(format!("Unknown api `{other}` for provider `{id}`")),
+        let (key_id, key) = match api {
+            Api::Aws => match (env(format!("{prefix}_ACCESS_KEY_ID")), env(format!("{prefix}_SECRET_ACCESS_KEY"))) {
+                (Some(key_id), Some(key)) => (key_id, key),
+                // Half a key pair is no key.
+                _ => Default::default(),
+            },
+            _ => (String::new(), env(format!("{prefix}_API_KEY")).unwrap_or_default()),
         };
         providers.insert(
             id,
             Provider {
                 base,
-                key: env(&format!("{prefix}_API_KEY")).unwrap_or_default(),
-                native,
+                key,
+                key_id,
+                region,
+                api,
                 first_byte_timeout: spec.first_byte_timeout_secs.map(Duration::from_secs),
                 serverless: spec.serverless,
             },
@@ -162,6 +236,7 @@ pub fn maker(upstream_model: &str) -> &'static str {
     match org.unwrap_or(first) {
         "amazon" => "Amazon",
         "anthropic" => "Anthropic",
+        "cohere" => "Cohere",
         "deepseek" => "DeepSeek",
         "google" => "Google",
         "meta" => "Meta",
@@ -171,6 +246,7 @@ pub fn maker(upstream_model: &str) -> &'static str {
         "nvidia" => "NVIDIA",
         "openai" => "OpenAI",
         "qwen" => "Qwen",
+        "stability" => "Stability AI",
         "zai" | "z-ai" => "Z.ai",
         _ => "Tara",
     }

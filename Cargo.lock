@@ -1987,6 +1987,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tara-calendar"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tara-people",
+ "tara-realtime",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "tara-chat"
 version = "0.1.0"
 dependencies = [
@@ -2037,11 +2051,16 @@ dependencies = [
  "sqlx",
  "tara-artifacts",
  "tara-auth",
+ "tara-calendar",
  "tara-chat",
  "tara-cloud",
  "tara-db",
  "tara-gateway",
  "tara-hq",
+ "tara-messages",
+ "tara-people",
+ "tara-realtime",
+ "tara-reviews",
  "tara-sandboxes",
  "tara-spaces",
  "tara-wallet",
@@ -2070,6 +2089,7 @@ name = "tara-gateway"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "bytes",
  "futures-util",
  "reqwest",
@@ -2077,6 +2097,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tara-auth",
+ "tara-cloud",
  "tara-db",
  "tara-wallet",
  "tokio",
@@ -2099,6 +2120,62 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-messages"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tara-people",
+ "tara-realtime",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "tara-people"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "uuid",
+]
+
+[[package]]
+name = "tara-realtime"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "jsonwebtoken",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-auth",
+ "tara-db",
+ "tokio",
+ "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-reviews"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tokio",
  "uuid",
 ]
 

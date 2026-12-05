@@ -389,3 +389,38 @@ async fn hq_keeps_an_owner_and_the_command_brings_one_back() {
     };
     assert_eq!(t.get(&again, "/hq/me").await.1["owner"], true);
 }
+
+#[tokio::test]
+async fn model_routes_and_prices_are_changed_by_owners_and_recorded() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    let operations = t.staff(false, &[t.role("Operations").await]).await;
+    let alias = format!("m-{}", Uuid::new_v4().simple());
+    sqlx::query("INSERT INTO core.model_route (alias, provider, upstream_model, kind) VALUES ($1, 'bedrock', 'x', 'image')")
+        .bind(&alias)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    let route = json!({"alias": alias, "provider": "bedrock", "upstream_model": "x", "enabled": false, "priority": 2,
+        "reason": "provider is down"});
+    let price = json!({"alias": alias, "request_units": 25, "reason": "new provider price"});
+
+    assert_eq!(t.post(&operations, "/hq/models/route", route.clone()).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(t.post(&operations, "/hq/models/price", price.clone()).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(t.post(&owner, "/hq/models/route", route).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(t.post(&owner, "/hq/models/price", price).await.0, StatusCode::NO_CONTENT);
+    // An image is priced per request, never per million tokens.
+    let wrong = json!({"alias": alias, "input_usd_per_million": "1", "output_usd_per_million": "1", "reason": "wrong kind"});
+    assert_eq!(t.post(&owner, "/hq/models/price", wrong).await.0, StatusCode::BAD_REQUEST);
+
+    let (status, body) = t.get(&operations, "/hq/models").await;
+    assert_eq!(status, StatusCode::OK);
+    let found = body["routes"].as_array().unwrap().iter().find(|r| r["alias"] == json!(alias)).unwrap().clone();
+    assert_eq!((&found["enabled"], &found["priority"]), (&json!(false), &json!(2)));
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM core.audit WHERE strpos(target, $1) = 1")
+        .bind(&alias)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(recorded, 2);
+}

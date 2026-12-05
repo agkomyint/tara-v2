@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
     const core = process.env.CORE_URL ?? "http://127.0.0.1:4870";
     return [
       { source: "/api/auth/:path*", destination: `${api}/api/auth/:path*` },
-      { source: "/v1/:path(models|wallet|keys|chat/completions)", destination: `${core}/v1/:path` },
+      { source: "/v1/:path(models|wallet|keys|chat/completions|embeddings|rerank|images|audio/speech|search)", destination: `${core}/v1/:path` },
       { source: "/v1/keys/:id", destination: `${core}/v1/keys/:id` },
       { source: "/v1/chats", destination: `${core}/v1/chats` },
       { source: "/v1/chats/:path*", destination: `${core}/v1/chats/:path*` },
@@ -28,6 +28,7 @@ const nextConfig: NextConfig = {
       { source: "/v1/artifacts/:path*", destination: `${core}/v1/artifacts/:path*` },
       { source: "/v1/sandboxes", destination: `${core}/v1/sandboxes` },
       { source: "/v1/sandboxes/:path*", destination: `${core}/v1/sandboxes/:path*` },
+      { source: "/v1/live", destination: `${core}/v1/live` },
       { source: "/v1/apps", destination: `${core}/v1/apps` },
       { source: "/v1/apps/:path*", destination: `${core}/v1/apps/:path*` },
       { source: "/v1/spaces", destination: `${core}/v1/spaces` },

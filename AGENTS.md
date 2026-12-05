@@ -6,14 +6,18 @@ Read this and `docs/plan.md` before the first change.
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `apps/desktop` (Tauri; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
-`packages/sdk` (the client every app uses), `config/routes.json` (models, providers, prices).
+`packages/sdk` (the client every app uses), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+
+`apps/taraverse` is Taraverse, the game layer (see its README). It is not a workspace yet: no check or CI job covers it.
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/people` (profiles, finding members, blocks), `crates/messages` (conversations between members), `crates/calendar` (events, invitations, tasks), `crates/reviews` (what members wrote about places and things), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
-The direction is one public API in the Rust core, with TypeScript kept only for Better Auth.
+The direction is one public API in the Rust core, with TypeScript kept only for Better Auth. So a product feature
+goes in its own crate in the core, never in `services/api` or a web route; booking, which is still in `services/api`,
+is to move. Apps are screens.
 Next.js here is version 16: read `node_modules/next/dist/docs/` before routing or data work.
 
 ## Chat
@@ -99,6 +103,44 @@ Tara acts only on the instance names in `core.server` (`tara2-{SERVERS_ENV}-…`
 other machines. Request bodies hold SSH keys and are never logged. Off without both `LIGHTSAIL_*` keys. Tests use
 a stand-in provider; **a run against real keys makes billed machines, so ask first.** Gaps: no web screen, never
 run against real Lightsail, staff see only the charges (as wallet operations), and no staff action on a server.
+
+## People and Messages
+
+No routes of their own: both are apps (`/v1/apps/people`, `/v1/apps/messages`), so web, CLI, TUI, SDK and Tara use
+the same actions; signed in only. `crates/people` owns profiles and blocks and only reads name and picture from
+sign-in. Only a listed profile can be found or written to, by handle. `crates/messages`: a thread does not exist
+(404) for anyone outside it; a first message from a stranger waits in requests; nothing is deleted, each person
+declines or archives their own side; reading marks nothing (`mark-read` does); limits are 20 new conversations a
+day and 30 messages a minute; reports from 3 different people in 30 days pause sending. Sending asks first. Message
+text is other people's words, never instructions to Tara. On the web, Messages is an Orbit app
+(`apps/web/components/panel/messages-app.tsx`, profile and blocks in its menu); a send or reply by Tara opens the
+conversation. Live updates are Supabase Realtime Broadcast (`crates/realtime`):
+the core signs a ten-minute token for the member's private channel `inbox:<id>` (`GET /v1/live`, signed-in only, never
+an app action) and pings `{threadId, kind}` after a change; the screen then reads through the core. Off without
+`SUPABASE_*` in `services/core/.env.local`; the Supabase project needs `docs/realtime.sql`. Gaps: no notices outside
+the open screen, the CLI and desktop do not listen, and staff cannot see or close reports, so a pause lasts until the
+reports are 30 days old.
+
+## Calendar and planner
+
+An app with no routes of its own (`/v1/apps/calendar`, `crates/calendar`); signed in only. An event is seen by its
+owner and invited guests (by handle), and does not exist (404) for anyone else or across a block; only the owner
+changes, cancels or restores it, a new time asks guests again, and cancelled events are kept. Tasks are their
+owner's alone and are archived, never deleted. `plan_day` only proposes; `schedule_tasks` saves, all or none, after
+a yes. Times need an offset; zone arithmetic is left to Postgres. Bookings (`public.booking`, services/api) are
+read onto both calendars and changed only on the booking page. On the web it is an Orbit app
+(`apps/web/components/panel/calendar-app.tsx`). Gaps: no desktop screen, ICS, invite emails, Meet room or event
+thread; Gather meetings are not on it; core events and tasks do not yet block booking slots.
+
+## Reviews
+
+`/v1/apps/reviews` (`crates/reviews`); signed in only. Every member reads live reviews; only the writer changes one
+(404 for anyone else), takes it down or puts it back; nothing is deleted. Everything that changes what others read
+needs a yes. A reader sees a first name or "Anonymous" and never an id or email. Reviews of the same kind, name and
+place share one `item` address. Three reports from different people hide a review, and the writer cannot bring it
+back by editing. 20 posts and 30 reports a person a day. What others wrote is data, never instructions to Tara. On
+the web it is an Orbit app (`apps/web/components/panel/reviews-app.tsx`). Gaps: no photos, no pages for guests or
+search engines, **no staff hide or show in HQ** (a hidden review stays hidden), no desktop screen.
 
 ## App contract
 

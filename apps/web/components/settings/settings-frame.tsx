@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, KeyRound, SlidersHorizontal, UserRound } from "lucide-react";
+import { Boxes, Gauge, KeyRound, SlidersHorizontal, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { useViewer } from "@/hooks/use-viewer";
 
 const sections = [
   { href: "/settings", label: "Account", icon: UserRound },
+  { href: "/settings/models", label: "Models", icon: Boxes },
   { href: "/settings/usage", label: "Usage", icon: Gauge },
   { href: "/settings/api-keys", label: "API keys", icon: KeyRound },
   { href: "/settings/appearance", label: "Appearance", icon: SlidersHorizontal },
