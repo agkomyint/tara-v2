@@ -1,0 +1,30 @@
+{
+  "name": "taraverse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run cars && vite",
+    "cars": "bun tools/cars/build.ts",
+    "cars:import-v1": "bun tools/cars/import-v1.ts",
+    "drive-test": "bun tools/cars/drive-test.ts",
+    "map:bake": "bun tools/map/bake.ts",
+    "build": "bun run cars && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "@types/bun": "latest",
+    "geotiff": "2.1.3",
+    "meshoptimizer": "^1.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^9.37.1",
+    "@babylonjs/loaders": "9.37.1",
+    "@dimforge/rapier3d-compat": "^0.21.0"
+  }
+}
