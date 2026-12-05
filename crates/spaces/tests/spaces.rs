@@ -1,0 +1,394 @@
+//! Who may not: each door, uploads, files and their addresses, through the real routes. Files go to a folder.
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{HeaderMap, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_key, encode};
+use tara_spaces::{Spaces, Storage, router};
+use tower::ServiceExt;
+use uuid::Uuid;
+
+const SECRET: &[u8] = b"test-only-secret-test-only-secret";
+
+struct World {
+    db: PgPool,
+    auth: Auth,
+    spaces: Spaces,
+    app: Router,
+}
+
+async fn world() -> Option<World> {
+    let db = tara_db::testing::pool().await?;
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let folder = std::env::temp_dir().join(format!("tara-spaces-{}", Uuid::new_v4()));
+    let spaces = Spaces::new(db.clone(), auth.clone(), Storage::Folder(folder), b"file addresses");
+    let app = router(spaces.clone());
+    Some(World { db, auth, spaces, app })
+}
+
+struct Who {
+    id: Uuid,
+    token: String,
+    email: String,
+}
+
+async fn sign_in(db: &PgPool, verified: bool) -> Who {
+    let (user, session) = (Uuid::new_v4(), Uuid::new_v4());
+    let email = format!("{user}@test.local");
+    sqlx::query("INSERT INTO public.\"user\" (id, name, email, email_verified) VALUES ($1, 'Mya Test', $2, $3)")
+        .bind(user)
+        .bind(&email)
+        .bind(verified)
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO public.\"session\" (id, user_id, token, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')")
+        .bind(session)
+        .bind(user)
+        .bind(session.to_string())
+        .execute(db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
+    let claims = json!({"iss": "tara", "aud": "tara-core", "sub": user, "sid": session, "exp": 4_000_000_000_u64});
+    let header = Header {
+        kid: Some("test".into()),
+        ..Header::new(Algorithm::HS256)
+    };
+    Who {
+        id: user,
+        token: encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap(),
+        email,
+    }
+}
+
+impl World {
+    async fn send(&self, who: Option<&Who>, method: &str, path: &str, kind: &str, body: Vec<u8>) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut builder = Request::builder().method(method).uri(path).header(header::CONTENT_TYPE, kind);
+        if let Some(who) = who {
+            builder = builder.header(header::AUTHORIZATION, format!("Bearer {}", who.token));
+        }
+        let response = self.app.clone().oneshot(builder.body(Body::from(body)).unwrap()).await.unwrap();
+        let (status, headers) = (response.status(), response.headers().clone());
+        (status, headers, to_bytes(response.into_body(), 1 << 22).await.unwrap().to_vec())
+    }
+
+    async fn call(&self, who: Option<&Who>, method: &str, path: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let body = body.map(|body| body.to_string().into_bytes()).unwrap_or_default();
+        let (status, _, bytes) = self.send(who, method, path, "application/json", body).await;
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    async fn upload(&self, who: Option<&Who>, slug: &str, name: &str, content: &[u8]) -> (StatusCode, Value) {
+        let (status, _, bytes) = self
+            .send(
+                who,
+                "POST",
+                &format!("/v1/spaces/{slug}/files?name={name}"),
+                "application/octet-stream",
+                content.to_vec(),
+            )
+            .await;
+        (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+    }
+
+    async fn get(&self, who: Option<&Who>, path: &str) -> StatusCode {
+        self.send(who, "GET", path, "application/json", Vec::new()).await.0
+    }
+
+    async fn space(&self, owner: &Who) -> String {
+        let slug = format!("s-{}", Uuid::new_v4().simple());
+        let (status, space) = self
+            .call(Some(owner), "POST", "/v1/spaces", Some(json!({"name": "A wall", "slug": slug})))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{space}");
+        assert_eq!(space["door"], "private");
+        slug
+    }
+
+    async fn patch(&self, owner: &Who, slug: &str, change: Value) -> Value {
+        let (status, space) = self.call(Some(owner), "PATCH", &format!("/v1/spaces/{slug}"), Some(change)).await;
+        assert_eq!(status, StatusCode::OK, "{space}");
+        space
+    }
+
+    async fn files(&self, who: Option<&Who>, slug: &str) -> Vec<Value> {
+        let (status, body) = self.call(who, "GET", &format!("/v1/spaces/{slug}/files"), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["files"].as_array().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn each_door_lets_in_only_its_own() {
+    let Some(world) = world().await else { return };
+    let owner = sign_in(&world.db, true).await;
+    let invited = sign_in(&world.db, true).await;
+    let unverified = sign_in(&world.db, false).await;
+    let stranger = sign_in(&world.db, true).await;
+    let slug = world.space(&owner).await;
+    let path = format!("/v1/spaces/{slug}");
+    let members = format!("{path}/members");
+    for email in [&invited.email, &unverified.email] {
+        let (status, _) = world.call(Some(&owner), "POST", &members, Some(json!({"email": email}))).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let everyone = [None, Some(&invited), Some(&unverified), Some(&stranger)];
+    for who in everyone {
+        assert_eq!(world.get(who, &path).await, StatusCode::NOT_FOUND);
+        assert_eq!(world.get(who, &format!("{path}/files")).await, StatusCode::NOT_FOUND);
+    }
+
+    world.patch(&owner, &slug, json!({"door": "members"})).await;
+    assert_eq!(world.get(Some(&invited), &path).await, StatusCode::OK);
+    // An address nobody proved they own does not make a member.
+    for who in [None, Some(&unverified), Some(&stranger)] {
+        assert_eq!(world.get(who, &path).await, StatusCode::NOT_FOUND);
+    }
+
+    let space = world.patch(&owner, &slug, json!({"door": "link"})).await;
+    let key = space["settings"]["linkKey"].as_str().unwrap().to_owned();
+    assert_eq!(world.get(None, &path).await, StatusCode::NOT_FOUND);
+    assert_eq!(world.get(None, &format!("{path}?key={}", Uuid::new_v4())).await, StatusCode::NOT_FOUND);
+    assert_eq!(world.get(None, &format!("{path}?key={key}")).await, StatusCode::OK);
+    world.patch(&owner, &slug, json!({"newLink": true})).await;
+    assert_eq!(world.get(None, &format!("{path}?key={key}")).await, StatusCode::NOT_FOUND);
+
+    world.patch(&owner, &slug, json!({"door": "public"})).await;
+    let (status, seen) = world.call(None, "GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((&seen["owner"], &seen["role"]), (&json!("Mya"), &json!("visitor")));
+    assert!(seen.get("settings").is_none() && seen.get("storage").is_none());
+    let (_, listed) = world.call(None, "GET", "/v1/spaces/explore", None).await;
+    assert!(listed["spaces"].as_array().unwrap().iter().any(|space| space["slug"] == slug.as_str()));
+
+    // Entering is not managing.
+    for who in [Some(&invited), Some(&stranger)] {
+        for (method, path, body) in [
+            ("PATCH", path.clone(), Some(json!({"door": "private"}))),
+            ("DELETE", path.clone(), None),
+            ("POST", format!("{path}/restore"), None),
+            ("GET", members.clone(), None),
+            ("POST", members.clone(), Some(json!({"email": "x@y.zz", "canUpload": true}))),
+        ] {
+            assert_eq!(world.call(who, method, &path, body).await.0, StatusCode::NOT_FOUND, "{method} {path}");
+        }
+    }
+    assert_eq!(
+        world.call(None, "PATCH", &path, Some(json!({"door": "private"}))).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        world.call(None, "POST", "/v1/spaces", Some(json!({"name": "x"}))).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(world.get(None, "/v1/spaces").await, StatusCode::UNAUTHORIZED);
+
+    // API keys are not taken yet.
+    let key = add_key(&world.auth, owner.id, "k").await.unwrap().key;
+    let keyed = Who {
+        id: owner.id,
+        token: key,
+        email: owner.email.clone(),
+    };
+    assert_eq!(world.get(Some(&keyed), "/v1/spaces").await, StatusCode::FORBIDDEN);
+
+    // Archived: gone for everyone but the owner, and it comes back.
+    assert_eq!(world.call(Some(&owner), "DELETE", &path, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(world.get(None, &path).await, StatusCode::NOT_FOUND);
+    assert_eq!(world.get(Some(&owner), &path).await, StatusCode::OK);
+    assert_eq!(
+        world.call(Some(&owner), "POST", &format!("{path}/restore"), None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(world.get(None, &path).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn uploads_are_the_owners_choice() {
+    let Some(world) = world().await else { return };
+    let owner = sign_in(&world.db, true).await;
+    let helper = sign_in(&world.db, true).await;
+    let reader = sign_in(&world.db, true).await;
+    let stranger = sign_in(&world.db, true).await;
+    let slug = world.space(&owner).await;
+    let path = format!("/v1/spaces/{slug}");
+    for (who, can_upload) in [(&helper, true), (&reader, false)] {
+        let body = json!({"email": who.email, "canUpload": can_upload});
+        assert_eq!(
+            world.call(Some(&owner), "POST", &format!("{path}/members"), Some(body)).await.0,
+            StatusCode::NO_CONTENT
+        );
+    }
+    world.patch(&owner, &slug, json!({"door": "public"})).await;
+    // Off until the owner turns it on.
+    assert_eq!(world.upload(Some(&helper), &slug, "a.txt", b"hi").await.0, StatusCode::FORBIDDEN);
+    world.patch(&owner, &slug, json!({"uploadsFrom": "invited"})).await;
+    assert_eq!(world.upload(None, &slug, "a.txt", b"hi").await.0, StatusCode::UNAUTHORIZED);
+    for who in [&reader, &stranger] {
+        assert_eq!(world.upload(Some(who), &slug, "a.txt", b"hi").await.0, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(world.upload(Some(&helper), &slug, "a.html", b"<script>").await.0, StatusCode::BAD_REQUEST);
+
+    // By default only the owner sees a visitor's upload, and only after approving does it count as shown.
+    let (status, file) = world.upload(Some(&helper), &slug, "a.txt", b"hello").await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+    assert_eq!((&file["state"], &file["seenBy"]), (&json!("waiting"), &json!("owner")));
+    let id = file["id"].as_str().unwrap().to_owned();
+    let one = format!("{path}/files/{id}");
+    assert_eq!(world.files(Some(&owner), &slug).await.len(), 1);
+    assert_eq!(world.files(Some(&helper), &slug).await.len(), 1);
+    for who in [None, Some(&reader), Some(&stranger)] {
+        assert!(world.files(who, &slug).await.is_empty());
+        assert_eq!(world.get(who, &one).await, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(
+        world.call(Some(&helper), "PATCH", &one, Some(json!({"state": "shown"}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        world.call(Some(&owner), "PATCH", &one, Some(json!({"state": "shown"}))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    // Approved is still the owner's eyes only, as the uploader was told.
+    assert!(world.files(Some(&reader), &slug).await.is_empty());
+    world.patch(&owner, &slug, json!({"uploadsSeenBy": "everyone"})).await;
+    assert!(world.files(Some(&reader), &slug).await.is_empty(), "who sees a file is fixed when it is sent");
+
+    let (_, open) = world.upload(Some(&helper), &slug, "b.txt", b"for all").await;
+    let open_id = open["id"].as_str().unwrap().to_owned();
+    let open_one = format!("{path}/files/{open_id}");
+    assert!(world.files(None, &slug).await.is_empty());
+    world.call(Some(&owner), "PATCH", &open_one, Some(json!({"state": "shown"}))).await;
+    assert_eq!(world.files(None, &slug).await.len(), 1);
+
+    // Anyone signed in may report; only the owner learns of it.
+    let report = format!("{open_one}/report");
+    assert_eq!(
+        world.call(None, "POST", &report, Some(json!({"reason": "no"}))).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        world.call(Some(&stranger), "POST", &report, Some(json!({"reason": "no"}))).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        world
+            .call(Some(&stranger), "POST", &format!("{one}/report"), Some(json!({"reason": "no"})))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(world.files(Some(&owner), &slug).await[0]["reports"], 1);
+    assert!(world.files(None, &slug).await[0].get("reports").is_none());
+
+    // Removing: the uploader or the owner, nobody else.
+    for who in [&reader, &stranger] {
+        assert_eq!(world.call(Some(who), "DELETE", &one, None).await.0, StatusCode::NOT_FOUND);
+    }
+    assert_eq!(world.call(Some(&helper), "DELETE", &one, None).await.0, StatusCode::NO_CONTENT);
+    assert_eq!(
+        world.get(Some(&owner), &one).await,
+        StatusCode::NOT_FOUND,
+        "what its uploader removed is theirs again"
+    );
+    assert_eq!(
+        world.call(Some(&owner), "PATCH", &one, Some(json!({"state": "shown"}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+    // Still theirs to remove once the door has closed on them.
+    world.patch(&owner, &slug, json!({"door": "private"})).await;
+    assert_eq!(world.call(Some(&helper), "DELETE", &open_one, None).await.0, StatusCode::NO_CONTENT);
+
+    // Limits.
+    world.patch(&owner, &slug, json!({"door": "members", "uploadsLimitEach": 4})).await;
+    assert_eq!(world.upload(Some(&helper), &slug, "c.txt", b"too long").await.0, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_file_address_is_only_good_for_its_viewer_and_while_they_may() {
+    let Some(world) = world().await else { return };
+    let owner = sign_in(&world.db, true).await;
+    let friend = sign_in(&world.db, true).await;
+    let slug = world.space(&owner).await;
+    let path = format!("/v1/spaces/{slug}");
+    world
+        .call(Some(&owner), "POST", &format!("{path}/members"), Some(json!({"email": friend.email})))
+        .await;
+    world.patch(&owner, &slug, json!({"door": "members"})).await;
+    let (status, file) = world.upload(Some(&owner), &slug, "n.md", b"<b>hi</b>").await;
+    assert_eq!(status, StatusCode::CREATED, "{file}");
+
+    // The address works without a sign-in header, and what it serves cannot run.
+    let url = world.files(Some(&friend), &slug).await[0]["url"].as_str().unwrap().to_owned();
+    let (status, headers, body) = world.send(None, "GET", &url, "text/plain", Vec::new()).await;
+    assert_eq!((status, body.as_slice()), (StatusCode::OK, &b"<b>hi</b>"[..]));
+    assert_eq!(headers[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+    assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+    assert!(headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("sandbox"));
+
+    let (bare, token) = url.split_once("?t=").unwrap();
+    assert_eq!(world.get(None, bare).await, StatusCode::NOT_FOUND);
+    let forged = token.replacen(&friend.id.simple().to_string(), &owner.id.simple().to_string(), 1);
+    assert_eq!(world.get(None, &format!("{bare}?t={forged}")).await, StatusCode::NOT_FOUND);
+    let later = format!("9{token}");
+    assert_eq!(world.get(None, &format!("{bare}?t={later}")).await, StatusCode::NOT_FOUND);
+
+    // Taking the invitation back ends the address too.
+    let (_, members) = world.call(Some(&owner), "GET", &format!("{path}/members"), None).await;
+    let member = members["members"][0]["id"].as_str().unwrap();
+    world.call(Some(&owner), "DELETE", &format!("{path}/members/{member}"), None).await;
+    assert_eq!(world.get(None, &url).await, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn taras_tools_work_on_the_persons_own_spaces_only() {
+    let Some(world) = world().await else { return };
+    let owner = sign_in(&world.db, true).await;
+    let other = sign_in(&world.db, true).await;
+    let spaces = &world.spaces;
+    let once = Uuid::new_v4().to_string();
+    let made = spaces.call(owner.id, "create_space", json!({"name": "Tea shop"}), &once).await.unwrap();
+    let again = spaces.call(owner.id, "create_space", json!({"name": "Tea shop"}), &once).await.unwrap();
+    assert_eq!(made, again, "a repeated call makes one Space");
+    assert_eq!(made["space"]["door"], "private");
+    let slug = made["space"]["slug"].as_str().unwrap().to_owned();
+
+    for (tool, arguments) in [
+        ("read_space", json!({"space": slug})),
+        ("update_space", json!({"space": slug, "name": "Mine now"})),
+        ("set_space_access", json!({"space": slug, "door": "public"})),
+        ("write_space_page", json!({"space": slug, "title": "Menu", "markdown": "x"})),
+    ] {
+        assert!(spaces.call(other.id, tool, arguments, &Uuid::new_v4().to_string()).await.is_err(), "{tool}");
+    }
+
+    let page = |text: &str| json!({"space": slug, "title": "Menu", "markdown": text});
+    let first = spaces
+        .call(owner.id, "write_space_page", page("tea 1"), &Uuid::new_v4().to_string())
+        .await
+        .unwrap();
+    let button = json!({"space": slug, "actions": [{"kind": "file", "label": "Menu", "fileId": first["fileId"]}]});
+    spaces.call(owner.id, "update_space", button, "u").await.unwrap();
+    let second = spaces
+        .call(owner.id, "write_space_page", page("tea 2"), &Uuid::new_v4().to_string())
+        .await
+        .unwrap();
+    assert_eq!(second["replaced"], true);
+    let read = spaces.call(owner.id, "read_space", json!({"space": slug}), "r").await.unwrap();
+    assert_eq!(read["files"].as_array().unwrap().iter().filter(|file| file["state"] == "shown").count(), 1);
+    assert_eq!(read["actions"][0]["fileId"], second["fileId"], "the button follows the new page");
+    assert!(read["settings"].get("linkKey").is_none());
+    assert!(spaces.specs().iter().any(|tool| tool.name == "set_space_access" && tool.ask_first));
+}

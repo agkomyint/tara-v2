@@ -5,7 +5,7 @@ Beta: no users or balances are carried over from v1. The old apps keep running u
 
 Status: **proposal** except where a step says "done". Numbers marked (placeholder) need a decision.
 
-The full list of what must be carried over, and the one-credit design: [features.md](features.md). The admin app, called HQ: [hq.md](hq.md). How the team ships: [team.md](team.md).
+The full list of what must be carried over, and the one-credit design: [features.md](features.md). The admin app, called HQ: [hq.md](hq.md). Orbit as an operating system: [orbit.md](orbit.md). How the team ships: [team.md](team.md).
 
 ## Shape
 

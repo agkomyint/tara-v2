@@ -1,0 +1,496 @@
+//! Sandboxes: short-lived Linux machines at a sandbox provider (E2B), where a person or Tara can write files
+//! and run code in any language. This crate owns `core.sandbox`.
+//!
+//! Money: starting one holds credit for its whole requested lifetime. When it is stopped or expires, the
+//! seconds it ran (at least 60) are settled and the rest goes back. Commands, output and files are never
+//! logged or stored here.
+#![forbid(unsafe_code)]
+
+mod e2b;
+mod routes;
+mod tools;
+
+use std::{sync::Arc, time::Duration};
+
+use serde::Serialize;
+use sqlx::{PgPool, Row, postgres::PgRow};
+use tara_auth::{Auth, Via};
+use tara_db::{Error, Result, StatusCode, bad};
+use uuid::Uuid;
+
+pub use e2b::Output;
+pub use routes::router;
+pub use tools::Spec;
+
+pub const CPU_COUNT: i64 = 2;
+pub const MEMORY_MB: i64 = 512;
+pub const MIN_SECONDS: i64 = 60;
+pub const MAX_SECONDS: i64 = 3600;
+pub const DEFAULT_SECONDS: i64 = 300;
+/// The longest a sandbox may live when the free weekly credit is paying for it.
+pub const FREE_MAX_SECONDS: i64 = 600;
+/// Under the web pass-through's 180 seconds, so an answer is not cut off on the way back.
+pub const MAX_COMMAND_SECONDS: u64 = 170;
+pub const MAX_FILE: usize = 5 << 20;
+/// Price = provider cost x 1.15, as for models.
+const MARKUP_PERCENT: i64 = 115;
+
+/// Millionths of a dollar per second, rounded up. E2B's price (checked 2026-12-01): $0.000014 per vCPU-second and
+/// $0.0000045 per GiB-second.
+pub fn rate() -> i64 {
+    let nano_x1024 = (CPU_COUNT * 14_000 * 1024 + MEMORY_MB * 4_500) * MARKUP_PERCENT / 100;
+    let per = 1024 * 1000;
+    (nano_x1024 + per - 1) / per
+}
+
+/// Wallet units (1000 = $1) for `seconds`, rounded up. At least a minute is billed.
+pub fn charge(rate: i64, seconds: i64) -> i64 {
+    (seconds.max(MIN_SECONDS) * rate + 999) / 1000
+}
+
+#[derive(Clone)]
+pub struct Config {
+    /// Without a key sandboxes are off.
+    pub api_key: Option<String>,
+    pub api_url: String,
+    pub envd_url: String,
+    /// Where ports answer when the provider does not say.
+    pub domain: String,
+    pub max_per_account: i64,
+}
+
+impl Config {
+    pub fn read(var: impl Fn(&str) -> Option<String>) -> Self {
+        Self {
+            api_key: var("E2B_API_KEY"),
+            api_url: var("E2B_API_URL").unwrap_or_else(|| "https://api.e2b.app".into()),
+            envd_url: var("E2B_ENVD_URL").unwrap_or_else(|| "https://sandbox.e2b.app".into()),
+            domain: var("E2B_DOMAIN").unwrap_or_else(|| "e2b.app".into()),
+            max_per_account: var("SANDBOX_MAX_PER_ACCOUNT").and_then(|value| value.parse().ok()).unwrap_or(3),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Sandboxes {
+    db: PgPool,
+    auth: Auth,
+    client: reqwest::Client,
+    config: Arc<Config>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Sandbox {
+    pub id: Uuid,
+    pub status: String,
+    pub cpu_count: i32,
+    pub memory_mb: i32,
+    /// Millionths of a dollar per second.
+    pub rate: i64,
+    /// Wallet units: 1000 = $1. `charged` is null until it has stopped and been settled.
+    pub reserved: i64,
+    pub charged: Option<i64>,
+    pub created_at: String,
+    pub expires_at: Option<String>,
+    pub ended_at: Option<String>,
+}
+
+macro_rules! iso {
+    ($column:literal) => {
+        concat!("to_char(", $column, " AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS ", $column)
+    };
+}
+const COLUMNS: &str = concat!(
+    "id, status, cpu_count, memory_mb, rate, reserved, charged, ",
+    iso!("created_at"),
+    ", ",
+    iso!("expires_at"),
+    ", ",
+    iso!("ended_at")
+);
+
+fn sandbox(row: &PgRow) -> Sandbox {
+    Sandbox {
+        id: row.get("id"),
+        status: row.get("status"),
+        cpu_count: row.get("cpu_count"),
+        memory_mb: row.get("memory_mb"),
+        rate: row.get("rate"),
+        reserved: row.get("reserved"),
+        charged: row.get("charged"),
+        created_at: row.get("created_at"),
+        expires_at: row.get("expires_at"),
+        ended_at: row.get("ended_at"),
+    }
+}
+
+fn missing() -> Error {
+    Error(StatusCode::NOT_FOUND, "Sandbox not found".into())
+}
+
+fn off() -> Error {
+    Error(StatusCode::SERVICE_UNAVAILABLE, "Sandboxes are not available right now".into())
+}
+
+/// Who is starting one, which decides what may pay.
+#[derive(Clone, Copy)]
+pub enum Source<'a> {
+    /// A person in one of Tara's apps.
+    App,
+    /// A program with an API key. It cannot spend free credit.
+    Key,
+    /// Tara, for the person whose chat it is. `once` names the tool call.
+    Chat { once: &'a str },
+}
+
+impl<'a> From<Via> for Source<'a> {
+    fn from(via: Via) -> Self {
+        match via {
+            Via::Session => Source::App,
+            Via::Key => Source::Key,
+        }
+    }
+}
+
+impl Sandboxes {
+    pub fn new(db: PgPool, auth: Auth, client: reqwest::Client, config: Config) -> Self {
+        Self {
+            db,
+            auth,
+            client,
+            config: Arc::new(config),
+        }
+    }
+
+    pub fn available(&self) -> bool {
+        self.config.api_key.is_some()
+    }
+
+    pub async fn get(&self, account: Uuid, id: Uuid) -> Result<Sandbox> {
+        let row = sqlx::query(&format!("SELECT {COLUMNS} FROM core.sandbox WHERE id = $1 AND account_id = $2"))
+            .bind(id)
+            .bind(account)
+            .fetch_optional(&self.db)
+            .await?
+            .ok_or_else(missing)?;
+        Ok(sandbox(&row))
+    }
+
+    /// The running ones and the last week's, newest first.
+    pub async fn list(&self, account: Uuid) -> Result<Vec<Sandbox>> {
+        let rows = sqlx::query(&format!(
+            "SELECT {COLUMNS} FROM core.sandbox
+             WHERE account_id = $1 AND (status IN ('starting', 'running') OR core.sandbox.created_at > now() - interval '7 days')
+             ORDER BY core.sandbox.created_at DESC LIMIT 50"
+        ))
+        .bind(account)
+        .fetch_all(&self.db)
+        .await?;
+        Ok(rows.iter().map(sandbox).collect())
+    }
+
+    pub async fn start(&self, account: Uuid, source: Source<'_>, seconds: Option<i64>) -> Result<Sandbox> {
+        let seconds = seconds.unwrap_or(DEFAULT_SECONDS);
+        if !(MIN_SECONDS..=MAX_SECONDS).contains(&seconds) {
+            return Err(bad(&format!("timeout_seconds must be between {MIN_SECONDS} and {MAX_SECONDS}")));
+        }
+        let key = self.config.api_key.as_deref().ok_or_else(off)?;
+        let (name, use_free, once) = match source {
+            Source::App => ("app", true, None),
+            Source::Key => ("key", false, None),
+            Source::Chat { once } => ("chat", true, Some(once)),
+        };
+        let rate = rate();
+        let reserve = charge(rate, seconds);
+        let paid = tara_wallet::balance(&self.db, account).await?.paid;
+        // Until paid credit could cover it alone, it is one machine for a short while. The wallet still spends
+        // the free weekly credit first either way.
+        let on_free = use_free && paid < reserve;
+
+        let id = Uuid::new_v4();
+        let mut tx = self.db.begin().await?;
+        // One start at a time per account, so two cannot both take the last place.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('sandbox:' || $1::text, 0))")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
+        if let Some(once) = once {
+            let before = sqlx::query(&format!("SELECT {COLUMNS} FROM core.sandbox WHERE account_id = $1 AND once = $2"))
+                .bind(account)
+                .bind(once)
+                .fetch_optional(&mut *tx)
+                .await?;
+            if let Some(row) = before {
+                return Ok(sandbox(&row));
+            }
+        }
+        if on_free && seconds > FREE_MAX_SECONDS {
+            return Err(Error(
+                StatusCode::PAYMENT_REQUIRED,
+                format!(
+                    "On free credit a sandbox runs for at most {} minutes. Ask for less time or add credit.",
+                    FREE_MAX_SECONDS / 60
+                ),
+            ));
+        }
+        let most = if on_free { 1 } else { self.config.max_per_account };
+        let open: i64 = sqlx::query_scalar("SELECT count(*) FROM core.sandbox WHERE account_id = $1 AND status IN ('starting', 'running')")
+            .bind(account)
+            .fetch_one(&mut *tx)
+            .await?;
+        if open >= most {
+            return Err(Error(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("You can run {most} at once here. Stop one first."),
+            ));
+        }
+        sqlx::query(
+            "INSERT INTO core.sandbox (id, account_id, provider, cpu_count, memory_mb, rate, reserved, status, source, once)
+             VALUES ($1, $2, 'e2b', $3, $4, $5, $6, 'starting', $7, $8)",
+        )
+        .bind(id)
+        .bind(account)
+        .bind(CPU_COUNT as i32)
+        .bind(MEMORY_MB as i32)
+        .bind(rate)
+        .bind(reserve)
+        .bind(name)
+        .bind(once)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+
+        // Held past the lifetime, so the wallet's clean-up does not give it back while the machine still runs.
+        let held = tara_wallet::hold_for(
+            &self.db,
+            account,
+            &format!("sandbox:{id}"),
+            "sandbox",
+            reserve,
+            use_free,
+            Some(seconds as i32 + 1800),
+        )
+        .await;
+        let operation = match held {
+            Ok(operation) => operation,
+            Err(error) => {
+                // Nothing started and nothing was taken: it never happened.
+                sqlx::query("DELETE FROM core.sandbox WHERE id = $1 AND operation_id IS NULL")
+                    .bind(id)
+                    .execute(&self.db)
+                    .await?;
+                return Err(error);
+            }
+        };
+        sqlx::query("UPDATE core.sandbox SET operation_id = $2 WHERE id = $1")
+            .bind(id)
+            .bind(operation)
+            .execute(&self.db)
+            .await?;
+
+        let machine = match e2b::create(&self.client, &self.config, key, id, seconds).await {
+            Ok(machine) => machine,
+            Err(error) => {
+                self.give_up(id).await?;
+                return Err(error);
+            }
+        };
+        let row = sqlx::query(&format!(
+            "UPDATE core.sandbox SET status = 'running', provider_id = $2, domain = $3, started_at = now(),
+                    expires_at = now() + make_interval(secs => $4)
+             WHERE id = $1 AND status = 'starting' RETURNING {COLUMNS}"
+        ))
+        .bind(id)
+        .bind(&machine.id)
+        .bind(&machine.domain)
+        .bind(seconds as f64)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some(row) = row else {
+            // The clean-up gave up on it meanwhile; do not leave it running.
+            e2b::kill(&self.client, &self.config, &machine.id).await;
+            return Err(e2b::refused(None));
+        };
+        tracing::info!(sandbox = %id, %account, source = name, seconds, "sandbox started");
+        Ok(sandbox(&row))
+    }
+
+    /// Stops one and settles what it ran. Stopping a stopped one changes nothing.
+    pub async fn stop(&self, account: Uuid, id: Uuid) -> Result<Sandbox> {
+        self.get(account, id).await?;
+        self.finish(id).await?;
+        self.get(account, id).await
+    }
+
+    async fn finish(&self, id: Uuid) -> Result<()> {
+        let stopped: Option<Option<String>> = sqlx::query_scalar(
+            "UPDATE core.sandbox SET status = 'stopped', ended_at = least(now(), expires_at)
+             WHERE id = $1 AND status = 'running' RETURNING provider_id",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some(machine) = stopped else { return Ok(()) };
+        if let Some(machine) = machine {
+            e2b::kill(&self.client, &self.config, &machine).await;
+        }
+        tracing::info!(sandbox = %id, "sandbox stopped");
+        self.settle(id).await
+    }
+
+    /// A start that did not work: marked failed, and the held credit goes back.
+    async fn give_up(&self, id: Uuid) -> Result<()> {
+        sqlx::query("UPDATE core.sandbox SET status = 'failed', ended_at = now() WHERE id = $1 AND status = 'starting'")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        self.settle(id).await
+    }
+
+    /// The money for one that has ended. Safe to repeat: a hold settles once.
+    async fn settle(&self, id: Uuid) -> Result<()> {
+        let row = sqlx::query(
+            "SELECT status, rate, operation_id, extract(epoch FROM ended_at - started_at)::bigint AS seconds
+             FROM core.sandbox WHERE id = $1 AND status IN ('stopped', 'failed') AND charged IS NULL",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some(row) = row else { return Ok(()) };
+        let operation: Option<Uuid> = row.get("operation_id");
+        let charged = match operation {
+            Some(operation) if row.get::<String, _>("status") == "stopped" => {
+                let ran = row.get::<Option<i64>, _>("seconds").unwrap_or(0);
+                tara_wallet::settle(&self.db, operation, charge(row.get("rate"), ran)).await?
+            }
+            Some(operation) => {
+                tara_wallet::refund(&self.db, operation).await?;
+                0
+            }
+            None => 0,
+        };
+        sqlx::query("UPDATE core.sandbox SET charged = $2 WHERE id = $1")
+            .bind(id)
+            .bind(charged)
+            .execute(&self.db)
+            .await?;
+        Ok(())
+    }
+
+    /// Settles expired sandboxes and finishes what a crash left half done. Any copy may run it.
+    pub async fn maintain(&self) -> Result<()> {
+        let expired: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status = 'running' AND expires_at <= now() LIMIT 100")
+                .fetch_all(&self.db)
+                .await?;
+        for id in expired {
+            self.finish(id).await?;
+        }
+        // A crash between the hold and the provider's answer leaves one "starting".
+        let stuck: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM core.sandbox WHERE charged IS NULL AND status = 'starting' AND created_at < now() - interval '10 minutes' LIMIT 100",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for id in stuck {
+            self.give_up(id).await?;
+        }
+        let unsettled: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status IN ('stopped', 'failed') LIMIT 100")
+            .fetch_all(&self.db)
+            .await?;
+        for id in unsettled {
+            self.settle(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Runs `maintain` every half minute until the process ends.
+    pub async fn watch(self) {
+        let mut every = tokio::time::interval(Duration::from_secs(30));
+        loop {
+            every.tick().await;
+            if let Err(error) = self.maintain().await {
+                tracing::error!(error = %error.1, "sandbox clean-up failed");
+            }
+        }
+    }
+
+    /// The machine behind a running sandbox of this person's.
+    async fn machine(&self, account: Uuid, id: Uuid) -> Result<(String, String)> {
+        let row =
+            sqlx::query("SELECT provider_id, domain, status, coalesce(expires_at > now(), false) AS live FROM core.sandbox WHERE id = $1 AND account_id = $2")
+                .bind(id)
+                .bind(account)
+                .fetch_optional(&self.db)
+                .await?
+                .ok_or_else(missing)?;
+        match row.get::<Option<String>, _>("provider_id") {
+            Some(machine) if row.get::<String, _>("status") == "running" && row.get("live") => {
+                Ok((machine, row.get::<Option<String>, _>("domain").unwrap_or_else(|| self.config.domain.clone())))
+            }
+            _ => Err(Error(StatusCode::CONFLICT, "This sandbox is not running".into())),
+        }
+    }
+
+    async fn envd(&self, account: Uuid, id: Uuid) -> Result<e2b::Envd<'_>> {
+        let (machine, _) = self.machine(account, id).await?;
+        let key = self.config.api_key.as_deref().ok_or_else(off)?;
+        e2b::connect(&self.client, &self.config, key, machine).await
+    }
+
+    /// Runs a command in bash and waits for it.
+    pub async fn run(&self, account: Uuid, id: Uuid, command: &str, cwd: Option<&str>, seconds: Option<u64>) -> Result<Output> {
+        if command.trim().is_empty() || command.len() > 100_000 {
+            return Err(bad("command must be 1 to 100000 characters"));
+        }
+        let seconds = seconds.unwrap_or(60).clamp(1, MAX_COMMAND_SECONDS);
+        self.envd(account, id).await?.run(command, cwd, seconds).await
+    }
+
+    pub async fn read_file(&self, account: Uuid, id: Uuid, path: &str) -> Result<bytes::Bytes> {
+        check_path(path)?;
+        self.envd(account, id).await?.read(path).await
+    }
+
+    /// Returns the path that was written.
+    pub async fn write_file(&self, account: Uuid, id: Uuid, path: &str, body: bytes::Bytes) -> Result<String> {
+        check_path(path)?;
+        if body.len() > MAX_FILE {
+            return Err(bad("File is larger than 5 MB"));
+        }
+        self.envd(account, id).await?.write(path, body).await
+    }
+
+    /// The public address of a server listening on `port`. Whoever has the address can open it while the
+    /// sandbox runs.
+    pub async fn preview(&self, account: Uuid, id: Uuid, port: u16) -> Result<String> {
+        // The provider's own control port is never handed out.
+        if port == 0 || port == e2b::ENVD_PORT {
+            return Err(bad("That port cannot be opened"));
+        }
+        let (machine, domain) = self.machine(account, id).await?;
+        Ok(format!("https://{port}-{machine}.{domain}"))
+    }
+}
+
+fn check_path(path: &str) -> Result<()> {
+    if path.is_empty() || path.len() > 1024 || path.contains('\0') {
+        return Err(bad("path must be 1 to 1024 characters"));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_price_is_cost_plus_15_percent_rounded_up_with_a_minute_at_least() {
+        assert_eq!(rate(), 35);
+        // Never under cost: 2 vCPU and half a GiB cost 30_250 billionths of a dollar a second.
+        assert!(rate() * 1000 >= 30_250);
+        assert_eq!(charge(35, 0), 3);
+        assert_eq!(charge(35, 60), 3);
+        assert_eq!(charge(35, 3600), 126);
+    }
+}

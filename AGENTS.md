@@ -10,7 +10,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
 The direction is one public API in the Rust core, with TypeScript kept only for Better Auth.
@@ -40,9 +40,14 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
 
 ## Orbit and artifacts
 
-**Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): apps in
-tabs. Call it Orbit in anything people read. Pictures, Paint and Notes work signed out; Artifacts and Bag need an
-account. Open apps stay mounted. A new app is one entry in `APPS` and one component.
+**Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): open apps
+in a named rail on wide screens; on small ones a sheet from the bottom with a switcher in its top bar (three-quarter height on
+All apps, the whole screen with an app open). Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
+account. Open apps stay mounted. A new app is one entry in `lib/orbit/apps.ts` and one component. Where Orbit is
+going is in `docs/orbit.md`.
+
+Each session keeps its own view (tabs, the one shown, what it shows) in `core.chat.orbit`, saved by
+`lib/orbit/sync.ts`. A view points at data and never holds it, and `parseView` drops what it does not know.
 
 An **artifact** is a small React project (`App.jsx` plus files) with a version per change. The core decides what may
 be saved (`crates/artifacts/src/rules.rs`); the web only runs it, in a frame with `allow-scripts` and never
@@ -50,8 +55,58 @@ be saved (`crates/artifacts/src/rules.rs`); the web only runs it, in a frame wit
 never deleted. Tara's tools for them are in `crates/artifacts/src/tools.rs`; routes are `/v1/artifacts`, signed-in
 session only. The client is `createTaraArtifacts` in `packages/sdk`.
 
+- Settings changes Orbit only, never the rest of Tara: wallpaper, icon style, shape and size, text size
+  (`lib/orbit/prefs.ts`). It is saved in the browser. Online wallpapers come from Openverse, asked by the browser itself
+  (no key; `lib/orbit/openverse.ts`), and keep their credit line wherever they show. Gap: it does not follow an account
+  to another device, and CLI and desktop have no such choices.
+- Unkernel Linux is a bare shell on a Linux kernel running in the browser (`unkernel`, pinned; `lib/orbit/linux.ts`):
+  no network, no disk, nothing sent to a server. The kernel and BusyBox we ship are GPL-2.0. Gap: CLI and desktop have
+  no such app.
 - Bag is credit and saved artifacts. Gap: Tarapoints and the Shop are not built yet (`docs/plan.md`).
 - Gap: CLI, desktop and mobile show no artifacts, and API keys cannot reach them.
+
+## Sandboxes
+
+`/v1/sandboxes` (`crates/sandboxes`) is for signed-in people and API keys; each reaches only its own, and anything
+else is a 404. Starting one holds credit for its whole lifetime; stopping or expiry settles the seconds it ran
+(`tara_wallet::hold_for`, so the wallet's clean-up does not give a long hold back early). API keys cannot spend free
+credit. Commands, output and files are never logged or stored. A preview address is public while the sandbox runs;
+the provider's control port is never handed out. Off without `E2B_API_KEY` in `services/core/.env.local`. The client
+is `createTaraSandboxes` in `packages/sdk`. Tara's `start_sandbox` asks first, so clients that cannot ask are not
+offered it. Gap: no screens in web, CLI or desktop yet.
+
+## Spaces
+
+`/v1/spaces` (`crates/spaces`, [docs/spaces.md](docs/spaces.md)). Who may enter, upload and see is decided only in
+`rules.rs`. Someone a Space does not let in gets a 404. Looking works signed out where the door allows; changing
+needs a signed-in session, and API keys are refused. A new Space is private, uploads are off until the owner turns
+them on, and Tara asks before opening a door or inviting. Files go to a private R2 bucket (`SPACES_R2_*`) and are
+only ever served by the core. The client is `createTaraSpaces` in `packages/sdk`; the web screen is an Orbit app
+(`apps/web/components/panel/spaces-app.tsx`). Gap: no web address for a Space, nothing in CLI or desktop, and no
+staff takedown.
+
+## Servers
+
+`crates/cloud` rents Amazon Lightsail machines (Singapore) in prepaid terms of 30 days; plans, images and prices
+(the provider's cost plus 30%, held by a test) are in `crates/cloud/servers.json`. There are no routes of its own:
+people reach it as the Servers app, so signed in only, API keys refused, and someone else's server is a 404.
+A term is paid from **added credit only**, with `tara_wallet::charge_in` in the transaction that saves what it
+bought; never take free credit or use a hold for it. Buying, renewing, power, firewall, auto-renew and deleting
+ask first, and buying and renewing name the price the person saw. A server the provider never makes is refunded;
+deleting early refunds nothing. A term that ends unpaid stops the server, and 3 days later deletes it. The watch
+runs every five minutes and may run on several copies of the core at once, so every step rechecks its row.
+Tara acts only on the instance names in `core.server` (`tara2-{SERVERS_ENV}-…`): the provider account also holds
+other machines. Request bodies hold SSH keys and are never logged. Off without both `LIGHTSAIL_*` keys. Tests use
+a stand-in provider; **a run against real keys makes billed machines, so ask first.** Gaps: no web screen, never
+run against real Lightsail, staff see only the charges (as wallet operations), and no staff action on a server.
+
+## App contract
+
+- An Orbit app's actions are declared once and run in the core: a manifest in `services/core/src/apps.rs` (`APPS`,
+  `specs`, `show`), served to Tara as tools and to programs at `/v1/apps`. Buttons, commands and tools never get
+  their own copy of the rules.
+- A new action says whether it needs the person's yes (`ask_first`) and, if it changes something, what to `show`.
+- The CLI learns actions from the server, so a new app needs no CLI code.
 
 ## Design system
 

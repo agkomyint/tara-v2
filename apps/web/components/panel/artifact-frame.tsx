@@ -4,24 +4,94 @@ import { useEffect, useMemo, useRef } from "react";
 
 import { buildRunnerHtml, RUNNER_ERROR, type ArtifactFiles } from "@/lib/artifacts/runner";
 
+const MIC_REQUEST = "tara-artifact-mic";
+const MIC_DATA = "tara-mic-data";
+const MIC_ERROR = "tara-mic-error";
+
+const WORKLET = `
+class Tap extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(1024); this.n = 0; }
+  process(inputs) {
+    const ch = inputs[0][0];
+    if (ch) {
+      this.b.set(ch, this.n); this.n += ch.length;
+      if (this.n >= 1024) { this.port.postMessage(this.b.slice(0)); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor("tap", Tap);`;
+
+type MicSession = { ctx: AudioContext; stream: MediaStream };
+
 /**
  * Runs artifact code in a sandboxed frame. `allow-scripts` without `allow-same-origin` gives the code an
- * opaque origin, so it cannot read our cookies or call our API. Its errors come back through postMessage.
+ * opaque origin, so it cannot read our cookies or call our API — and it cannot ask for devices either:
+ * an opaque origin gets no microphone prompt at all. So the parent page (a real origin) captures the mic
+ * after the person's grant and streams 16 kHz mono chunks in; artifacts use `tara/mic`, never getUserMedia.
+ * Capture stops when the artifact asks, the frame goes away, or the preview changes.
  */
 export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onError: (message: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const html = useMemo(() => buildRunnerHtml(files), [files]);
+  const mic = useRef<MicSession | null>(null);
 
   useEffect(() => {
+    const stopMic = () => {
+      const session = mic.current;
+      mic.current = null;
+      if (!session) return;
+      session.stream.getTracks().forEach((track) => track.stop());
+      void session.ctx.close().catch(() => {});
+    };
+
+    const startMic = async () => {
+      if (mic.current) return;
+      const target = frame.current?.contentWindow;
+      if (!target) return;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+        });
+        const ctx = new AudioContext({ sampleRate: 16000 });
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" }));
+        try {
+          await ctx.audioWorklet.addModule(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        const src = ctx.createMediaStreamSource(stream);
+        const node = new AudioWorkletNode(ctx, "tap");
+        const mute = ctx.createGain();
+        mute.gain.value = 0;
+        src.connect(node).connect(mute).connect(ctx.destination);
+        node.port.onmessage = (event: MessageEvent<Float32Array>) => {
+          target.postMessage({ type: MIC_DATA, samples: event.data }, "*");
+        };
+        if (ctx.state !== "running") await ctx.resume();
+        mic.current = { ctx, stream };
+      } catch (error) {
+        const message = error instanceof DOMException && error.name === "NotAllowedError"
+          ? "Microphone blocked — allow it for this site, then try again."
+          : "The microphone could not be started here.";
+        target.postMessage({ type: MIC_ERROR, message }, "*");
+      }
+    };
+
     const listen = (event: MessageEvent) => {
       // Only trust messages from our own frame.
       if (event.source !== frame.current?.contentWindow) return;
-      const data = event.data as { type?: string; message?: unknown } | null;
+      const data = event.data as { type?: string; message?: unknown; action?: unknown } | null;
       if (data?.type === RUNNER_ERROR && typeof data.message === "string") onError(data.message);
+      else if (data?.type === MIC_REQUEST && data.action === "start") void startMic();
+      else if (data?.type === MIC_REQUEST && data.action === "stop") stopMic();
     };
     window.addEventListener("message", listen);
-    return () => window.removeEventListener("message", listen);
-  }, [onError]);
+    return () => {
+      window.removeEventListener("message", listen);
+      stopMic();
+    };
+  }, [onError, html]);
 
-  return <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay" srcDoc={html} className="min-h-0 w-full flex-1 border-0 bg-white" />;
+  return <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; microphone" srcDoc={html} className="min-h-0 w-full flex-1 border-0 bg-white" />;
 }

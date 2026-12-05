@@ -1,27 +1,28 @@
 "use client";
 
 import { useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowLeftRight, Backpack, Blocks, Brush, Images, LayoutGrid, Maximize2, Minimize2, NotebookPen, Orbit, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, PanelLeftClose, PanelRightClose, X } from "lucide-react";
 
 import { FULL } from "@/components/panel/add-pictures";
 import { ArtifactsApp } from "@/components/panel/artifacts-app";
 import { BagApp } from "@/components/panel/bag-app";
+import { LinuxApp } from "@/components/panel/linux-app";
+import { NoiseApp } from "@/components/panel/noise-app";
 import { NotesApp } from "@/components/panel/notes-app";
+import { OrbitDock, OrbitSwitcher } from "@/components/panel/orbit-dock";
+import { OrbitHome } from "@/components/panel/orbit-home";
 import { PaintApp } from "@/components/panel/paint-app";
+import { CreditLine } from "@/components/panel/photo-credit";
 import { PicturesApp } from "@/components/panel/pictures-app";
+import { SettingsApp } from "@/components/panel/settings-app";
+import { SpacesApp } from "@/components/panel/spaces-app";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ORBIT_APPS } from "@/lib/orbit/apps";
+import { stopLinux } from "@/lib/orbit/linux";
+import { useOrbitPrefs } from "@/lib/orbit/prefs";
 import type { Picture } from "@/lib/pictures";
-import { isWide, usePanelStore, type AppId } from "@/stores/panel-store";
+import { isWide, usePanelStore } from "@/stores/panel-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-
-const APPS: Record<AppId, { name: string; note: string; icon: LucideIcon }> = {
-  artifacts: { name: "Artifacts", note: "Small apps Tara makes for you", icon: Blocks },
-  bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack },
-  pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images },
-  paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush },
-  notes: { name: "Notes", note: "Jot things down", icon: NotebookPen },
-};
 
 type Layout = { width: number; side: "left" | "right" };
 
@@ -41,7 +42,7 @@ function savedLayout(): Layout {
   }
 }
 
-/** Orbit, the panel beside the chat: apps in tabs, and what they make goes into the message. */
+/** Orbit, the panel beside the chat: apps with a dock, and what they make goes into the message. */
 export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const tabs = usePanelStore((state) => state.tabs);
   const active = usePanelStore((state) => state.active);
@@ -53,8 +54,11 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const guest = useWorkspaceStore((state) => state.viewer.status === "guest");
   // The panel is only drawn in the browser, so the saved layout can be read at once.
   const [layout, setLayoutState] = useState<Layout>(savedLayout);
+  const prefs = useOrbitPrefs();
   const [dragging, setDragging] = useState(false);
-  const wide = layout.width >= MAX;
+  // Where the shown app draws its menu and main buttons.
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const dock = { tabs, active, unseen, onLaunch: launch, onHome: home };
 
   const setLayout = (next: Layout) => {
     setLayoutState(next);
@@ -106,7 +110,22 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     return null;
   };
 
-  return <aside aria-label="Orbit" style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-0 z-50 flex min-h-0 w-full flex-col bg-background pt-[env(safe-area-inset-top)] lg:relative lg:z-auto lg:w-[var(--panel-w)] lg:shrink-0 lg:overflow-hidden lg:border-border lg:pt-0 ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
+  /** Small screens: pulling the handle down shuts the sheet, and so does tapping it. */
+  const pull = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const from = event.clientY;
+    const end = (e: globalThis.PointerEvent) => {
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      if (e.type === "pointerup" && e.clientY - from > 40) setOpen(false, false);
+    };
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
+  return <>
+  <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
+  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg max-lg:motion-safe:animate-in max-lg:motion-safe:slide-in-from-bottom lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
+    <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
     <div
       role="separator"
       aria-orientation="vertical"
@@ -124,51 +143,40 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
       <span className={`absolute inset-y-0 w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? "bg-ring" : "bg-transparent"} ${layout.side === "right" ? "left-0" : "right-0"}`} />
     </div>
     {dragging ? <div className="fixed inset-0 z-[60] cursor-col-resize" aria-hidden="true" /> : null}
-    <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2">
-      <Button type="button" size="icon-sm" variant={active ? "ghost" : "secondary"} aria-label="All apps" title="All apps" aria-pressed={!active} onClick={home}><LayoutGrid aria-hidden="true" /></Button>
-      <ScrollArea orientation="horizontal" className="flex-1">
-        <div className="flex w-max items-center gap-1">
-          {tabs.map((app) => {
-            const { name, icon: Icon } = APPS[app];
-            return <div key={app} className={`flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[13px] ${active === app ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              <button type="button" aria-current={active === app ? "page" : undefined} onClick={() => launch(app)} className="flex items-center gap-1.5 outline-none focus-visible:underline"><Icon className="size-3.5" aria-hidden="true" />{name}{app === "artifacts" && unseen ? <span className="size-1.5 rounded-full bg-accent" role="status" aria-label="Something new" /> : null}</button>
-              <button type="button" aria-label={`Close ${name}`} onClick={() => closeTab(app)} className="rounded p-0.5 hover:bg-background"><X className="size-3.5" aria-hidden="true" /></button>
-            </div>;
-          })}
-        </div>
-      </ScrollArea>
-      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={wide ? "Make Orbit smaller" : "Make Orbit wider"} title={wide ? "Smaller" : "Wider"} onClick={() => setLayout({ ...layout, width: wide ? NORMAL : MAX })}>{wide ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}</Button>
-      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={layout.side === "right" ? "Move Orbit to the left" : "Move Orbit to the right"} title="Move to the other side" onClick={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })}><ArrowLeftRight className="size-4" aria-hidden="true" /></Button>
-      <Button type="button" size="icon-xs" variant="ghost" aria-label="Close Orbit" title="Close Orbit" onClick={() => setOpen(false, isWide())}><X className="size-4" aria-hidden="true" /></Button>
-    </div>
-    {active ? null : <ScrollArea className="flex-1">
-      <div className="space-y-4 p-4">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-medium"><Orbit className="size-4 text-accent" aria-hidden="true" />Orbit</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Your apps, circling the chat.</p>
-        </div>
-        <ul className="grid grid-cols-2 gap-3">
-          {(Object.keys(APPS) as AppId[]).map((app) => {
-            const { name, note, icon: Icon } = APPS[app];
-            return <li key={app}>
-              <button type="button" onClick={() => launch(app)} className="flex h-full w-full flex-col items-start gap-2 rounded-xl border border-border bg-card p-4 text-left outline-none transition-colors hover:border-accent/60 focus-visible:ring-2 focus-visible:ring-ring">
-                <span className="grid size-10 place-items-center rounded-lg bg-accent/15 text-foreground"><Icon className="size-5" aria-hidden="true" /></span>
-                <span className="text-sm font-medium">{name}</span>
-                <span className="text-xs text-muted-foreground">{note}</span>
-              </button>
-            </li>;
-          })}
-        </ul>
-        {guest ? <p className="text-xs text-muted-foreground">Pictures, Paint and Notes are free to use: what you make stays in this browser until you sign in and send it. Artifacts and Bag need an account.</p> : null}
+    <div className="relative flex h-10 shrink-0 items-center gap-1 border-b border-border px-2">
+      {/* The app's own controls sit on the left with its name; Orbit's sit on the right. */}
+      <div className="flex min-w-0 items-center gap-1">
+        {tabs.length ? <OrbitSwitcher {...dock} /> : null}
+        <h2 className={`min-w-0 truncate pl-2 text-[length:var(--orbit-title)] font-medium ${tabs.length ? "hidden lg:block" : ""}`}>{active ? ORBIT_APPS[active].name : "Orbit"}</h2>
+        {active ? <Button type="button" size="icon-xs" variant="ghost" aria-label={`Close ${ORBIT_APPS[active].name}`} title={`Close ${ORBIT_APPS[active].name}`} onClick={() => { if (active === "linux") stopLinux(); closeTab(active); }}><X className="size-3.5" aria-hidden="true" /></Button> : null}
       </div>
-    </ScrollArea>}
-    {/* Open apps stay alive behind the one shown, so switching loses nothing. */}
-    {tabs.map((app) => <div key={app} className={active === app ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-      {app === "paint" ? <PaintApp onAdd={add} />
-        : app === "pictures" ? <PicturesApp onAdd={add} />
-        : app === "notes" ? <NotesApp onText={(text) => { onText(text); show(); }} />
-        : app === "bag" ? <BagApp />
-        : <ArtifactsApp onText={(text) => { onText(text); show(); }} />}
-    </div>)}
-  </aside>;
+      <div ref={setBar} className="@container flex min-w-0 flex-1 items-center gap-1" />
+      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label={layout.side === "right" ? "Move Orbit to the left" : "Move Orbit to the right"} title="Move to the other side" onClick={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })}><ArrowLeftRight className="size-4" aria-hidden="true" /></Button>
+      <Button type="button" size="icon-xs" variant="ghost" className="hidden lg:inline-flex" aria-label="Hide Orbit" title="Hide Orbit" onClick={() => setOpen(false, true)}>{layout.side === "right" ? <PanelRightClose className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}</Button>
+    </div>
+    <div className={`flex min-h-0 flex-1 ${layout.side === "left" ? "flex-row-reverse" : ""}`}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {active ? null : <div className={`relative flex min-h-0 flex-1 flex-col bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined}>
+          {/* A veil over a photo keeps the app names readable. */}
+          {prefs.wallpaper === "photo" ? <div className="absolute inset-0 bg-background/65" aria-hidden="true" /> : null}
+          <div className="relative flex min-h-0 flex-1 flex-col"><OrbitHome guest={guest} unseen={unseen} tabs={tabs} onLaunch={launch} /></div>
+          {prefs.wallpaper === "photo" && prefs.credit ? <CreditLine credit={prefs.credit} className="relative px-3 py-1" /> : null}
+        </div>}
+        {/* Open apps stay alive behind the one shown, so switching loses nothing. */}
+        {tabs.map((app) => <div key={app} className={active === app ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
+          {app === "paint" ? <PaintApp bar={active === app ? bar : null} onAdd={add} />
+            : app === "pictures" ? <PicturesApp onAdd={add} />
+            : app === "notes" ? <NotesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+            : app === "noise" ? <NoiseApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+            : app === "bag" ? <BagApp />
+            : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+            : app === "settings" ? <SettingsApp />
+            : app === "linux" ? (active === app ? <LinuxApp /> : null)
+            : <ArtifactsApp onText={(text) => { onText(text); show(); }} />}
+        </div>)}
+      </div>
+      {tabs.length ? <OrbitDock {...dock} side={layout.side} /> : null}
+    </div>
+  </aside>
+  </>;
 }

@@ -12,6 +12,7 @@ axum = "0.8"
 bytes = "1"
 dotenvy = "0.15"
 futures-util = "0.3"
+hmac = "0.12"
 jsonwebtoken = "9"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
@@ -25,7 +26,10 @@ uuid = { version = "1", features = ["v4", "serde"] }
 tara-artifacts = { path = "crates/artifacts" }
 tara-auth = { path = "crates/auth" }
 tara-chat = { path = "crates/chat" }
+tara-cloud = { path = "crates/cloud" }
 tara-db = { path = "crates/db" }
 tara-gateway = { path = "crates/gateway" }
 tara-hq = { path = "crates/hq" }
+tara-sandboxes = { path = "crates/sandboxes" }
+tara-spaces = { path = "crates/spaces" }
 tara-wallet = { path = "crates/wallet" }

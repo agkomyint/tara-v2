@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { serializeJsonLd, siteConfig, siteJsonLd } from "@/lib/seo";
 import { appearanceBootScript } from "@/lib/appearance";
+import { orbitBootScript } from "@/lib/orbit/boot";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -67,6 +68,7 @@ export default function RootLayout({
       <body>
         {/* Blocking: applies the saved look before first paint, so a reload never flashes the default. */}
         <script id="tara-appearance" dangerouslySetInnerHTML={{ __html: appearanceBootScript() }} />
+        <script id="tara-orbit" dangerouslySetInnerHTML={{ __html: orbitBootScript() }} />
         <Script
           id="organization-json-ld"
           type="application/ld+json"

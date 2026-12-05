@@ -1,7 +1,9 @@
 import { TaraError } from "@tara/sdk";
 
+import { act, listApps, safeJson } from "./actions.ts";
 import { signedApi, type Context } from "./context.ts";
 import { bookingLine, clean, when } from "./format.ts";
+import { start, status } from "./jobs.ts";
 import { tui } from "./tui.ts";
 
 export const HELP = `tara <command>
@@ -13,9 +15,17 @@ export const HELP = `tara <command>
   book <handle> <time> [minutes] [--note "text"]
   bookings                      your upcoming bookings
   cancel <booking-id>           cancel a booking
-  tui                           the same, with menus
+  tui                           booking, with menus
 
-Server: TARA_API_URL`;
+  do "what you want" [--model id]   hand Tara a job; it runs on the server, so you can leave
+  status [chat-id]              how your jobs and chats are going
+
+  apps [app or words]           what Orbit's apps can do, or search them
+  <app> <action> [inputs]       do it, for example: tara spaces create "Photo wall"
+                                --json for programs, --yes once you agree to what is asked,
+                                --input '{...}' for all inputs at once, --key to retry safely
+
+Server: TARA_API_URL (and TARA_CORE_URL when the core answers elsewhere)`;
 
 export async function login(context: Context) {
   const open = context.api(() => null);
@@ -93,8 +103,15 @@ async function command(argv: string[], context: Context) {
     }
     case "tui":
       return tui(context);
+    case "do":
+      return start(rest, context);
+    case "status":
+      return status(rest, context);
+    case "apps":
+      return listApps(rest, context);
     default:
-      throw new Error(`Unknown command: ${clean(name)}. See: tara help`);
+      // The apps are the server's to name. `rest`, because `--note` may be an input of theirs.
+      return act(name, rest, context);
   }
 }
 
@@ -109,7 +126,9 @@ export async function run(argv: string[], context: Context): Promise<number> {
     await command(argv, context);
     return 0;
   } catch (problem) {
-    context.out(problemText(problem));
+    // A program that asked for JSON gets its errors that way too.
+    const status = problem instanceof TaraError ? problem.status : undefined;
+    context.out(argv.includes("--json") ? safeJson({ error: { message: problemText(problem), status } }) : problemText(problem));
     return 1;
   }
 }

@@ -1,0 +1,221 @@
+//! Where file bytes are kept: a private R2 bucket, or a folder on this computer for development. Nothing here
+//! decides who may read them; the routes do. R2 is called through its S3 API with requests signed here.
+use std::{
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+use bytes::Bytes;
+use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
+use tara_db::{Error, Result, StatusCode};
+
+#[derive(Clone)]
+pub struct R2 {
+    pub client: reqwest::Client,
+    pub account_id: String,
+    pub bucket: String,
+    pub access_key: String,
+    pub secret_key: String,
+}
+
+#[derive(Clone)]
+pub enum Storage {
+    /// Spaces work, but take no files.
+    Off,
+    Folder(PathBuf),
+    R2(Box<R2>),
+}
+
+fn off() -> Error {
+    Error(StatusCode::SERVICE_UNAVAILABLE, "File storage is not set up".into())
+}
+
+fn failed(why: &str) -> Error {
+    tracing::error!(why, "file storage failed");
+    Error(StatusCode::BAD_GATEWAY, "File storage did not answer. Try again shortly.".into())
+}
+
+impl Storage {
+    /// R2 when all four `SPACES_R2_*` are set, else a folder when `SPACES_DIR` is.
+    pub fn read(client: reqwest::Client, var: impl Fn(&str) -> Option<String>) -> Self {
+        let set = |name: &str| var(name).filter(|value| !value.trim().is_empty());
+        let r2 = (|| {
+            Some(R2 {
+                client: client.clone(),
+                account_id: set("SPACES_R2_ACCOUNT_ID")?,
+                bucket: set("SPACES_R2_BUCKET")?,
+                access_key: set("SPACES_R2_ACCESS_KEY_ID")?,
+                secret_key: set("SPACES_R2_SECRET_ACCESS_KEY")?,
+            })
+        })();
+        match (r2, set("SPACES_DIR")) {
+            (Some(r2), _) => Storage::R2(Box::new(r2)),
+            (None, Some(folder)) => Storage::Folder(folder.into()),
+            (None, None) => Storage::Off,
+        }
+    }
+
+    /// `key` is made of ids only, never of a name someone chose.
+    pub(crate) async fn put(&self, key: &str, body: Bytes) -> Result<()> {
+        match self {
+            Storage::Off => Err(off()),
+            Storage::Folder(folder) => {
+                let path = folder.join(key);
+                if let Some(parent) = path.parent() {
+                    tokio::fs::create_dir_all(parent).await.map_err(|_| failed("folder"))?;
+                }
+                tokio::fs::write(path, body).await.map_err(|_| failed("write"))
+            }
+            Storage::R2(r2) => r2.send(reqwest::Method::PUT, key, body).await.map(drop),
+        }
+    }
+
+    pub(crate) async fn get(&self, key: &str) -> Result<Bytes> {
+        match self {
+            Storage::Off => Err(off()),
+            Storage::Folder(folder) => tokio::fs::read(folder.join(key)).await.map(Bytes::from).map_err(|_| failed("read")),
+            Storage::R2(r2) => r2.send(reqwest::Method::GET, key, Bytes::new()).await,
+        }
+    }
+}
+
+impl R2 {
+    async fn send(&self, method: reqwest::Method, key: &str, body: Bytes) -> Result<Bytes> {
+        let host = format!("{}.r2.cloudflarestorage.com", self.account_id);
+        let path = format!("/{}/{key}", self.bucket);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let time = timestamp(now);
+        let hash = hex(&Sha256::digest(&body));
+        let headers = [("host", host.as_str()), ("x-amz-content-sha256", &hash), ("x-amz-date", &time)];
+        let authorization = authorization(&self.access_key, &self.secret_key, "auto", method.as_str(), &path, &headers, &hash);
+        let response = self
+            .client
+            .request(method, format!("https://{host}{path}"))
+            .header("x-amz-content-sha256", &hash)
+            .header("x-amz-date", &time)
+            .header("authorization", authorization)
+            .body(body)
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|_| failed("unreachable"))?;
+        if !response.status().is_success() {
+            return Err(failed(response.status().as_str()));
+        }
+        response.bytes().await.map_err(|_| failed("cut off"))
+    }
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn keyed(key: &[u8], data: &str) -> Hmac<Sha256> {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("any key length works");
+    mac.update(data.as_bytes());
+    mac
+}
+
+pub(crate) fn sign(key: &[u8], data: &str) -> Vec<u8> {
+    keyed(key, data).finalize().into_bytes().to_vec()
+}
+
+/// Compares in constant time.
+pub(crate) fn signed(key: &[u8], data: &str, signature: &str) -> bool {
+    let bytes: Option<Vec<u8>> = (signature.len() == 64 && signature.is_ascii())
+        .then(|| (0..64).step_by(2).map(|at| u8::from_str_radix(&signature[at..at + 2], 16).ok()).collect())
+        .flatten();
+    bytes.is_some_and(|bytes| keyed(key, data).verify_slice(&bytes).is_ok())
+}
+
+/// AWS Signature Version 4. `headers` are lowercase, sorted, and include `host` and `x-amz-date`.
+fn authorization(access: &str, secret: &str, region: &str, method: &str, path: &str, headers: &[(&str, &str)], payload: &str) -> String {
+    let time = headers.iter().find(|(name, _)| *name == "x-amz-date").map_or("", |(_, value)| value);
+    let day = &time[..8.min(time.len())];
+    let names = headers.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(";");
+    let lines: String = headers.iter().map(|(name, value)| format!("{name}:{value}\n")).collect();
+    let canonical = format!("{method}\n{path}\n\n{lines}\n{names}\n{payload}");
+    let scope = format!("{day}/{region}/s3/aws4_request");
+    let to_sign = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", hex(&Sha256::digest(canonical.as_bytes())));
+    let key = [day, region, "s3", "aws4_request"]
+        .iter()
+        .fold(format!("AWS4{secret}").into_bytes(), |key, part| sign(&key, part));
+    format!(
+        "AWS4-HMAC-SHA256 Credential={access}/{scope},SignedHeaders={names},Signature={}",
+        hex(&sign(&key, &to_sign))
+    )
+}
+
+/// `20130524T000000Z`. The day-to-date arithmetic is Howard Hinnant's `civil_from_days`.
+fn timestamp(seconds: u64) -> String {
+    let (days, rest) = ((seconds / 86_400) as i64, seconds % 86_400);
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}{month:02}{day:02}T{:02}{:02}{:02}Z", rest / 3600, rest % 3600 / 60, rest % 60)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The signed GET example in Amazon's S3 documentation.
+    #[test]
+    fn signs_as_amazon_documents() {
+        let empty = hex(&Sha256::digest(b""));
+        let headers = [
+            ("host", "examplebucket.s3.amazonaws.com"),
+            ("range", "bytes=0-9"),
+            ("x-amz-content-sha256", empty.as_str()),
+            ("x-amz-date", "20130524T000000Z"),
+        ];
+        let signed = authorization(
+            "AKIAIOSFODNN7EXAMPLE",
+            "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+            "us-east-1",
+            "GET",
+            "/test.txt",
+            &headers,
+            &empty,
+        );
+        assert!(
+            signed.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"),
+            "{signed}"
+        );
+    }
+
+    #[test]
+    fn dates() {
+        assert_eq!(timestamp(0), "19700101T000000Z");
+        assert_eq!(timestamp(1_369_353_600), "20130524T000000Z");
+        assert_eq!(timestamp(1_709_251_199), "20240229T235959Z");
+    }
+
+    #[test]
+    fn a_signature_is_checked() {
+        let good = hex(&sign(b"k", "data"));
+        assert!(signed(b"k", "data", &good));
+        assert!(!signed(b"k", "other", &good));
+        for wrong in ["", "zz", &"é".repeat(32)] {
+            assert!(!signed(b"k", "data", wrong));
+        }
+    }
+
+    /// Against the real bucket: `cargo test -p tara-spaces r2_round_trip -- --ignored` with `SPACES_R2_*` set.
+    #[tokio::test]
+    #[ignore = "needs a real R2 bucket"]
+    async fn r2_round_trip() {
+        let storage = Storage::read(reqwest::Client::new(), |name| std::env::var(name).ok());
+        assert!(matches!(storage, Storage::R2(_)), "set all four SPACES_R2_*");
+        storage.put("check/round-trip", Bytes::from_static(b"tara")).await.unwrap();
+        assert_eq!(storage.get("check/round-trip").await.unwrap(), "tara");
+        assert!(storage.get("check/not-there").await.is_err());
+    }
+}

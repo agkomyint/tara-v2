@@ -79,6 +79,15 @@ describe("uploads", () => {
     expect(files.size).toBe(0);
   });
 
+  test("a picture may be bigger than any other request", async () => {
+    const picture = new Uint8Array(300 * 1024);
+    picture.set(good);
+    expect((await stored("/v1/uploads", { method: "POST", token: me.token, body: picture })).status).toBe(201);
+    // Signed out too: every other body stops at the small limit.
+    expect((await stored("/api/auth/sign-in/email", { method: "POST", origin: WEB, body: picture })).status).toBe(413);
+    expect((await stored("/v1/booking/page", { method: "PUT", token: me.token, body: picture })).status).toBe(413);
+  });
+
   test("uploading, serving, and someone else's key", async () => {
     const response = await stored("/v1/uploads", { method: "POST", token: me.token, body: good });
     expect(response.status).toBe(201);

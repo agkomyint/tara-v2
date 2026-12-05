@@ -22,7 +22,7 @@ bun run tara tui           # menus in the terminal
 bun run dev:desktop        # desktop app (needs Rust)
 ```
 
-The CLI uses `TARA_API_URL`. The desktop app takes `TARA_API_URL` when built, and the same address must be in
+The CLI uses `TARA_API_URL`, and `TARA_CORE_URL` when the core answers elsewhere. The desktop app takes `TARA_API_URL` when built, and the same address must be in
 `connect-src` in `apps/desktop/src-tauri/tauri.conf.json`.
 
 The core (tools for now) is separate: `CORE_API_KEY=some-long-development-key bun run dev:core`.

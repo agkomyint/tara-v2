@@ -2,12 +2,14 @@
  * A signed-in person's chats on the core. Replies are made on the server: sending only saves the message, and
  * `events` only watches, so closing the app changes nothing. Only `stop` ends a reply.
  */
+import type { ActionShow } from "./apps";
 import { TaraError } from "./index";
 
 export type TurnStatus = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
 /** `asking`: a reply is waiting for this person. */
 export type ChatSummary = { id: string; title: string; updated_at: string; working: boolean; asking: boolean };
-export type ChatMessage = { id: string; turn: string; role: "user" | "assistant"; text: string; tools: string[]; images?: string[] };
+export type ChatArtifact = { id: string; title: string; version: number };
+export type ChatMessage = { id: string; turn: string; role: "user" | "assistant"; text: string; tools: string[]; images?: string[]; artifacts?: ChatArtifact[] };
 export type ChatAgent = { id: string; status: TurnStatus; task: string | null };
 /** Something the reply needs from the person: an answer, or a yes before it does something. */
 export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "denied" | "missed"; answer?: string } & (
@@ -19,7 +21,8 @@ export type ChatTurn = { id: string; status: TurnStatus; error: string | null; a
 export type ChatView = { id: string; title: string; messages: ChatMessage[]; turns: ChatTurn[] };
 export type ChatEvent =
   | { type: "text"; text: string }
-  | { type: "tool"; name: string; status: "started" | "done" | "failed" }
+  /** `show`: what a screen should open now that the call went well. */
+  | { type: "tool"; name: string; status: "started" | "done" | "failed"; show?: ActionShow }
   /** Subagents were started. */
   | { type: "agents" }
   /** The person is asked something. */
@@ -60,6 +63,8 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
   const chat = (id: string) => `/v1/chats/${encodeURIComponent(id)}`;
 
   return {
+    /** The models a message can name, best first. */
+    models: async () => ((await (await request("/v1/models")).json()) as { data: { id: string }[] }).data,
     list: async (search = "", signal?: AbortSignal) =>
       ((await (await request(`/v1/chats?q=${encodeURIComponent(search)}`, "GET", undefined, signal)).json()) as { chats: ChatSummary[] }).chats,
     read: async (id: string, signal?: AbortSignal) => (await (await request(chat(id), "GET", undefined, signal)).json()) as ChatView,
@@ -70,6 +75,9 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
      */
     send: async (chatId: string, message: { id: string; text: string; model: string; ask?: boolean; images?: ChatUpload[] }) =>
       void (await request(`${chat(chatId)}/turns`, "POST", message)),
+    /** What the session had open in Orbit, as the app that saved it wrote it; null when nothing was. */
+    orbit: async (id: string) => ((await (await request(`${chat(id)}/orbit`)).json()) as { orbit: unknown }).orbit,
+    saveOrbit: async (id: string, view: object) => void (await request(`${chat(id)}/orbit`, "PUT", view)),
     rename: async (id: string, title: string) => void (await request(chat(id), "PATCH", { title })),
     remove: async (id: string) => void (await request(chat(id), "DELETE")),
     stop: async (turn: string) => void (await request(`/v1/turns/${encodeURIComponent(turn)}/stop`, "POST")),

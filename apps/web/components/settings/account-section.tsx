@@ -7,6 +7,7 @@ import { SectionHeading } from "@/components/settings/section-heading";
 import { Button } from "@/components/ui/button";
 import { api, errorText } from "@/lib/api";
 import { useWorkspaceStore } from "@/stores/workspace-store";
+import { stopLinux } from "@/lib/orbit/linux";
 import { usePanelStore } from "@/stores/panel-store";
 
 export function AccountSection() {
@@ -19,6 +20,7 @@ export function AccountSection() {
     try {
       await api.auth.signOut();
       usePanelStore.getState().reset();
+      stopLinux();
       // A full load, not a router push, drops everything this tab remembers about the person.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/");

@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+pub mod apps;
 pub mod chat_tools;
 pub mod observe;
 pub mod tools;
@@ -48,11 +49,23 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 /// Everything the public port serves: tools, accounts, wallet and the model gateway. HQ is not here.
-pub fn full_router(app: Arc<App>, account: account::Account, gateway: Arc<tara_gateway::Gateway>, chat: tara_chat::Chat) -> Router {
+pub fn full_router(
+    app: Arc<App>,
+    account: account::Account,
+    gateway: Arc<tara_gateway::Gateway>,
+    chat: tara_chat::Chat,
+    sandboxes: tara_sandboxes::Sandboxes,
+    spaces: tara_spaces::Spaces,
+    servers: tara_cloud::Servers,
+) -> Router {
     let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
+    let actions = apps::router(app.clone(), account.auth.clone(), spaces.clone(), servers);
     layered(
         tool_routes(app)
+            .merge(actions)
             .merge(artifacts)
+            .merge(tara_sandboxes::router(sandboxes))
+            .merge(tara_spaces::router(spaces))
             .merge(account::router(account))
             .merge(tara_gateway::router(gateway))
             .merge(tara_chat::router(chat)),

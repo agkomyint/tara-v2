@@ -35,5 +35,8 @@ export function createTara({ baseUrl, apiKey, fetch: send = fetch }: TaraOptions
 }
 
 export * from "./api";
+export * from "./apps";
 export * from "./artifacts";
 export * from "./chat";
+export * from "./sandboxes";
+export * from "./spaces";

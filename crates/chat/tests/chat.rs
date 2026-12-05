@@ -136,6 +136,10 @@ impl Fake {
 }
 
 impl Tools for Fake {
+    fn show(&self, name: &str, arguments: &Value, _result: &Value) -> Option<Value> {
+        (name == "pay").then(|| json!({"app": "till", "id": arguments["q"]}))
+    }
+
     fn list(&self) -> Vec<ToolSpec> {
         ["look", "note", "slow_note", "pay"]
             .map(|name| ToolSpec {
@@ -502,6 +506,8 @@ async fn only_the_owner_signed_in_can_reach_a_chat() {
         ("GET", format!("/v1/chats/{chat}"), None),
         ("PATCH", format!("/v1/chats/{chat}"), Some(json!({"title": "taken"}))),
         ("DELETE", format!("/v1/chats/{chat}"), None),
+        ("GET", format!("/v1/chats/{chat}/orbit"), None),
+        ("PUT", format!("/v1/chats/{chat}/orbit"), Some(json!({"tabs": ["notes"]}))),
         (
             "POST",
             format!("/v1/chats/{chat}/turns"),
@@ -540,6 +546,17 @@ async fn only_the_owner_signed_in_can_reach_a_chat() {
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
+
+    // A session keeps what it had open in Orbit: a small object, and nothing else.
+    let orbit = format!("/v1/chats/{chat}/orbit");
+    assert_eq!(request(&s.app, &mine, "GET", &orbit, None).await.1, r#"{"orbit":null}"#);
+    let view = json!({"v": 1, "tabs": ["notes"], "active": "notes"});
+    assert_eq!(request(&s.app, &mine, "PUT", &orbit, Some(view.clone())).await.0, StatusCode::NO_CONTENT);
+    let (_, saved) = request(&s.app, &mine, "GET", &orbit, None).await;
+    assert_eq!(serde_json::from_str::<Value>(&saved).unwrap()["orbit"], view);
+    for bad in [json!(["notes"]), json!({"a": "x".repeat(9000)}), json!({"a": "\u{0}"})] {
+        assert_eq!(request(&s.app, &mine, "PUT", &orbit, Some(bad)).await.0, StatusCode::BAD_REQUEST);
+    }
 
     // Deleting hides and stops; nothing is destroyed.
     assert_eq!(
@@ -656,6 +673,10 @@ async fn an_action_that_needs_a_yes_runs_only_after_one() {
     let value = settled(&s, &token, chat).await;
     assert_eq!(statuses(&value), ["done", "done"], "{value}");
     assert_eq!(s.tools.ran("pay").len(), 1);
+    // What the screen should open travels with the live event, not in what the model reads.
+    let (_, events) = request(&s.app, &token, "GET", &format!("/v1/turns/{turn}/events"), None).await;
+    assert!(events.contains(r#""show":{"app":"till","id":"x"}"#), "{events}");
+    assert!(!said(&value).last().unwrap().contains("till"), "{value}");
 
     // An app that cannot ask is not offered it, and a model calling it anyway gets nothing done.
     send(&s, &token, chat, "use pay").await;

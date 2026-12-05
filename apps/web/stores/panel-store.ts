@@ -1,8 +1,10 @@
+import type { ActionShow } from "@tara/sdk";
 import { create } from "zustand";
 
+import { EMPTY_VIEW, type AppId, type OrbitView } from "@/lib/orbit/apps";
 import { MAX_PICTURES, type Picture } from "@/lib/pictures";
 
-export type AppId = "artifacts" | "bag" | "paint" | "pictures" | "notes";
+export type { AppId };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -10,20 +12,22 @@ const OPEN_KEY = "tara:v2:panel";
 /** Session storage, so pictures survive the trip to Google and back, and go when the tab does. */
 const ATTACHED_KEY = "tara:v2:attached";
 
-export type PanelState = {
+/** `tabs`, `active`, `artifact` and `space` are the view of the session being looked at. */
+export type PanelState = OrbitView & {
   open: boolean;
-  tabs: AppId[];
-  /** Null shows the list of apps. */
-  active: AppId | null;
+  /** Whether `open` has been read from what was saved. Until then Orbit only holds its place. */
+  ready: boolean;
+  /** Null is a session not started yet. */
+  session: string | null;
+  /** The views of sessions seen on this visit. */
+  kept: Record<string, OrbitView | undefined>;
   /** Pictures going with the next message. */
   attached: Picture[];
   /** Pictures added on this visit. */
   library: Picture[];
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
-  /** The artifact being looked at; null shows the list. */
-  artifact: string | null;
-  /** Goes up when artifacts changed, so lists are read again. */
+  /** Goes up when artifacts or Spaces changed, so lists are read again. */
   changed: number;
   /** Artifacts changed and have not been looked at: shown as a dot. */
   unseen: boolean;
@@ -31,6 +35,11 @@ export type PanelState = {
   init: (wide: boolean) => void;
   /** Only a wide screen's choice is remembered: on a small one the panel covers the chat. */
   setOpen: (open: boolean, wide: boolean) => void;
+  /** Switches to a session's view; a new session starts empty. */
+  enter: (session: string | null) => void;
+  /** The new session got its id: what is open is now its. */
+  adopt: (session: string | null) => void;
+  restore: (view: OrbitView) => void;
   launch: (app: AppId) => void;
   home: () => void;
   closeTab: (app: AppId) => void;
@@ -47,9 +56,16 @@ export type PanelState = {
   showArtifact: (id: string) => void;
   /** Tara made or changed one: its tab appears without taking over what is shown. */
   artifactsChanged: () => void;
+  setSpace: (slug: string | null) => void;
+  /** Tara made or changed one: its tab appears without taking over what is shown. */
+  spacesChanged: () => void;
+  /** Tara's action says to open this. A narrow screen is not covered: the app is ready when Orbit is opened. */
+  reveal: (show: ActionShow, wide: boolean) => void;
   /** Forgets everything made here, on sign-out. */
   reset: () => void;
 };
+
+export const viewOf = ({ tabs, active, artifact, space }: OrbitView): OrbitView => ({ tabs, active, artifact, space });
 
 export function createPanelStore(local: () => Storage | undefined, session: () => Storage | undefined) {
   const quietly = <T>(read: () => T): T | undefined => {
@@ -68,19 +84,21 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
     };
 
     return {
+      ...EMPTY_VIEW,
       open: false,
-      tabs: [],
-      active: null,
+      ready: false,
+      session: null,
+      kept: {},
       attached: [],
       library: [],
       painting: null,
-      artifact: null,
       changed: 0,
       unseen: false,
       init: (wide) => {
         const saved = quietly(() => JSON.parse(session()?.getItem(ATTACHED_KEY) ?? "[]") as Picture[]) ?? [];
         const attached = get().attached.length ? get().attached : saved;
         set({
+          ready: true,
           open: wide && quietly(() => local()?.getItem(OPEN_KEY)) !== "shut",
           attached,
           library: [...get().library, ...attached.filter((picture) => !get().library.some((other) => other.id === picture.id))],
@@ -90,6 +108,14 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         set({ open, unseen: open && get().active === "artifacts" ? false : get().unseen });
         if (wide) quietly(() => local()?.setItem(OPEN_KEY, open ? "open" : "shut"));
       },
+      enter: (session) => {
+        const state = get();
+        if (state.session === session) return;
+        const kept = state.session ? { ...state.kept, [state.session]: viewOf(state) } : state.kept;
+        set({ ...((session && kept[session]) || EMPTY_VIEW), session, kept, unseen: false });
+      },
+      adopt: (session) => set({ session }),
+      restore: (view) => set(viewOf(view)),
       launch: (app) => set({ active: app, tabs: get().tabs.includes(app) ? get().tabs : [...get().tabs, app], unseen: app === "artifacts" ? false : get().unseen }),
       home: () => set({ active: null }),
       closeTab: (app) => {
@@ -128,9 +154,21 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
           unseen: !(open && active === "artifacts"),
         });
       },
+      setSpace: (space) => set({ space }),
+      spacesChanged: () => {
+        const { tabs, changed } = get();
+        set({ changed: changed + 1, tabs: tabs.includes("spaces") ? tabs : [...tabs, "spaces"] });
+      },
+      reveal: ({ app, id }, wide) => {
+        // Spaces is the only app with actions so far; anything else is from a newer server.
+        if (app !== "spaces" || !id || id.length > 60) return;
+        set({ space: id });
+        get().launch("spaces");
+        if (wide) set({ open: true });
+      },
       reset: () => {
         setAttached([]);
-        set({ library: [], painting: null, tabs: [], active: null, artifact: null, unseen: false });
+        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], painting: null, unseen: false });
       },
     };
   });

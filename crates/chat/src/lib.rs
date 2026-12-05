@@ -42,6 +42,10 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + S
 pub trait Tools: Send + Sync {
     fn list(&self) -> Vec<ToolSpec>;
     fn call<'a>(&'a self, account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a>;
+    /// What a screen should open after this call went well, sent with the live event. The model does not see it.
+    fn show(&self, _name: &str, _arguments: &Value, _result: &Value) -> Option<Value> {
+        None
+    }
 }
 
 #[derive(Clone, Debug)]

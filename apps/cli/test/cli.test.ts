@@ -1,4 +1,4 @@
-import { createTaraApi, waitForDevice } from "@tara/sdk";
+import { createTaraApi, createTaraApps, createTaraChat, waitForDevice } from "@tara/sdk";
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { testApp, WEB } from "../../../services/api/test/harness.ts";
@@ -13,6 +13,30 @@ const send = (input: string, init?: RequestInit) => {
   const headers = new Headers(init?.headers);
   headers.set("x-tara-ip", `10.1.0.${(address = (address + 1) % 250)}`);
   return app(new Request(input, { ...init, headers }));
+};
+
+/** A stand-in for the core: what it was asked, and what it answers. */
+const asked: { method: string; path: string; headers: Headers; body: unknown }[] = [];
+const spaces = {
+  app: "spaces", name: "Spaces", description: "Places to hold things", keywords: ["share"],
+  actions: [
+    { name: "create", description: "Make one.", ask_first: false, input_schema: { required: ["name"], properties: { name: { type: "string" }, canUpload: { type: "boolean" } } } },
+    { name: "access", description: "Change who may come in.", ask_first: true, input_schema: { required: ["space"], properties: { space: { type: "string" }, door: { type: "string" } } } },
+  ],
+};
+let view: unknown;
+const core = async (input: string, init?: RequestInit) => {
+  const { pathname, search } = new URL(input);
+  const method = init?.method ?? "GET";
+  const headers = new Headers(init?.headers);
+  asked.push({ method, path: pathname + search, headers, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+  if (pathname === "/v1/apps") return Response.json({ apps: search === "?q=rockets" ? [] : [spaces] });
+  if (pathname === "/v1/apps/spaces") return Response.json(spaces);
+  if (pathname.startsWith("/v1/apps/spaces/")) return Response.json({ result: { name: "Wall\u001b[2J\u009b" }, show: { app: "spaces", id: "wall" } });
+  if (pathname.startsWith("/v1/apps/")) return Response.json({ error: { message: "There is no such app" } }, { status: 404 });
+  if (pathname === "/v1/models") return Response.json({ data: [{ id: "first-model" }] });
+  if (pathname.endsWith("/turns")) return Response.json({}, { status: 202 });
+  return Response.json(view);
 };
 
 /** What the website does for a signed-in person. */
@@ -38,6 +62,8 @@ function terminal(person: Awaited<ReturnType<typeof browser>>) {
     baseUrl: WEB,
     store: { load: async () => session, save: async (next) => void (session = next), clear: async () => void (session = null) },
     api: (token) => createTaraApi({ baseUrl: WEB, token, fetch: send }),
+    apps: (token) => createTaraApps({ baseUrl: WEB, token, fetch: core }),
+    chat: (token) => createTaraChat({ baseUrl: WEB, token, fetch: core }),
     async waitForDevice(api, login) {
       await person.approve(login.user_code);
       return waitForDevice(api, "tara-cli", { ...login, interval: 0.001 });
@@ -99,5 +125,72 @@ describe("tara cli", () => {
 
   test("text from other people cannot control the terminal", () => {
     expect(clean("a\u001b[2Jb\nc‮d")).toBe("a [2Jb c d");
+  });
+
+  test("lists, searches and runs app actions, and asks before what needs a yes", async () => {
+    const me = terminal(await browser("appsperson"));
+    expect(await run(["login"], me.context)).toBe(0);
+    me.text();
+    asked.length = 0;
+
+    expect(await run(["apps"], me.context)).toBe(0);
+    expect(me.text()).toContain("Places to hold things");
+    expect(await run(["apps", "rockets"], me.context)).toBe(0);
+    expect(me.text()).toContain("No app matches");
+    expect(await run(["spaces"], me.context)).toBe(0);
+    expect(me.text()).toContain("tara spaces create <name> [--can-upload]");
+    // The core gets the short-lived token bought with the sign-in, not the sign-in itself.
+    expect(asked.at(-1)!.headers.get("authorization")!.split(".")).toHaveLength(3);
+
+    expect(await run(["spaces", "create", "Photo wall", "--can-upload", "--json", "--key", "k1"], me.context)).toBe(0);
+    expect(asked.at(-1)).toMatchObject({ method: "POST", path: "/v1/apps/spaces/create", body: { name: "Photo wall", canUpload: true } });
+    expect(asked.at(-1)!.headers.get("idempotency-key")).toBe("k1");
+    expect(asked.at(-1)!.headers.get("tara-confirm")).toBeNull();
+    const printed = me.text();
+    expect(printed).not.toContain("\u009b");
+    expect(JSON.parse(printed)).toMatchObject({ show: { app: "spaces", id: "wall" } });
+
+    // No yes, no call: with --json nobody can be asked, and at the prompt anything but y is no.
+    const before = () => asked.filter((request) => request.method === "POST").length;
+    const posts = before();
+    expect(await run(["spaces", "access", "wall", "--door", "public", "--json"], me.context)).toBe(1);
+    expect(JSON.parse(me.text()).error.message).toContain("--yes");
+    me.answers.push("n");
+    expect(await run(["spaces", "access", "wall"], me.context)).toBe(1);
+    expect(before()).toBe(posts);
+    me.answers.push("y");
+    expect(await run(["spaces", "access", "wall"], me.context)).toBe(0);
+    expect(asked.at(-1)!.headers.get("tara-confirm")).toBe("yes");
+
+    me.text();
+    expect(await run(["spaces", "create", "--colour", "red"], me.context)).toBe(1);
+    expect(me.text()).toContain("no --colour");
+    expect(await run(["rockets", "launch"], me.context)).toBe(1);
+    expect(me.text()).toContain("Unknown command: rockets");
+  });
+
+  test("hands over a job and reads how it went", async () => {
+    const me = terminal(await browser("jobsperson"));
+    expect(await run(["login"], me.context)).toBe(0);
+    me.text();
+    asked.length = 0;
+
+    expect(await run(["do", "make a photo wall", "--yes"], me.context)).toBe(1);
+    expect(asked).toHaveLength(0);
+
+    me.text();
+    expect(await run(["do", "make a photo wall"], me.context)).toBe(0);
+    const sent = asked.at(-1)!;
+    expect(sent.body).toMatchObject({ text: "make a photo wall", model: "first-model", ask: true });
+    expect(me.text()).toContain(`tara status ${sent.path.split("/")[3]}`);
+
+    view = {
+      id: "c1", title: "Photo wall",
+      messages: [{ id: "1", turn: "t1", role: "assistant", text: "Made it.\nOne thing left.", tools: ["create_space"] }],
+      turns: [{ id: "t1", status: "waiting", error: null, agents: [], asks: [{ call: "a", state: "open", kind: "approval", tool: "set_space_access", arguments: { door: "public" } }] }],
+    };
+    expect(await run(["status", "c1"], me.context)).toBe(0);
+    const report = me.text();
+    for (const part of ["Needs you: Photo wall", "Used: create_space", "One thing left.", "set_space_access", "24 hours"]) expect(report).toContain(part);
   });
 });

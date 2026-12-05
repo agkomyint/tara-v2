@@ -4,8 +4,11 @@ use std::{env, sync::Arc, time::Duration};
 
 use tara_auth::{Auth, Jwt};
 use tara_chat::{Chat, Limits, Live};
+use tara_cloud::{Config as ServerConfig, Servers};
 use tara_core::{App, account::Account, chat_tools::ChatTools, full_router, observe::Observer, tools::Registry};
 use tara_gateway::{Gateway, build_providers, parse_routing};
+use tara_sandboxes::{Config as SandboxConfig, Sandboxes};
+use tara_spaces::{Spaces, Storage};
 use tokio::sync::Semaphore;
 use tracing_subscriber::EnvFilter;
 
@@ -64,6 +67,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .timeout(Duration::from_secs(180))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
+    let sandbox_client = client.clone();
+    let server_client = client.clone();
+    let storage_client = client.clone();
     let jwks = var("AUTH_JWKS_URL").unwrap_or_else(|| "http://127.0.0.1:4871/api/auth/jwks".into());
     let auth = Auth::new(db.clone(), client.clone(), Jwt::remote(jwks));
     let routing_path = var("ROUTING_CONFIG").unwrap_or_else(|| "config/routes.json".into());
@@ -115,6 +121,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         limits.per_copy = n;
     }
     let live = Live::connect(&redis_url).await.map_err(|error| format!("cannot reach Redis: {error}"))?;
+    // Sandboxes are off without E2B_API_KEY. The clean-up runs either way, to settle what is still open.
+    let sandboxes = Sandboxes::new(db.clone(), auth.clone(), sandbox_client, SandboxConfig::read(var));
+    if !sandboxes.available() {
+        tracing::warn!("sandboxes are off: set E2B_API_KEY");
+    }
+    tokio::spawn(sandboxes.clone().watch());
+    // Servers are off without the LIGHTSAIL_* keys: nothing is bought, renewed or deleted.
+    let servers = Servers::new(db.clone(), server_client, ServerConfig::read(var));
+    if !servers.available() {
+        tracing::warn!("servers are off: set LIGHTSAIL_ACCESS_KEY_ID and LIGHTSAIL_SECRET_ACCESS_KEY");
+    }
+    tokio::spawn(servers.clone().watch());
+    // Without storage, Spaces work but take no files.
+    let storage = Storage::read(storage_client, var);
+    if matches!(storage, Storage::Off) {
+        tracing::warn!("Spaces take no files: set SPACES_R2_* or SPACES_DIR");
+    }
+    // Every copy of the core has the same key, so each accepts the file addresses the others signed.
+    let spaces = Spaces::new(db.clone(), auth.clone(), storage, format!("space-files:{}", app.api_key).as_bytes());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -123,6 +148,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Arc::new(ChatTools {
             app: app.clone(),
             db: db.clone(),
+            sandboxes: sandboxes.clone(),
+            spaces: spaces.clone(),
+            servers: servers.clone(),
         }),
         limits,
     );
@@ -132,7 +160,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(&address).await?;
     tracing::info!("core listening on {address}");
     let stopping = chat.clone();
-    axum::serve(listener, full_router(app, Account { db, auth }, gateway, chat))
+    axum::serve(listener, full_router(app, Account { db, auth }, gateway, chat, sandboxes, spaces, servers))
         .with_graceful_shutdown(async move {
             stop_signal().await;
             stopping.shut_down();

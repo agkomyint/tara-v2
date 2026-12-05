@@ -13,6 +13,14 @@ export function checkBaseUrl(value: string): string {
   return url.origin;
 }
 
+/** A deployed address serves both. On this computer the core has a port of its own. */
+export function coreUrlFor(apiUrl: string) {
+  const url = new URL(apiUrl);
+  if (url.port !== "4871") return url.origin;
+  url.port = "4870";
+  return url.origin;
+}
+
 /** The token lives in the person's own config folder, readable by them only. */
 export function fileSession(path = join(process.env.TARA_CONFIG_DIR ?? join(homedir(), ".config", "tara"), "session.json")): SessionStore {
   return {

@@ -156,9 +156,48 @@ pub async fn grant_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, amount:
     Ok(fresh)
 }
 
+/// Takes paid credit at once, for something with a fixed price, inside the caller's transaction: what was
+/// bought is saved with the charge or not at all. Never free credit. Returns false when this key had already
+/// been used, and then takes nothing. Give money back with `grant_in` under a key of its own.
+pub async fn charge_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, amount: i64, key: &str, kind: &str) -> Result<bool> {
+    check(amount)?;
+    let wallet = lock(tx, account).await?;
+    // The wallet is locked, so no other spend can use the key between this look and the insert.
+    let used: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.operation WHERE account_id = $1 AND idempotency_key = $2)")
+        .bind(account)
+        .bind(key)
+        .fetch_one(&mut **tx)
+        .await?;
+    if used {
+        return Ok(false);
+    }
+    if amount > wallet.paid {
+        return Err(insufficient());
+    }
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, paid_held, charged)
+         VALUES ($1, $2, $3, $4, 'charged', $5, $5)",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(key)
+    .bind(kind)
+    .bind(amount)
+    .execute(&mut **tx)
+    .await?;
+    take(tx, id, account, &wallet, 0, amount).await?;
+    Ok(true)
+}
+
 /// Sets `amount` aside before the work starts: free credit first (when `use_free`), then paid. Returns the
 /// operation to `settle`. A key that was already used is refused, so one request is never charged twice.
 pub async fn hold(db: &PgPool, account: Uuid, key: &str, kind: &str, amount: i64, use_free: bool) -> Result<Uuid> {
+    hold_for(db, account, key, kind, amount, use_free, None).await
+}
+
+/// `hold` for work meant to run long: `seconds` says when it counts as abandoned, in place of the usual time.
+pub async fn hold_for(db: &PgPool, account: Uuid, key: &str, kind: &str, amount: i64, use_free: bool, seconds: Option<i32>) -> Result<Uuid> {
     check(amount)?;
     let mut tx = db.begin().await?;
     let wallet = lock(&mut tx, account).await?;
@@ -169,8 +208,8 @@ pub async fn hold(db: &PgPool, account: Uuid, key: &str, kind: &str, amount: i64
     }
     let id = Uuid::new_v4();
     let inserted = sqlx::query(
-        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, free_held, paid_held)
-         VALUES ($1, $2, $3, $4, 'held', $5, $6) ON CONFLICT (account_id, idempotency_key) DO NOTHING",
+        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, free_held, paid_held, held_until)
+         VALUES ($1, $2, $3, $4, 'held', $5, $6, now() + make_interval(secs => $7)) ON CONFLICT (account_id, idempotency_key) DO NOTHING",
     )
     .bind(id)
     .bind(account)
@@ -178,6 +217,7 @@ pub async fn hold(db: &PgPool, account: Uuid, key: &str, kind: &str, amount: i64
     .bind(kind)
     .bind(free)
     .bind(paid)
+    .bind(seconds.map(f64::from))
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -261,10 +301,12 @@ async fn close(db: &PgPool, operation: Uuid, actual: i64, status: &str) -> Resul
 /// Refunds holds whose request died before settling. When it is unclear whether the provider ran, charging
 /// nothing is safer than charging for nothing.
 pub async fn refund_stale(db: &PgPool) -> Result<usize> {
-    let ids: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.operation WHERE status = 'held' AND created_at < now() - make_interval(mins => $1) LIMIT 200")
-        .bind(STALE_MINUTES)
-        .fetch_all(db)
-        .await?;
+    let ids: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM core.operation WHERE status = 'held' AND coalesce(held_until, created_at + make_interval(mins => $1)) < now() LIMIT 200",
+    )
+    .bind(STALE_MINUTES)
+    .fetch_all(db)
+    .await?;
     for id in &ids {
         refund(db, *id).await?;
     }

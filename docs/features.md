@@ -22,8 +22,9 @@ It is already Rust (Axum, about 21,500 lines) with its own money tests, so its c
 Moved and tested: accounts for the gateway, API keys, the wallet (hold, settle, refund), chat completions with
 streaming and fallback, the model list, request records, and `GET /v1/admin/gateway`.
 Not moved: everything else in the akmrouter table below, including Anthropic Messages, Responses, embeddings,
-distributors and per-minute rate limits. **No route adds paid credit yet**, so API keys answer "Insufficient
-credit". Code is copied into crates (`crates/auth`, `crates/wallet`, `crates/gateway`), not into core modules.
+distributors and per-minute rate limits. Paid credit is added only by staff in HQ, so API keys of an account
+without it answer "Insufficient credit". Servers are rewritten in `crates/cloud` (as an Orbit app, paid from paid
+credit), not yet run against real Lightsail; object storage is not started. Code is copied into crates (`crates/auth`, `crates/wallet`, `crates/gateway`), not into core modules.
 
 ## One credit
 
@@ -69,7 +70,7 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | Admin: accounts, routing, models, purchases, settings, audit, observability, feature flags | merged with TaraSpace admin |
 | Support tickets, announcements | |
 | Sandboxes (E2B) | also the base for coding and pentool |
-| Servers and object storage (Lightsail) | real monthly cost; keep the budget alert |
+| Servers and object storage (Lightsail) | real monthly cost; keep the budget alert. Servers built, storage next |
 | Managed Postgres (Neon) | off in v1: needs a paid customer org |
 | CI runners (EC2, GitHub App) | webhook and app settings move |
 | Email service (SES) | |
@@ -87,7 +88,7 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | Gather: meet now, drop-ins, matching, circles | needs a scheduled job and a live queue |
 | Messages (live updates) | replace Supabase Realtime, or keep it: decide |
 | Profiles, people, leaderboard | |
-| Spaces: pages, answers, inbox, stats, business fields | replies charged through the core |
+| Spaces: pages, answers, inbox, stats, business fields | **core and web (Orbit app)**: files, pages and doors ([spaces.md](spaces.md)). Public web address, CLI and desktop screens, answers, inbox, stats and business fields to do; replies charged through the core |
 | Space mailboxes (Stalwart) | needs its mail server |
 | Badges | |
 | Reviews | |
@@ -124,6 +125,8 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 7. Distributors, admin, support, announcements.
 8. Sandboxes, servers, storage, databases, runners, email, payments, recommendations.
 9. MCP, mobile, self-hosting.
+
+Sandboxes now come before the rest of step 8, for Orbit Projects: [orbit.md](orbit.md).
 
 This is months of work, not days. A first launch can be steps 1 to 3; v1 keeps running for the rest.
 

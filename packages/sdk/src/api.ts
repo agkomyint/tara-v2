@@ -55,6 +55,8 @@ export function createTaraApi({ baseUrl, token, fetch: send = (input, init) => f
 
   return {
     me: async () => (await request<{ user: User }>("/v1/me")).user,
+    /** The ten-minute token the core accepts, for the signed-in person. */
+    coreToken: async () => (await request<{ token: string }>("/api/auth/token")).token,
     uploads: {
       /** Sends a JPEG, PNG, WebP or GIF of up to 1 MB. The key goes with the chat message. */
       add: async (picture: Blob) => {

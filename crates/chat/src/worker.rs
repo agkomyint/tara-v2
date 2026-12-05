@@ -495,6 +495,7 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
     };
     let spec = chat.tools.list().into_iter().find(|tool| tool.name == call.name);
     let started = Instant::now();
+    let mut show = None;
     let (ok, content) = match (spec, serde_json::from_str::<Value>(&call.arguments)) {
         (None, _) => (false, "There is no such tool.".to_owned()),
         (Some(spec), _) if !first && !spec.repeatable => (false, INTERRUPTED.to_owned()),
@@ -505,10 +506,13 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
                 .await;
             match chat
                 .tools
-                .call(claimed.account, &call.name, arguments, &format!("{}:{}", claimed.turn, call.id))
+                .call(claimed.account, &call.name, arguments.clone(), &format!("{}:{}", claimed.turn, call.id))
                 .await
             {
-                Ok(result) => (true, result.to_string()),
+                Ok(result) => {
+                    show = chat.tools.show(&call.name, &arguments, &result);
+                    (true, result.to_string())
+                }
                 Err(why) => (false, why),
             }
         }
@@ -516,11 +520,10 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
     tracing::info!(turn = %claimed.turn, account = %claimed.account, tool = %call.name, ok, ms = started.elapsed().as_millis() as u64, "tool");
     let content: String = content.chars().take(MAX_RESULT_CHARS).collect();
     let saved = claimed.finish_tool(&chat.db, &call.id, ok, &content).await?;
-    chat.live
-        .push(
-            claimed.turn,
-            &json!({"type": "tool", "name": call.name, "status": if ok { "done" } else { "failed" }}),
-        )
-        .await;
+    let mut event = json!({"type": "tool", "name": call.name, "status": if ok { "done" } else { "failed" }});
+    if let Some(show) = show {
+        event["show"] = show;
+    }
+    chat.live.push(claimed.turn, &event).await;
     Ok(saved)
 }

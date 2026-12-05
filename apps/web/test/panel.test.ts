@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { changesArtifacts } from "@/lib/artifacts/client";
+import { parseView } from "@/lib/orbit/apps";
+import { createOrbitSync } from "@/lib/orbit/sync";
 import { buildRunnerHtml } from "@/lib/artifacts/runner";
 import { MAX_PICTURES, pictureBudget, sizeWithin } from "@/lib/pictures";
 import { createPanelStore } from "@/stores/panel-store";
@@ -76,6 +78,66 @@ describe("Orbit", () => {
     expect(store.getState()).toMatchObject({ artifact: null, unseen: false, tabs: [] });
   });
 
+  test("each session keeps its own apps, and a new one starts empty", () => {
+    const store = createPanelStore(() => undefined, () => undefined);
+    store.getState().launch("paint");
+    // The first message makes the session: what is open stays.
+    store.getState().adopt("one");
+    expect(store.getState()).toMatchObject({ session: "one", tabs: ["paint"] });
+    store.getState().enter(null);
+    expect(store.getState()).toMatchObject({ session: null, tabs: [], active: null });
+    store.getState().showArtifact("a1");
+    store.getState().adopt("two");
+    store.getState().enter("one");
+    expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null });
+    store.getState().enter("two");
+    expect(store.getState()).toMatchObject({ tabs: ["artifacts"], artifact: "a1" });
+    store.getState().reset();
+    expect(store.getState()).toMatchObject({ session: null, kept: {}, tabs: [] });
+  });
+
+  test("a saved view drops what this version does not know", () => {
+    expect(parseView(null)).toEqual({ tabs: [], active: null, artifact: null, space: null });
+    expect(parseView({ tabs: ["notes", "later-app", "notes", "toString"], active: "bag", artifact: 3 })).toEqual({ tabs: ["notes"], active: null, artifact: null, space: null });
+  });
+
+  test("a session's view is saved as it changes and read back on return", async () => {
+    const server = new Map<string, unknown>([["old", { tabs: ["bag"], active: "bag" }]]);
+    const saves: string[] = [];
+    const store = createPanelStore(() => undefined, () => undefined);
+    const sync = createOrbitSync({
+      api: {
+        orbit: async (id) => server.get(id) ?? null,
+        saveOrbit: async (id, view) => {
+          saves.push(id);
+          server.set(id, view);
+        },
+      },
+      store,
+      delayMs: 1,
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    await sync.open("old", true);
+    expect(store.getState()).toMatchObject({ tabs: ["bag"], active: "bag" });
+    await settle();
+    // Reading is not a change.
+    expect(saves).toEqual([]);
+    store.getState().launch("notes");
+    store.getState().launch("paint");
+    await settle();
+    expect(saves).toEqual(["old"]);
+    expect(server.get("old")).toEqual({ tabs: ["bag", "notes", "paint"], active: "paint", artifact: null, space: null });
+
+    await sync.open(null, true);
+    store.getState().launch("notes");
+    await settle();
+    expect(saves).toEqual(["old"]);
+    store.getState().adopt("new");
+    await settle();
+    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null });
+  });
+
   test("only the tools that change artifacts refresh them", () => {
     expect(["create_artifact", "create_artifact_file", "edit_artifact", "delete_artifact_file"].every(changesArtifacts)).toBe(true);
     expect(["read_artifact", "list_artifacts", "web_search"].some(changesArtifacts)).toBe(false);
@@ -86,6 +148,14 @@ describe("Orbit", () => {
     expect(html).toContain("connect-src 'none'");
     expect(html).not.toContain("</script><b>");
     expect(html).not.toContain("</style><b>");
+  });
+
+  test("the mic bridge ships only to artifacts that import it", () => {
+    const plain = buildRunnerHtml({ "App.jsx": "export default () => null" });
+    expect(plain).not.toContain("tara-mic-data");
+    const listening = buildRunnerHtml({ "App.jsx": 'import { startMic } from "tara/mic"; export default () => null' });
+    expect(listening).toContain("tara-mic-data");
+    expect(listening).toContain("tara-artifact-mic");
   });
 
   test("one message's pictures fit in what the core remembers", () => {

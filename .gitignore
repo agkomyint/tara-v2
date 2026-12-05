@@ -6,5 +6,6 @@ target/
 .env.*
 !.env.example
 apps.json
+.data/
 apps/desktop/dist/
 apps/desktop/src-tauri/gen/

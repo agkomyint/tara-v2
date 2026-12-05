@@ -696,6 +696,41 @@ pub fn unanswered(messages: &[Value]) -> Vec<Call> {
         .collect()
 }
 
+/// Tool calls that make or change an artifact. Read and list calls are left out on purpose:
+/// their answers are big, and the chat never needs them.
+const ARTIFACT_WRITES: [&str; 3] = ["create_artifact", "edit_artifact", "create_artifact_file"];
+
+/// What an assistant message's artifact tool calls made or changed, read from the calls'
+/// answers in the same turn. Answers that are not a saved artifact (failures, reads) are skipped.
+fn made_artifacts(bodies: &[(Uuid, Value)], turn: &Uuid, calls: &[&Value]) -> Vec<Value> {
+    let mut made = Vec::new();
+    for call in calls {
+        if !ARTIFACT_WRITES.contains(&call["function"]["name"].as_str().unwrap_or_default()) {
+            continue;
+        }
+        let Some(call_id) = call["id"].as_str() else { continue };
+        let Some(answer) = bodies.iter().find_map(|(other, body)| {
+            if other == turn && body["role"].as_str() == Some("tool") && body["tool_call_id"].as_str() == Some(call_id) {
+                body["content"].as_str()
+            } else {
+                None
+            }
+        }) else {
+            continue;
+        };
+        let Ok(saved) = serde_json::from_str::<Value>(answer) else { continue };
+        let (Some(id), Some(title), Some(version)) = (
+            saved["artifactId"].as_str().and_then(|id| Uuid::parse_str(id).ok().map(|_| id)),
+            saved["title"].as_str(),
+            saved["version"].as_i64(),
+        ) else {
+            continue;
+        };
+        made.push(json!({"id": id, "title": title, "version": version}));
+    }
+    made
+}
+
 #[derive(Serialize)]
 pub struct Summary {
     pub id: Uuid,
@@ -765,10 +800,13 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
     .bind(chat)
     .fetch_all(&mut *tx)
     .await?;
+    // (turn, body) pairs, so a message can look up its own tool calls' answers.
+    let bodies: Vec<(Uuid, Value)> = rows.iter().map(|row| (row.get("turn_id"), row.get("body"))).collect();
     let messages: Vec<Value> = rows
         .iter()
         .filter_map(|row| {
             let body: Value = row.get("body");
+            let turn: Uuid = row.get("turn_id");
             let role = body["role"].as_str()?;
             if role == "tool" {
                 return None;
@@ -779,18 +817,20 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
                 Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect::<Vec<_>>().join("\n"),
                 _ => String::new(),
             };
-            let tools: Vec<&str> = body["tool_calls"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|c| c["function"]["name"].as_str())
-                .collect();
+            let calls: Vec<&Value> = body["tool_calls"].as_array().into_iter().flatten().collect();
+            let tools: Vec<&str> = calls.iter().filter_map(|call| call["function"]["name"].as_str()).collect();
             // Storage keys, never the data URIs: the app serves those itself.
             let images: Vec<&str> = body["tara_attachments"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            let mut message =
-                json!({"id": row.get::<i64, _>("id").to_string(), "turn": row.get::<Uuid, _>("turn_id"), "role": role, "text": text, "tools": tools});
+            let mut message = json!({"id": row.get::<i64, _>("id").to_string(), "turn": turn, "role": role, "text": text, "tools": tools});
             if !images.is_empty() {
                 message["images"] = json!(images);
+            }
+            // Artifacts this reply made or changed: the app shows each as a card that opens it.
+            if role == "assistant" {
+                let made = made_artifacts(&bodies, &turn, &calls);
+                if !made.is_empty() {
+                    message["artifacts"] = Value::Array(made);
+                }
             }
             Some(message)
         })
@@ -870,6 +910,39 @@ pub async fn rename(db: &PgPool, account: Uuid, chat: Uuid, name: &str) -> Resul
     Ok(())
 }
 
+/// A session's view of Orbit is a few tabs and ids, never the apps' data.
+const MAX_ORBIT_BYTES: usize = 8 * 1024;
+
+/// What the session had open in Orbit; null when nothing was saved.
+pub async fn orbit(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
+    let row = sqlx::query("SELECT orbit FROM core.chat WHERE id = $1 AND account_id = $2 AND archived_at IS NULL")
+        .bind(chat)
+        .bind(account)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(missing)?;
+    Ok(row.get::<Option<Value>, _>("orbit").unwrap_or(Value::Null))
+}
+
+/// Replaces it. The apps decide what it means; the core only bounds it. The session keeps its place in the list.
+pub async fn save_orbit(db: &PgPool, account: Uuid, chat: Uuid, view: &Value) -> Result<()> {
+    let text = view.to_string();
+    // `jsonb` cannot hold a NUL.
+    if !view.is_object() || text.len() > MAX_ORBIT_BYTES || text.contains("\\u0000") {
+        return Err(bad("What Orbit has open is a small JSON object"));
+    }
+    let done = sqlx::query("UPDATE core.chat SET orbit = $3 WHERE id = $1 AND account_id = $2 AND archived_at IS NULL")
+        .bind(chat)
+        .bind(account)
+        .bind(view)
+        .execute(db)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(missing());
+    }
+    Ok(())
+}
+
 /// Takes a chat off the person's list and stops its replies. Nothing is deleted.
 pub async fn archive(db: &PgPool, account: Uuid, chat: Uuid) -> Result<()> {
     let mut tx = db.begin().await?;
@@ -920,6 +993,44 @@ pub async fn status(db: &PgPool, account: Uuid, turn: Uuid) -> Result<(String, O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn artifact_ids_come_from_their_calls_answers() {
+        let turn = Uuid::new_v4();
+        let made_id = Uuid::new_v4();
+        let bodies = vec![
+            (
+                turn,
+                json!({"role": "assistant", "content": null, "tool_calls": [
+                    {"id": "c1", "type": "function", "function": {"name": "create_artifact", "arguments": "{}"}},
+                    {"id": "c2", "type": "function", "function": {"name": "read_artifact", "arguments": "{}"}},
+                    {"id": "c3", "type": "function", "function": {"name": "edit_artifact", "arguments": "{}"}},
+                    {"id": "c4", "type": "function", "function": {"name": "create_artifact", "arguments": "{}"}},
+                ]}),
+            ),
+            (
+                turn,
+                json!({"role": "tool", "tool_call_id": "c1", "content": format!(r#"{{"artifactId":"{made_id}","title":"Snake","version":3}}"#)}),
+            ),
+            (
+                turn,
+                json!({"role": "tool", "tool_call_id": "c2", "content": r#"{"title":"Snake","files":{}}"#}),
+            ),
+            // A failed call answers with plain text, not a saved artifact.
+            (turn, json!({"role": "tool", "tool_call_id": "c3", "content": "That file does not exist."})),
+            // Another turn's answer with the same call id must not leak in.
+            (
+                Uuid::new_v4(),
+                json!({"role": "tool", "tool_call_id": "c4", "content": r#"{"artifactId":"00000000-0000-0000-0000-000000000000","title":"Other","version":1}"#}),
+            ),
+        ];
+        let calls: Vec<&Value> = bodies[0].1["tool_calls"].as_array().unwrap().iter().collect();
+        // c1 is made, c2 only reads, c3 failed, c4 belongs to another turn.
+        assert_eq!(
+            made_artifacts(&bodies, &turn, &calls),
+            vec![json!({"id": made_id.to_string(), "title": "Snake", "version": 3})]
+        );
+    }
 
     #[test]
     fn titles_are_short_and_capitalised() {

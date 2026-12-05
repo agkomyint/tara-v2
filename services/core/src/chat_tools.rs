@@ -1,5 +1,5 @@
-//! The tools a chat's model sees: the registry's, and Tara's own artifact tools, which work for the person
-//! whose chat it is. Models do not take a dot in a name, so `app.tool` is offered as `app__tool`.
+//! The tools a chat's model sees: the registry's, and Tara's own artifact, sandbox, Space and server tools, which work
+//! for the person whose chat it is. Models do not take a dot in a name, so `app.tool` is offered as `app__tool`.
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -13,6 +13,16 @@ use crate::{App, observe::Outcome};
 pub struct ChatTools {
     pub app: Arc<App>,
     pub db: PgPool,
+    pub sandboxes: tara_sandboxes::Sandboxes,
+    pub spaces: tara_spaces::Spaces,
+    pub servers: tara_cloud::Servers,
+}
+
+impl ChatTools {
+    /// None while no server can be bought or changed.
+    fn server_specs(&self) -> Vec<tara_cloud::Spec> {
+        if self.servers.available() { self.servers.specs() } else { Vec::new() }
+    }
 }
 
 fn offered(name: &str) -> String {
@@ -20,6 +30,10 @@ fn offered(name: &str) -> String {
 }
 
 impl Tools for ChatTools {
+    fn show(&self, name: &str, arguments: &Value, result: &Value) -> Option<Value> {
+        crate::apps::show(name, arguments, result).map(|show| serde_json::json!(show))
+    }
+
     fn list(&self) -> Vec<ToolSpec> {
         let own = tara_artifacts::specs().into_iter().map(|tool| ToolSpec {
             name: tool.name.into(),
@@ -42,6 +56,27 @@ impl Tools for ChatTools {
                 ask_first: tool.ask_first,
             })
             .chain(own)
+            .chain(self.sandboxes.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description,
+                input_schema: tool.input_schema,
+                repeatable: tool.repeatable,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.spaces.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.server_specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: tool.repeatable,
+                ask_first: tool.ask_first,
+            }))
             .collect()
     }
 
@@ -55,6 +90,21 @@ impl Tools for ChatTools {
             };
             if tara_artifacts::specs().iter().any(|tool| tool.name == name) {
                 let result = tara_artifacts::call(&self.db, account, name, arguments, once).await;
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.sandboxes.specs().iter().any(|tool| tool.name == name) {
+                let result = self.sandboxes.call(account, name, arguments, once).await;
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.spaces.specs().iter().any(|tool| tool.name == name) {
+                let result = self.spaces.call(account, name, arguments, once).await;
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.server_specs().iter().any(|tool| tool.name == name) {
+                let result = self.servers.run(account, name, arguments, once).await.map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }

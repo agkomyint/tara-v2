@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { Eraser, ImagePlus, MessageSquarePlus, Pencil, Trash2, Undo2 } from "lucide-react";
+import { Download, Eraser, ImagePlus, MessageSquarePlus, Pencil, Trash2, Undo2 } from "lucide-react";
 
-import { UploadButton } from "@/components/panel/upload-button";
+import { AppBar } from "@/components/panel/app-bar";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioTile, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { dataBlob, shrink, sizeWithin, toPicture, type Picture } from "@/lib/pictures";
+import { download } from "@/lib/download";
+import { dataBlob, PICTURE_TYPES, shrink, sizeWithin, toPicture, type Picture } from "@/lib/pictures";
 import { usePanelStore } from "@/stores/panel-store";
 
 // Paint, not interface colours: they are the same in light and dark.
@@ -15,6 +17,9 @@ const PAINTS = [["Black", "#111111"], ["Red", "#e5484d"], ["Orange", "#f76b15"],
 const SIZES = [["Fine", 4], ["Medium", 12], ["Thick", 32]] as const;
 const BLANK = { width: 1200, height: 900 };
 const UNDOS = 15;
+
+/** The dot that stands for a line size. */
+const dot = (at: number) => ({ width: 4 + at * 4, height: 4 + at * 4 });
 
 const contextOf = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willReadFrequently: true });
 
@@ -35,10 +40,11 @@ function blank(canvas: HTMLCanvasElement | null, width: number, height: number) 
   draw.fillRect(0, 0, width, height);
 }
 
-export function PaintApp({ onAdd }: { onAdd: (picture: Picture) => string | null }) {
+export function PaintApp({ bar, onAdd }: { bar: HTMLElement | null; onAdd: (picture: Picture) => string | null }) {
   const painting = usePanelStore((state) => state.painting);
   const setPainting = usePanelStore((state) => state.setPainting);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
   /** What the canvas shows, so only a picture from outside is drawn again. */
   const shown = useRef<string | null | undefined>(undefined);
   const history = useRef<ImageData[]>([]);
@@ -47,6 +53,9 @@ export function PaintApp({ onAdd }: { onAdd: (picture: Picture) => string | null
   const [size, setSize] = useState<number>(SIZES[1][1]);
   const [erasing, setErasing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+
+  const paintName = PAINTS.find(([, value]) => value === color)?.[0] ?? color;
+  const sizeAt = SIZES.findIndex(([, value]) => value === size);
 
   const context = () => (canvas.current ? contextOf(canvas.current) : null);
   const remember = () => remembered(canvas.current, history);
@@ -121,6 +130,15 @@ export function PaintApp({ onAdd }: { onAdd: (picture: Picture) => string | null
       setProblem(failure instanceof Error ? failure.message : "That picture could not be read.");
     }
   };
+  const save = async () => {
+    if (!canvas.current) return;
+    try {
+      download("drawing.png", await dataBlob(canvas.current.toDataURL("image/png")));
+      setProblem(null);
+    } catch {
+      setProblem("The drawing could not be saved.");
+    }
+  };
   const add = async () => {
     if (!canvas.current) return;
     try {
@@ -132,28 +150,35 @@ export function PaintApp({ onAdd }: { onAdd: (picture: Picture) => string | null
   };
 
   return <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2">
-      <div className="flex items-center gap-1" role="group" aria-label="Tool">
-        <Button type="button" size="icon-sm" variant={erasing ? "ghost" : "secondary"} aria-label="Pen" title="Pen" aria-pressed={!erasing} onClick={() => setErasing(false)}><Pencil aria-hidden="true" /></Button>
-        <Button type="button" size="icon-sm" variant={erasing ? "secondary" : "ghost"} aria-label="Eraser" title="Eraser" aria-pressed={erasing} onClick={() => setErasing(true)}><Eraser aria-hidden="true" /></Button>
-      </div>
-      <div className="flex items-center gap-1.5" role="group" aria-label="Colour">
-        {PAINTS.map(([name, value]) => <button
-          key={value}
-          type="button"
-          aria-label={name}
-          title={name}
-          aria-pressed={!erasing && color === value}
-          onClick={() => { setColor(value); setErasing(false); }}
-          style={{ backgroundColor: value }}
-          className={`size-5 rounded-full border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring ${!erasing && color === value ? "ring-2 ring-ring ring-offset-2 ring-offset-background" : ""}`}
-        />)}
-      </div>
-      <div className="flex items-center gap-1" role="group" aria-label="Line size">
-        {SIZES.map(([name, value], at) => <Button key={name} type="button" size="icon-sm" variant={size === value ? "secondary" : "ghost"} aria-label={name} title={name} aria-pressed={size === value} onClick={() => setSize(value)}>
-          <span className="rounded-full bg-foreground" style={{ width: 4 + at * 4, height: 4 + at * 4 }} aria-hidden="true" />
-        </Button>)}
-      </div>
+    {/* One slim row: colour and line size each open their choices. */}
+    <div className="flex items-center gap-1 border-b border-border px-2 py-1">
+      <Button type="button" size="icon-xs" variant={erasing ? "ghost" : "secondary"} aria-label="Pen" title="Pen" aria-pressed={!erasing} onClick={() => setErasing(false)}><Pencil aria-hidden="true" /></Button>
+      <Button type="button" size="icon-xs" variant={erasing ? "secondary" : "ghost"} aria-label="Eraser" title="Eraser" aria-pressed={erasing} onClick={() => setErasing(true)}><Eraser aria-hidden="true" /></Button>
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Colour: ${paintName}`} title="Colour" />}>
+          <span className="size-4 rounded-full border border-border" style={{ backgroundColor: color }} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-0">
+          <DropdownMenuRadioGroup aria-label="Colour" className="grid grid-cols-4 gap-1" value={erasing ? null : color} onValueChange={(value: string) => { setColor(value); setErasing(false); }}>
+            {PAINTS.map(([name, value]) => <DropdownMenuRadioTile key={value} value={value} aria-label={name} title={name}>
+              <span className="size-5 rounded-full border border-border" style={{ backgroundColor: value }} aria-hidden="true" />
+            </DropdownMenuRadioTile>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button type="button" size="icon-xs" variant="ghost" aria-label={`Line size: ${SIZES[sizeAt]![0]}`} title="Line size" />}>
+          <span className="rounded-full bg-foreground" style={dot(sizeAt)} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-0">
+          <DropdownMenuRadioGroup aria-label="Line size" className="flex gap-1" value={size} onValueChange={(value: number) => setSize(value)}>
+            {SIZES.map(([name, value], at) => <DropdownMenuRadioTile key={name} value={value} aria-label={name} title={name}>
+              <span className="rounded-full bg-foreground" style={dot(at)} aria-hidden="true" />
+            </DropdownMenuRadioTile>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     <ScrollArea className="flex-1">
       <div className="p-3">
@@ -175,11 +200,25 @@ export function PaintApp({ onAdd }: { onAdd: (picture: Picture) => string | null
       </div>
     </ScrollArea>
     {problem ? <p role="status" className="px-3 pb-1 text-sm text-muted-foreground">{problem}</p> : null}
-    <div className="flex flex-wrap items-center gap-1.5 border-t border-border p-2">
-      <UploadButton multiple={false} onFiles={(files) => void open(files)} variant="outline" size="sm"><ImagePlus aria-hidden="true" />Upload</UploadButton>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Undo" title="Undo" onClick={undo}><Undo2 aria-hidden="true" /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label="Clear" title="Clear" onClick={() => { remember(); blank(canvas.current, BLANK.width, BLANK.height); keep(); }}><Trash2 aria-hidden="true" /></Button>
-      <Button type="button" variant="accent" size="sm" className="ml-auto" onClick={() => void add()}><MessageSquarePlus aria-hidden="true" />Add to chat</Button>
-    </div>
+    <input
+      ref={chooser}
+      type="file"
+      accept={PICTURE_TYPES}
+      hidden
+      onChange={(event) => {
+        const files = [...(event.target.files ?? [])];
+        // Emptied so that choosing the same file again still counts.
+        event.target.value = "";
+        if (files.length) void open(files);
+      }}
+    />
+    <AppBar slot={bar} menu={[
+      { label: "Open picture…", icon: ImagePlus, onSelect: () => chooser.current?.click() },
+      { label: "Download as PNG", icon: Download, onSelect: () => void save() },
+      { label: "Clear drawing", icon: Trash2, onSelect: () => { remember(); blank(canvas.current, BLANK.width, BLANK.height); keep(); }, separated: true },
+    ]}>
+      <Button type="button" variant="ghost" size="icon-xs" aria-label="Undo" title="Undo" onClick={undo}><Undo2 aria-hidden="true" /></Button>
+      <Button type="button" variant="accent" size="xs" aria-label="Add to chat" title="Add to chat" onClick={() => void add()}><MessageSquarePlus aria-hidden="true" /><span className="hidden @3xs:inline">Add to chat</span></Button>
+    </AppBar>
   </div>;
 }

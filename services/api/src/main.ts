@@ -3,7 +3,7 @@ import { createAuth } from "./auth.ts";
 import { connect } from "./db/index.ts";
 import { createHqAuth } from "./hq-auth.ts";
 import { redisKv } from "./kv.ts";
-import { r2Storage } from "./uploads/r2.ts";
+import { MAX_UPLOAD_BYTES, r2Storage } from "./uploads/r2.ts";
 
 const env = (name: string) => process.env[name]?.trim() || undefined;
 function required(name: string, min = 1) {
@@ -49,7 +49,8 @@ const handle = createApp({ db, auth, hqAuth, kv, storage, config: { webOrigin, a
 const server = Bun.serve({
   port: Number(env("PORT") ?? 4871),
   hostname: env("HOST") ?? "127.0.0.1",
-  maxRequestBodySize: 64 * 1024,
+  // Room above the largest upload, so the app answers "too large" itself instead of the connection being cut.
+  maxRequestBodySize: 2 * MAX_UPLOAD_BYTES,
   fetch(request, self) {
     // Without a proxy header, the address is the connection's own; a header sent by the caller is overwritten.
     if (!proxyHeader) request.headers.set(ipHeader, self.requestIP(request)?.address ?? "unknown");

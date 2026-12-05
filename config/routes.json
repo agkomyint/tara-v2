@@ -257,7 +257,7 @@
       "provider": "bedrock",
       "upstream_model": "amazon.nova-micro-v1:0",
       "priority": 0,
-      "enabled": true,
+      "enabled": false,
       "provider_costs": [
         {
           "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
@@ -271,7 +271,7 @@
       "provider": "bedrock",
       "upstream_model": "amazon.nova-lite-v1:0",
       "priority": 0,
-      "enabled": true,
+      "enabled": false,
       "provider_costs": [
         {
           "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
@@ -285,7 +285,7 @@
       "provider": "bedrock",
       "upstream_model": "amazon.nova-pro-v1:0",
       "priority": 0,
-      "enabled": true,
+      "enabled": false,
       "provider_costs": [
         {
           "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",

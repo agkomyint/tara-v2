@@ -26,6 +26,9 @@ function sameKey(given: string, expected: string) {
 }
 
 /** The whole body, or null once it passes `limit`: a larger one is never held in memory. */
+/** What any request may carry, except a picture upload. */
+export const MAX_BODY_BYTES = 64 * 1024;
+
 async function readUpTo(request: Request, limit: number) {
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -68,6 +71,13 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     const { method } = request;
     const path = url.pathname;
     const named = (name: string, response: Response) => ({ name, response });
+
+    // The server lets a picture through, so every other body is held to the small limit here.
+    if (request.body && path !== "/v1/uploads") {
+      const bytes = await readUpTo(request, MAX_BODY_BYTES);
+      if (!bytes) return named("too_large", error("That request is too large.", 413));
+      request = new Request(request.url, { method, headers: request.headers, body: bytes });
+    }
 
     if (path === "/health") return named("health", json({ ok: true }));
     if (path.startsWith("/api/auth/")) return named("auth", await auth.handler(request));

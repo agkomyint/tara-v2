@@ -30,6 +30,7 @@ pub fn router(chat: Chat) -> Router {
         .route("/v1/chats", get(list))
         .route("/v1/chats/{id}", get(read).patch(rename).delete(archive))
         .route("/v1/chats/{id}/turns", post(send))
+        .route("/v1/chats/{id}/orbit", get(orbit).put(save_orbit))
         .route("/v1/turns/{id}/events", get(events))
         .route("/v1/turns/{id}/stop", post(stop))
         .route("/v1/turns/{id}/calls/{call}", post(reply))
@@ -69,6 +70,17 @@ async fn archive(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uu
     let user = chat.auth.session(&headers).await?;
     store::archive(&chat.db, user.id, id).await?;
     tracing::info!(chat = %id, account = %user.id, "chat archived");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
+    let user = chat.auth.session(&headers).await?;
+    Ok(Json(json!({ "orbit": store::orbit(&chat.db, user.id, id).await? })))
+}
+
+async fn save_orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>, Json(view): Json<Value>) -> Result<StatusCode> {
+    let user = chat.auth.session(&headers).await?;
+    store::save_orbit(&chat.db, user.id, id, &view).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

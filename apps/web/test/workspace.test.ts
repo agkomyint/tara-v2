@@ -24,6 +24,7 @@ function server() {
   }
 
   const api: TaraChat = {
+    models: async () => [{ id: "m" }],
     list: async () => [...chats.values()].map((view) => ({ id: view.id, title: view.title, updated_at: "", working: isWorking(view), asking: false })),
     async read(id) {
       const view = chats.get(id);
@@ -37,6 +38,8 @@ function server() {
       view.turns.push({ id: turn, status: "running", error: null, agents: [], asks: [] });
       chats.set(id, view);
     },
+    orbit: async () => null,
+    saveOrbit: async () => {},
     rename: async (_id, title) => void calls.push(`rename ${title}`),
     remove: async (id) => void chats.delete(id),
     async stop(turn) {

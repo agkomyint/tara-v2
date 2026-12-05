@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarDays, ChevronRight, LayoutGrid, Mail, MessageSquarePlus, ShoppingBag, Star, Trophy, Users } from "lucide-react";
+import { CalendarDays, ChevronRight, Mail, MessageSquarePlus, ShoppingBag, Star, Trophy, Users } from "lucide-react";
 
 import { SidebarMark } from "@/components/brand/sidebar-mark";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { workspaceNav } from "@/lib/workspace-nav";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-const icons = { "/spaces": LayoutGrid, "/messages": Mail, "/gather": Users, "/calendar": CalendarDays, "/bag": ShoppingBag, "/reviews": Star, "/leaderboard": Trophy };
+const icons = { "/messages": Mail, "/gather": Users, "/calendar": CalendarDays, "/bag": ShoppingBag, "/reviews": Star, "/leaderboard": Trophy };
 
 export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }: {
   pathname: string;

@@ -1,0 +1,391 @@
+//! `/v1/spaces`. Looking is open to whoever the door lets in, signed in or not. Everything that changes
+//! something needs a signed-in person; API keys are refused until these rules have settled.
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use axum::{
+    Json, Router,
+    body::{Body, to_bytes},
+    extract::{DefaultBodyLimit, Path, Query, State},
+    http::{HeaderMap, header},
+    response::{IntoResponse, Response},
+    routing::{delete, get, post},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::Row;
+use tara_db::{Error, Result, StatusCode, bad};
+use uuid::Uuid;
+
+use crate::{
+    Spaces,
+    data::{self, File, Space, Viewer},
+    rules::{self, MAX_FILE, Standing},
+    storage,
+};
+
+/// How long a file address in a list keeps working.
+const ADDRESS_SECONDS: u64 = 600;
+
+pub fn router(spaces: Spaces) -> Router {
+    Router::new()
+        .route("/v1/spaces", get(list).post(create))
+        .route("/v1/spaces/explore", get(explore))
+        .route("/v1/spaces/{slug}", get(read).patch(change).delete(archive))
+        .route("/v1/spaces/{slug}/restore", post(restore))
+        .route("/v1/spaces/{slug}/members", get(members).post(invite))
+        .route("/v1/spaces/{slug}/members/{member}", delete(uninvite))
+        .route("/v1/spaces/{slug}/files", get(files).post(upload))
+        .route("/v1/spaces/{slug}/files/{file}", get(content).patch(set_state).delete(remove))
+        .route("/v1/spaces/{slug}/files/{file}/report", post(report))
+        // Uploads read their own body, with their own limit, only after the uploader is allowed.
+        .layer(DefaultBodyLimit::max(16 * 1024))
+        .with_state(spaces)
+}
+
+struct Person {
+    id: Option<Uuid>,
+    email: Option<String>,
+}
+
+impl Person {
+    fn viewer(&self, link: Option<Uuid>) -> Viewer<'_> {
+        Viewer {
+            id: self.id,
+            email: self.email.as_deref(),
+            link,
+        }
+    }
+}
+
+impl Spaces {
+    async fn person(&self, id: Uuid) -> Result<Person> {
+        let row = sqlx::query("SELECT lower(email) AS email, email_verified FROM public.\"user\" WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?;
+        let email = row.filter(|row| row.get::<bool, _>("email_verified")).map(|row| row.get("email"));
+        Ok(Person { id: Some(id), email })
+    }
+
+    async fn signed_in(&self, headers: &HeaderMap) -> Result<(Uuid, Person)> {
+        let user = self.auth.session(headers).await?;
+        Ok((user.id, self.person(user.id).await?))
+    }
+
+    /// Nobody in particular when no credential is sent; a bad one is still refused.
+    async fn anyone(&self, headers: &HeaderMap) -> Result<Person> {
+        if headers.contains_key(header::AUTHORIZATION) || headers.contains_key("x-api-key") {
+            Ok(self.signed_in(headers).await?.1)
+        } else {
+            Ok(Person { id: None, email: None })
+        }
+    }
+
+    async fn owned(&self, headers: &HeaderMap, slug: &str) -> Result<(Uuid, Space)> {
+        let user = self.auth.session(headers).await?;
+        Ok((user.id, data::owned(&self.db, slug, user.id).await?))
+    }
+
+    /// A file's address for one viewer. It carries who they are, not a right: the door and the file are checked
+    /// again when it is used.
+    fn address(&self, space: &Space, file: &File, viewer: Option<Uuid>, link: bool) -> String {
+        let expires = now() + ADDRESS_SECONDS;
+        let viewer = viewer.unwrap_or(Uuid::nil()).simple();
+        let key = if link { space.link_key.to_string() } else { String::new() };
+        let signature = storage::hex(&storage::sign(&self.secret, &format!("{}|{expires}|{viewer}|{key}", file.id)));
+        format!(
+            "/v1/spaces/{}/files/{}?t={expires}.{viewer}.{}.{signature}",
+            space.slug,
+            file.id,
+            u8::from(link)
+        )
+    }
+
+    /// The viewer an address was made for, if it is genuine and still fresh.
+    fn addressed(&self, space: &Space, file: Uuid, token: &str) -> Option<(Option<Uuid>, bool)> {
+        let mut parts = token.split('.');
+        let (expires, viewer, link, signature) = (parts.next()?, parts.next()?, parts.next()? == "1", parts.next()?);
+        let viewer = Uuid::parse_str(viewer).ok()?;
+        if expires.parse::<u64>().ok()? < now() {
+            return None;
+        }
+        // A new share link ends the addresses made with the old one.
+        let key = if link { space.link_key.to_string() } else { String::new() };
+        let data = format!("{file}|{expires}|{}|{key}", viewer.simple());
+        storage::signed(&self.secret, &data, signature).then(|| ((!viewer.is_nil()).then_some(viewer), link))
+    }
+
+    fn shown(&self, space: &Space, who: Standing, viewer: Option<Uuid>, file: &File) -> Value {
+        let own = viewer == Some(file.uploader);
+        let mut shown = json!({
+            "id": file.id,
+            "name": file.name,
+            "type": file.content_type,
+            "size": file.size,
+            "by": file.by,
+            "mine": own,
+            "created_at": file.created_at,
+            "url": self.address(space, file, viewer, who.link),
+        });
+        if who.owner || own {
+            shown["state"] = json!(file.state);
+            shown["seenBy"] = json!(file.audience);
+        }
+        if who.owner {
+            shown["reports"] = json!(file.reports);
+        }
+        shown
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO).as_secs()
+}
+
+#[derive(Deserialize)]
+struct ListQuery {
+    archived: Option<u8>,
+}
+
+async fn list(State(app): State<Spaces>, headers: HeaderMap, Query(query): Query<ListQuery>) -> Result<Json<Value>> {
+    let (id, person) = app.signed_in(&headers).await?;
+    let spaces = data::mine(&app.db, id, query.archived == Some(1)).await?;
+    let joined = data::joined(&app.db, person.viewer(None)).await?;
+    Ok(Json(json!({ "spaces": spaces, "joined": joined, "storing": app.storing() })))
+}
+
+async fn explore(State(app): State<Spaces>) -> Result<Json<Value>> {
+    Ok(Json(json!({ "spaces": data::explore(&app.db).await? })))
+}
+
+async fn create(State(app): State<Spaces>, headers: HeaderMap, Json(new): Json<data::New>) -> Result<(StatusCode, Json<Value>)> {
+    let (id, _) = app.signed_in(&headers).await?;
+    let space = data::create(&app.db, id, new, None).await?;
+    tracing::info!(space = %space.id, account = %id, "space created");
+    let who = Standing {
+        signed_in: true,
+        owner: true,
+        ..Default::default()
+    };
+    Ok((StatusCode::CREATED, Json(data::view(&app.db, &space, who).await?)))
+}
+
+#[derive(Deserialize)]
+struct LinkQuery {
+    key: Option<Uuid>,
+}
+
+async fn read(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>, Query(query): Query<LinkQuery>) -> Result<Json<Value>> {
+    let person = app.anyone(&headers).await?;
+    let (space, who) = data::open(&app.db, &slug, person.viewer(query.key)).await?;
+    Ok(Json(data::view(&app.db, &space, who).await?))
+}
+
+async fn change(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>, Json(input): Json<data::Change>) -> Result<Json<Value>> {
+    let user = app.auth.session(&headers).await?;
+    let door = input.door.map(rules::Door::as_str);
+    let space = data::update(&app.db, user.id, &slug, input).await?;
+    tracing::info!(space = %space.id, account = %user.id, door, "space changed");
+    let who = Standing {
+        signed_in: true,
+        owner: true,
+        ..Default::default()
+    };
+    Ok(Json(data::view(&app.db, &space, who).await?))
+}
+
+async fn set_archived(app: Spaces, headers: HeaderMap, slug: String, archived: bool) -> Result<StatusCode> {
+    let user = app.auth.session(&headers).await?;
+    let space = data::set_archived(&app.db, user.id, &slug, archived).await?;
+    tracing::info!(space = %space.id, account = %user.id, archived, "space archived or restored");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn archive(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>) -> Result<StatusCode> {
+    set_archived(app, headers, slug, true).await
+}
+
+async fn restore(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>) -> Result<StatusCode> {
+    set_archived(app, headers, slug, false).await
+}
+
+async fn members(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>) -> Result<Json<Value>> {
+    let (_, space) = app.owned(&headers, &slug).await?;
+    Ok(Json(json!({ "members": data::members(&app.db, &space).await? })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Invite {
+    email: String,
+    #[serde(default)]
+    can_upload: bool,
+}
+
+async fn invite(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>, Json(input): Json<Invite>) -> Result<StatusCode> {
+    let (id, space) = app.owned(&headers, &slug).await?;
+    data::invite(&app.db, &space, &input.email, input.can_upload).await?;
+    tracing::info!(space = %space.id, account = %id, can_upload = input.can_upload, "space member invited");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn uninvite(State(app): State<Spaces>, headers: HeaderMap, Path((slug, member)): Path<(String, Uuid)>) -> Result<StatusCode> {
+    let (id, space) = app.owned(&headers, &slug).await?;
+    data::uninvite(&app.db, &space, member).await?;
+    tracing::info!(space = %space.id, account = %id, "space member removed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct FilesQuery {
+    key: Option<Uuid>,
+    before: Option<Uuid>,
+}
+
+async fn files(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>, Query(query): Query<FilesQuery>) -> Result<Json<Value>> {
+    let person = app.anyone(&headers).await?;
+    let (space, who) = data::open(&app.db, &slug, person.viewer(query.key)).await?;
+    let (files, more) = data::files(&app.db, &space, who, person.id, query.before).await?;
+    let files: Vec<Value> = files.iter().map(|file| app.shown(&space, who, person.id, file)).collect();
+    Ok(Json(json!({ "files": files, "more": more })))
+}
+
+#[derive(Deserialize)]
+struct UploadQuery {
+    name: String,
+    key: Option<Uuid>,
+}
+
+async fn upload(
+    State(app): State<Spaces>,
+    Path(slug): Path<String>,
+    Query(query): Query<UploadQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<(StatusCode, Json<Value>)> {
+    let (id, person) = app.signed_in(&headers).await?;
+    let (space, who) = data::open(&app.db, &slug, person.viewer(query.key)).await?;
+    if space.archived || !rules::may_upload(space.door, &space.uploads_from, who) {
+        return Err(Error(StatusCode::FORBIDDEN, "You cannot upload to this Space".into()));
+    }
+    let _slot = app.uploads.acquire().await.map_err(|_| bad("Try again"))?;
+    let body = tokio::time::timeout(Duration::from_secs(120), to_bytes(body, MAX_FILE))
+        .await
+        .map_err(|_| bad("The upload was too slow"))?
+        .map_err(|_| bad("A file is at most 20 MB"))?;
+    let file = app.add_file(&space, who, id, &query.name, &body, None).await?;
+    tracing::info!(space = %space.id, file = %file.id, account = %id, size = file.size, state = file.state, "space file added");
+    Ok((StatusCode::CREATED, Json(app.shown(&space, who, Some(id), &file))))
+}
+
+#[derive(Deserialize)]
+struct ContentQuery {
+    key: Option<Uuid>,
+    t: Option<String>,
+}
+
+async fn content(State(app): State<Spaces>, headers: HeaderMap, Path((slug, id)): Path<(String, Uuid)>, Query(query): Query<ContentQuery>) -> Result<Response> {
+    let (person, link) = match &query.t {
+        Some(token) => {
+            // A missing Space and a bad token answer alike.
+            let (space, _) = data::find(&app.db, &slug, Viewer::default()).await.map_err(|_| data::no_file())?;
+            let (viewer, link) = app.addressed(&space, id, token).ok_or_else(data::no_file)?;
+            let person = match viewer {
+                Some(viewer) => app.person(viewer).await?,
+                None => Person { id: None, email: None },
+            };
+            (person, link.then_some(space.link_key))
+        }
+        None => (app.anyone(&headers).await?, query.key),
+    };
+    let (space, who) = data::open(&app.db, &slug, person.viewer(link)).await?;
+    let file = data::file(&app.db, &space, id).await?;
+    if !file.visible_to(who, person.id) {
+        return Err(data::no_file());
+    }
+    let body = app.storage.get(&file.key(space.id)).await?;
+    Ok((
+        [
+            // Text of any sort is shown as plain text, so nothing in it ever runs.
+            (
+                header::CONTENT_TYPE,
+                match file.content_type.as_str() {
+                    kind if kind.starts_with("text/") => "text/plain; charset=utf-8".to_owned(),
+                    kind => kind.to_owned(),
+                },
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+            (header::CONTENT_SECURITY_POLICY, "default-src 'none'; sandbox".to_owned()),
+            (header::REFERRER_POLICY, "no-referrer".to_owned()),
+            (header::CONTENT_DISPOSITION, disposition(&file)),
+        ],
+        body,
+    )
+        .into_response())
+}
+
+/// Pictures and text open in place; anything else is saved.
+fn disposition(file: &File) -> String {
+    let how = if file.content_type == "application/pdf" { "attachment" } else { "inline" };
+    let name: String = file
+        .name
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-._".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect();
+    format!("{how}; filename*=UTF-8''{name}")
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewState {
+    state: String,
+}
+
+async fn set_state(State(app): State<Spaces>, headers: HeaderMap, Path((slug, id)): Path<(String, Uuid)>, Json(input): Json<NewState>) -> Result<StatusCode> {
+    let (account, space) = app.owned(&headers, &slug).await?;
+    let who = Standing {
+        signed_in: true,
+        owner: true,
+        ..Default::default()
+    };
+    data::set_state(&app.db, &space, who, id, &input.state).await?;
+    tracing::info!(space = %space.id, file = %id, %account, state = input.state, "space file changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove(State(app): State<Spaces>, headers: HeaderMap, Path((slug, id)): Path<(String, Uuid)>) -> Result<StatusCode> {
+    let (account, person) = app.signed_in(&headers).await?;
+    let (space, _) = data::find(&app.db, &slug, person.viewer(None)).await.map_err(|_| data::no_file())?;
+    data::remove(&app.db, &space, id, account).await?;
+    tracing::info!(space = %space.id, file = %id, %account, "space file removed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Report {
+    reason: String,
+}
+
+async fn report(
+    State(app): State<Spaces>,
+    Path((slug, id)): Path<(String, Uuid)>,
+    Query(query): Query<LinkQuery>,
+    headers: HeaderMap,
+    Json(input): Json<Report>,
+) -> Result<StatusCode> {
+    let (account, person) = app.signed_in(&headers).await?;
+    let (space, who) = data::open(&app.db, &slug, person.viewer(query.key)).await?;
+    if !data::file(&app.db, &space, id).await?.visible_to(who, Some(account)) {
+        return Err(data::no_file());
+    }
+    data::report(&app.db, id, account, &input.reason).await?;
+    tracing::warn!(space = %space.id, file = %id, %account, "space file reported");
+    Ok(StatusCode::NO_CONTENT)
+}

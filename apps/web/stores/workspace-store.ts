@@ -1,11 +1,12 @@
-import { isOpen, TaraError, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type TaraChat, type User } from "@tara/sdk";
+import { isOpen, TaraError, type ActionShow, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type TaraChat, type User } from "@tara/sdk";
 import { create } from "zustand";
 
 import { chatClient } from "@/lib/chat/client";
 import { listModels, type Model } from "@/lib/chat/models";
 import { changesArtifacts } from "@/lib/artifacts/client";
+import { changesSpaces } from "@/lib/spaces/client";
 import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
-import { usePanelStore } from "@/stores/panel-store";
+import { isWide, usePanelStore } from "@/stores/panel-store";
 
 export type Viewer = { status: "loading" } | { status: "guest" } | { status: "user"; user: User } | { status: "error"; message: string };
 
@@ -55,6 +56,8 @@ type Options = {
   upload?: typeof uploadPicture;
   /** A tool a reply used has finished well. */
   onToolDone?: (name: string) => void;
+  /** A tool asks for something to be opened. */
+  onShow?: (show: ActionShow) => void;
 };
 
 export const isWorking = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status)) ?? false;
@@ -66,7 +69,9 @@ export const isBusy = (view: ChatView | undefined) => view?.turns.some((turn) =>
 
 const message = (problem: unknown) => (problem instanceof Error ? problem.message : "Tara could not do that. Try again.");
 
-export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture, onToolDone }: Options) {
+export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture, onToolDone, onShow }: Options) {
+  // A stream read again repeats its events; the person is not pulled back to what they already left.
+  const shown = new Set<string>();
   let watcher: { id: string; controller: AbortController } | null = null;
   const sending = new Map<string, Promise<string | null>>();
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -93,9 +98,19 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         set({ live: { ...get().live, [id]: next } });
       };
       show(empty);
-      // Subagents finish without a word on this stream, so a waiting reply is read again now and then.
+      // The stream can go quiet without ending (a stalled SSE connection delivers nothing),
+      // so a reply being made is read again now and then: anything finished shows up regardless.
+      let lastRunningRead = 0;
       const timer = setInterval(() => {
-        if (get().chats[id]?.turns.some((other) => other.status === "waiting" && !isAsking(other))) void load(id, signal).catch(() => {});
+        const view = get().chats[id];
+        if (!view) return;
+        // Subagents finish without a word on this stream.
+        if (view.turns.some((other) => other.status === "waiting" && !isAsking(other))) {
+          void load(id, signal).catch(() => {});
+        } else if (view.turns.some((other) => other.status === "running") && Date.now() - lastRunningRead > 5000) {
+          lastRunningRead = Date.now();
+          void load(id, signal).catch(() => {});
+        }
       }, 2000);
       try {
         for await (const event of api.events(turn, signal)) {
@@ -104,6 +119,13 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
           else if (event.type === "tool") {
             show({ ...live, tool: event.status === "started" ? event.name : null });
             if (event.status === "done") onToolDone?.(event.name);
+            if (event.show) {
+              const key = `${turn}:${event.show.app}:${event.show.id}`;
+              if (!shown.has(key)) {
+                shown.add(key);
+                onShow?.(event.show);
+              }
+            }
           }
           else if (event.type === "step") show(empty);
           else {
@@ -295,5 +317,7 @@ export const useWorkspaceStore = createWorkspaceStore({
   storage: () => (typeof window === "undefined" ? undefined : window.localStorage),
   onToolDone: (name) => {
     if (changesArtifacts(name)) usePanelStore.getState().artifactsChanged();
+    if (changesSpaces(name)) usePanelStore.getState().spacesChanged();
   },
+  onShow: (show) => usePanelStore.getState().reveal(show, isWide()),
 });

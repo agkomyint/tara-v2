@@ -19,6 +19,30 @@ const BABEL = "https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/ba
 const TAILWIND = "https://cdn.tailwindcss.com/3.4.17";
 /** Three.js for 3D and WebGL, loaded only when the code imports it. The CSP opens just this folder. */
 export const THREE_ROOT = "https://cdn.jsdelivr.net/npm/three@0.170.0/";
+/** Microphone samples from the parent page: the frame itself has no origin and cannot ask for a device. */
+export const MIC_MODULE = "tara/mic";
+export const MIC_SOURCE = String.raw`
+var callbacks = [];
+window.addEventListener("message", function (e) {
+  var d = e.data || {};
+  if (d.type === "tara-mic-data" && d.samples) {
+    var s = new Float32Array(d.samples);
+    callbacks.slice().forEach(function (cb) { try { cb.onChunk && cb.onChunk(s); } catch (err) {} });
+  } else if (d.type === "tara-mic-error") {
+    callbacks.slice().forEach(function (cb) { try { cb.onError && cb.onError(String(d.message || "Microphone unavailable")); } catch (err) {} });
+  }
+});
+exports.startMic = function (onChunk, onError) {
+  var entry = { onChunk: onChunk, onError: onError };
+  callbacks.push(entry);
+  parent.postMessage({ type: "tara-artifact-mic", action: "start" }, "*");
+  return function () { exports.stopMic(); };
+};
+exports.stopMic = function () {
+  callbacks = [];
+  parent.postMessage({ type: "tara-artifact-mic", action: "stop" }, "*");
+};
+`;
 /** Tone.js for music (synths, drums, effects, a beat clock), loaded only when the code imports it. */
 export const TONE = "https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.73/Tone.js";
 const IMPORT_MAP = { imports: { three: `${THREE_ROOT}build/three.module.min.js`, "three/addons/": `${THREE_ROOT}examples/jsm/` } };
@@ -52,6 +76,8 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   // The Beat Studio source is sent only to artifacts that import it, in any file.
   const usesBeat = paths.some((path) => !path.endsWith(".css") && files[path].includes(BEAT_MODULE));
   const beatSource = usesBeat ? BEAT_STUDIO_SOURCE : "";
+  const usesMic = paths.some((path) => !path.endsWith(".css") && files[path].includes(MIC_MODULE));
+  const micSource = usesMic ? MIC_SOURCE : "";
   const csp = [
     "default-src 'none'",
     `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com ${THREE_ROOT}`,
@@ -83,10 +109,11 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
     document.getElementById("root").textContent = String(error && error.message ? error.message : error);
   }
   var BEAT = ${scriptJson(BEAT_MODULE)};
+  var MIC = ${scriptJson(MIC_MODULE)};
   var ENTRY = ${scriptJson(ENTRY_FILE)};
   var SOURCES = ${scriptJson(sources)};
   var tonePromise = null;
-  var ONLY = "Only react, react-dom, tone, tara/beat, three and three/addons/... are available.";
+  var ONLY = "Only react, react-dom, tone, tara/beat, tara/mic, three and three/addons/... are available.";
   function childDir(path) { var i = path.lastIndexOf("/"); return i < 0 ? "" : path.slice(0, i); }
   function resolveLocal(from, name) {
     if (name.slice(0, 2) !== "./" && name.slice(0, 3) !== "../") return null;
@@ -107,6 +134,11 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   function loadBeat() {
     var mod = { exports: {} };
     new Function("require", "module", "exports", ${scriptJson(beatSource)})(function (name) { return name === "tone" ? window.Tone : React; }, mod, mod.exports);
+    return mod.exports;
+  }
+  function loadMic() {
+    var mod = { exports: {} };
+    new Function("require", "module", "exports", ${scriptJson(micSource)})(function () { throw new Error("tara/mic imports nothing."); }, mod, mod.exports);
     return mod.exports;
   }
   function isThree(name) { return name === "three" || (name.indexOf("three/addons/") === 0 && name.indexOf("..") < 0 && /\\.js$/.test(name)); }
@@ -134,7 +166,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
       var list = wantedByFile[f];
       for (var i = 0; i < list.length; i++) {
         var name = list[i];
-        if (name === "tone" || name === BEAT || isThree(name)) continue;
+        if (name === "tone" || name === BEAT || name === MIC || isThree(name)) continue;
         if (isRelative(name) ? !resolveLocal(f, name) : true) { if (bad.indexOf(name) < 0) bad.push(name); }
       }
     }
@@ -156,6 +188,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
     // The Beat Studio is sent only to artifacts that import it, in any file.
     if (usesBeat && wanted.indexOf("tone") < 0) wanted.push("tone");
     Promise.all(wanted.map(function (name) {
+      if (name === MIC) { modules[MIC] = loadMic(); return null; }
       if (name === "tone" || name === BEAT) return loadTone().then(function (m) { modules.tone = m; if (name === BEAT) modules[BEAT] = loadBeat(); });
       // Project files load on require; only bare packages go through a dynamic import.
       if (name in modules || isRelative(name)) return null;

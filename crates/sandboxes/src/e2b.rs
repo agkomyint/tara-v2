@@ -1,0 +1,292 @@
+//! The calls to E2B: its API makes and stops machines, and `envd` inside each one runs commands and holds files.
+use std::time::Duration;
+
+use base64::Engine;
+use bytes::Bytes;
+use futures_util::StreamExt;
+use serde::Serialize;
+use serde_json::{Value, json};
+use tara_db::{Error, Result, StatusCode, bad};
+use uuid::Uuid;
+
+use crate::{Config, MAX_FILE};
+
+pub const ENVD_PORT: u16 = 49983;
+/// Cap on stdout and stderr returned from one command, each.
+const MAX_OUTPUT: usize = 1 << 20;
+
+pub(crate) struct Machine {
+    pub id: String,
+    pub domain: String,
+}
+
+pub(crate) fn refused(status: Option<u16>) -> Error {
+    tracing::warn!(?status, "sandbox provider call failed");
+    Error(
+        StatusCode::BAD_GATEWAY,
+        "The sandbox provider did not accept the request. Try again shortly.".into(),
+    )
+}
+
+pub(crate) async fn create(client: &reqwest::Client, config: &Config, key: &str, id: Uuid, seconds: i64) -> Result<Machine> {
+    let response = client
+        .post(format!("{}/v2/sandboxes", config.api_url))
+        .header("X-API-Key", key)
+        // `secure`: the control port asks for a token, which matters because preview addresses name the machine.
+        // `allowPublicTraffic`: without it every other port asks for a token too, and a preview opens for nobody.
+        .json(&json!({"templateID": "base", "timeout": seconds, "secure": true, "network": {"allowPublicTraffic": true}, "metadata": {"tara_sandbox": id}}))
+        .timeout(Duration::from_secs(60))
+        .send()
+        .await
+        .map_err(|_| refused(None))?;
+    if !response.status().is_success() {
+        return Err(refused(Some(response.status().as_u16())));
+    }
+    let body: Value = response.json().await.map_err(|_| refused(None))?;
+    let Some(machine) = body["sandboxID"].as_str() else {
+        return Err(refused(None));
+    };
+    Ok(Machine {
+        id: machine.to_owned(),
+        domain: body["domain"].as_str().filter(|domain| !domain.is_empty()).unwrap_or(&config.domain).to_owned(),
+    })
+}
+
+/// Best effort: the provider also stops it at its timeout.
+pub(crate) async fn kill(client: &reqwest::Client, config: &Config, machine: &str) {
+    let Some(key) = config.api_key.as_deref() else { return };
+    let sent = client
+        .delete(format!("{}/sandboxes/{machine}", config.api_url))
+        .header("X-API-Key", key)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await;
+    match sent {
+        Ok(response) if response.status().is_success() || response.status().as_u16() == 404 => {}
+        Ok(response) => tracing::warn!(status = response.status().as_u16(), "sandbox kill failed"),
+        Err(_) => tracing::warn!("sandbox kill failed"),
+    }
+}
+
+/// A way into one running machine.
+pub(crate) struct Envd<'a> {
+    client: &'a reqwest::Client,
+    url: &'a str,
+    machine: String,
+    token: String,
+}
+
+pub(crate) async fn connect<'a>(client: &'a reqwest::Client, config: &'a Config, key: &str, machine: String) -> Result<Envd<'a>> {
+    let response = client
+        .get(format!("{}/sandboxes/{machine}", config.api_url))
+        .header("X-API-Key", key)
+        .timeout(Duration::from_secs(15))
+        .send()
+        .await
+        .map_err(|_| refused(None))?;
+    if response.status().as_u16() == 404 {
+        return Err(Error(StatusCode::CONFLICT, "This sandbox is no longer running".into()));
+    }
+    if !response.status().is_success() {
+        return Err(refused(Some(response.status().as_u16())));
+    }
+    let body: Value = response.json().await.map_err(|_| refused(None))?;
+    let token = body["envdAccessToken"].as_str().unwrap_or_default().to_owned();
+    Ok(Envd {
+        client,
+        url: &config.envd_url,
+        machine,
+        token,
+    })
+}
+
+impl Envd<'_> {
+    fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        self.client
+            .request(method, format!("{}{path}", self.url))
+            .header("E2b-Sandbox-Id", &self.machine)
+            .header("E2b-Sandbox-Port", ENVD_PORT.to_string())
+            .header("X-Access-Token", &self.token)
+    }
+
+    pub async fn run(&self, command: &str, cwd: Option<&str>, seconds: u64) -> Result<Output> {
+        let mut process = json!({"cmd": "/bin/bash", "args": ["-lc", command]});
+        if let Some(cwd) = cwd.filter(|cwd| !cwd.is_empty()) {
+            process["cwd"] = json!(cwd);
+        }
+        let started = std::time::Instant::now();
+        let response = self
+            .request(reqwest::Method::POST, "/process.Process/Start")
+            .header("Content-Type", "application/connect+json")
+            .header("Connect-Protocol-Version", "1")
+            .header("Connect-Timeout-Ms", (seconds * 1000).to_string())
+            .body(frame(&json!({"process": process, "stdin": false})))
+            .timeout(Duration::from_secs(seconds + 5))
+            .send()
+            .await
+            .map_err(|_| refused(None))?;
+        if !response.status().is_success() {
+            return Err(refused(Some(response.status().as_u16())));
+        }
+        let mut raw = Vec::new();
+        let mut stream = response.bytes_stream();
+        let mut cut = false;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| bad("The command did not finish in time"))?;
+            if raw.len() + chunk.len() > 4 * MAX_OUTPUT {
+                cut = true;
+                break;
+            }
+            raw.extend_from_slice(&chunk);
+        }
+        let mut output = collect(&frames(&raw));
+        output.truncated |= cut;
+        if output.exit_code.is_none()
+            && let Some(why) = output.error.take()
+        {
+            return Err(bad(&format!("The command did not finish: {why}")));
+        }
+        output.duration_ms = started.elapsed().as_millis() as u64;
+        Ok(output)
+    }
+
+    pub async fn read(&self, path: &str) -> Result<Bytes> {
+        let response = self
+            .request(reqwest::Method::GET, "/files")
+            .query(&[("path", path)])
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|_| refused(None))?;
+        match response.status().as_u16() {
+            200 => {}
+            404 => return Err(Error(StatusCode::NOT_FOUND, "File not found".into())),
+            400 => return Err(bad("That path is a folder")),
+            status => return Err(refused(Some(status))),
+        }
+        let mut body = Vec::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| refused(None))?;
+            if body.len() + chunk.len() > MAX_FILE {
+                return Err(bad("File is larger than 5 MB"));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body.into())
+    }
+
+    pub async fn write(&self, path: &str, body: Bytes) -> Result<String> {
+        let response = self
+            .request(reqwest::Method::POST, "/files")
+            .query(&[("path", path)])
+            .header("Content-Type", "application/octet-stream")
+            .body(body)
+            .timeout(Duration::from_secs(60))
+            .send()
+            .await
+            .map_err(|_| refused(None))?;
+        if !response.status().is_success() {
+            return Err(refused(Some(response.status().as_u16())));
+        }
+        let written: Value = response.json().await.unwrap_or_default();
+        Ok(written[0]["path"].as_str().unwrap_or(path).to_owned())
+    }
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Output {
+    pub stdout: String,
+    pub stderr: String,
+    pub exit_code: Option<i64>,
+    pub truncated: bool,
+    pub duration_ms: u64,
+    #[serde(skip)]
+    error: Option<String>,
+}
+
+/// One message of a Connect stream: a flag byte, the length, then JSON.
+fn frame(payload: &Value) -> Vec<u8> {
+    let body = payload.to_string().into_bytes();
+    let mut out = vec![0];
+    out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    out.extend_from_slice(&body);
+    out
+}
+
+fn frames(mut bytes: &[u8]) -> Vec<(u8, Value)> {
+    let mut out = Vec::new();
+    while bytes.len() >= 5 {
+        let length = u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]) as usize;
+        let Some(body) = bytes.get(5..5 + length) else { break };
+        out.push((bytes[0], serde_json::from_slice(body).unwrap_or(Value::Null)));
+        bytes = &bytes[5 + length..];
+    }
+    out
+}
+
+fn collect(frames: &[(u8, Value)]) -> Output {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let mut output = Output::default();
+    for (flags, value) in frames {
+        // The closing frame carries the stream's own error, not the program's.
+        if flags & 2 != 0 {
+            output.error = value["error"]["message"].as_str().map(str::to_owned);
+            continue;
+        }
+        let event = &value["event"];
+        for (field, buffer) in [("stdout", &mut out), ("stderr", &mut err)] {
+            if let Some(data) = event["data"][field]
+                .as_str()
+                .and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok())
+            {
+                let room = MAX_OUTPUT.saturating_sub(buffer.len());
+                output.truncated |= data.len() > room;
+                buffer.extend_from_slice(&data[..data.len().min(room)]);
+            }
+        }
+        if let Some(end) = event.get("end") {
+            // A zero exit code is left out of the JSON.
+            output.exit_code = end["exitCode"].as_i64().or(Some(0));
+        }
+    }
+    output.stdout = String::from_utf8_lossy(&out).into_owned();
+    output.stderr = String::from_utf8_lossy(&err).into_owned();
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(value: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(value)
+    }
+
+    #[test]
+    fn reads_a_process_stream() {
+        let mut raw = Vec::new();
+        for event in [
+            json!({"event": {"start": {"pid": 1}}}),
+            json!({"event": {"data": {"stdout": text(b"hi\n")}}}),
+            json!({"event": {"data": {"stderr": text(b"err\n")}}}),
+            json!({"event": {"end": {"exitCode": 3}}}),
+        ] {
+            raw.extend(frame(&event));
+        }
+        let output = collect(&frames(&raw));
+        assert_eq!((output.stdout.as_str(), output.stderr.as_str(), output.exit_code), ("hi\n", "err\n", Some(3)));
+        assert_eq!(collect(&frames(&frame(&json!({"event": {"end": {"exited": true}}})))).exit_code, Some(0));
+    }
+
+    #[test]
+    fn reports_a_stream_error_and_caps_output() {
+        let mut end = frame(&json!({"error": {"message": "no such folder"}}));
+        end[0] = 2;
+        assert_eq!(collect(&frames(&end)).error.as_deref(), Some("no such folder"));
+        let big = frame(&json!({"event": {"data": {"stdout": text(&vec![b'a'; MAX_OUTPUT + 10])}}}));
+        let output = collect(&frames(&big));
+        assert_eq!(output.stdout.len(), MAX_OUTPUT);
+        assert!(output.truncated);
+    }
+}

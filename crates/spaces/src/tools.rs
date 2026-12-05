@@ -1,0 +1,283 @@
+//! What Tara can do with the person's own Spaces. A chat has no system prompt, so the descriptions carry the
+//! guidance. Opening a door and inviting people change who can see things, so the person says yes first.
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tara_db::{Error, StatusCode};
+use uuid::Uuid;
+
+use crate::{
+    Spaces,
+    data::{self, Space},
+    rules::{Action, Door, Standing},
+};
+
+const MAX_PAGE_CHARS: usize = 60_000;
+
+pub struct Spec {
+    /// The tool's name in a chat.
+    pub name: &'static str,
+    /// Its name in the Spaces app's actions: `tara spaces <action>`.
+    pub action: &'static str,
+    pub description: &'static str,
+    pub input_schema: Value,
+    /// The person says yes first.
+    pub ask_first: bool,
+}
+
+fn object(properties: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
+}
+
+fn spec(name: &'static str, action: &'static str, description: &'static str, input_schema: Value) -> Spec {
+    Spec {
+        name,
+        action,
+        description,
+        input_schema,
+        ask_first: false,
+    }
+}
+
+const OWNER: Standing = Standing {
+    signed_in: true,
+    owner: true,
+    member: false,
+    member_uploads: false,
+    link: false,
+};
+
+impl Spaces {
+    pub fn specs(&self) -> Vec<Spec> {
+        let space = json!({"type": "string", "description": "The Space's address (slug), from list_spaces."});
+        let name = json!({"type": "string", "maxLength": 80});
+        let summary = json!({"type": "string", "maxLength": 300});
+        let welcome = json!({"type": "string", "maxLength": 2000, "description": "What visitors read first."});
+        let mut specs = vec![
+            spec("list_spaces", "list", "List the person's Spaces.", object(json!({}), &[])),
+            spec(
+                "create_space",
+                "create",
+                "Make a new Space: a place that holds files and pages that the person can share, such as a photo wall, a shop's page or a club's documents. It starts private. The person finds it in the Spaces app in Orbit, beside the chat; it has no web address of its own yet, so do not give a link.",
+                object(
+                    json!({"name": name, "slug": {"type": "string"}, "summary": summary, "welcome": welcome}),
+                    &["name"],
+                ),
+            ),
+            spec(
+                "read_space",
+                "read",
+                "Read one of the person's Spaces: its text, settings, buttons, invited people and newest files.",
+                object(json!({"space": space}), &["space"]),
+            ),
+            spec(
+                "update_space",
+                "update",
+                "Change a Space's name, summary, welcome text or quick-action buttons. A button opens one of its files; send the whole list of buttons.",
+                object(
+                    json!({"space": space, "name": name, "summary": summary, "welcome": welcome, "actions": {"type": "array", "maxItems": 6, "items": object(
+                        json!({"kind": {"const": "file"}, "label": {"type": "string", "maxLength": 40}, "fileId": {"type": "string", "format": "uuid"}}),
+                        &["kind", "label", "fileId"],
+                    )}}),
+                    &["space"],
+                ),
+            ),
+            Spec {
+                ask_first: true,
+                ..spec(
+                    "set_space_access",
+                    "access",
+                    "Change who can get into a Space, and who may upload. door: private (the owner only), link (anyone with the share link), members (invited emails only) or public (anyone, listed in Explore). Only invited people can ever be allowed to upload. Say plainly what will become visible, and to whom, before calling.",
+                    object(
+                        json!({
+                            "space": space,
+                            "door": {"enum": ["private", "link", "members", "public"]},
+                            "uploadsFrom": {"enum": ["nobody", "invited"]},
+                            "uploadsSeenBy": {"enum": ["owner", "everyone"]},
+                            "uploadsApproval": {"type": "boolean"},
+                            "invite": {"type": "array", "maxItems": 20, "items": object(
+                                json!({"email": {"type": "string"}, "canUpload": {"type": "boolean"}}),
+                                &["email"],
+                            )},
+                        }),
+                        &["space"],
+                    ),
+                )
+            },
+        ];
+        if self.storing() {
+            specs.push(spec(
+                "write_space_page",
+                "write-page",
+                "Write a text page (Markdown) in a Space: a menu, a price list, opening hours, rules. A page with the same title is replaced.",
+                object(
+                    json!({"space": space, "title": {"type": "string", "maxLength": 100}, "markdown": {"type": "string", "maxLength": MAX_PAGE_CHARS}}),
+                    &["space", "title", "markdown"],
+                ),
+            ));
+        }
+        specs
+    }
+
+    /// Runs one of `specs` for the person whose chat it is. The error is a sentence for the model.
+    pub async fn call(&self, account: Uuid, name: &str, arguments: Value, once: &str) -> Result<Value, String> {
+        self.run(account, name, arguments, once).await.map_err(|error: Error| error.1)
+    }
+
+    /// The same, keeping the status, for callers that answer over HTTP.
+    pub async fn run(&self, account: Uuid, name: &str, arguments: Value, once: &str) -> tara_db::Result<Value> {
+        match name {
+            "list_spaces" => Ok(json!({"spaces": data::mine(&self.db, account, false).await?})),
+            "create_space" => {
+                let new: data::New = parse(arguments)?;
+                let space = data::create(&self.db, account, new, Some(once)).await?;
+                Ok(json!({"space": space.summary()}))
+            }
+            "read_space" => {
+                let input: One = parse(arguments)?;
+                let space = data::owned(&self.db, &input.space, account).await?;
+                self.read_for_owner(&space).await
+            }
+            "update_space" => {
+                let input: Update = parse(arguments)?;
+                let change = data::Change {
+                    name: input.name,
+                    summary: input.summary,
+                    welcome: input.welcome,
+                    actions: input.actions,
+                    ..Default::default()
+                };
+                let space = data::update(&self.db, account, &input.space, change).await?;
+                self.read_for_owner(&space).await
+            }
+            "set_space_access" => {
+                let input: Access = parse(arguments)?;
+                let space = data::owned(&self.db, &input.space, account).await?;
+                // People first: the door opens only once everything else went through.
+                for person in &input.invite {
+                    data::invite(&self.db, &space, &person.email, person.can_upload).await?;
+                }
+                let change = data::Change {
+                    door: input.door,
+                    uploads_from: input.uploads_from,
+                    uploads_seen_by: input.uploads_seen_by,
+                    uploads_approval: input.uploads_approval,
+                    ..Default::default()
+                };
+                let space = data::update(&self.db, account, &input.space, change).await?;
+                self.read_for_owner(&space).await
+            }
+            "write_space_page" => {
+                let input: Page = parse(arguments)?;
+                self.write_page(account, input, once).await
+            }
+            _ => Err(Error(StatusCode::NOT_FOUND, "There is no such tool.".into())),
+        }
+    }
+
+    async fn read_for_owner(&self, space: &Space) -> tara_db::Result<Value> {
+        let mut view = data::view(&self.db, space, OWNER).await?;
+        let (files, more) = data::files(&self.db, space, OWNER, Some(space.owner), None).await?;
+        view["files"] = files
+            .iter()
+            .map(|file| json!({"fileId": file.id, "name": file.name, "type": file.content_type, "state": file.state, "by": file.by}))
+            .collect();
+        view["moreFiles"] = json!(more);
+        view["members"] = serde_json::to_value(data::members(&self.db, space).await?).unwrap_or_default();
+        // The key opens the door; the model has no use for it.
+        if let Some(settings) = view["settings"].as_object_mut() {
+            settings.remove("linkKey");
+        }
+        Ok(view)
+    }
+
+    async fn write_page(&self, account: Uuid, input: Page, once: &str) -> tara_db::Result<Value> {
+        let space = data::owned(&self.db, &input.space, account).await?;
+        if input.markdown.chars().count() > MAX_PAGE_CHARS {
+            return Err(tara_db::bad("That page is too long"));
+        }
+        let title = input.title.replace(['/', '\\'], " ");
+        let name = format!("{}.md", title.trim());
+        let file = self.add_file(&space, OWNER, account, &name, input.markdown.as_bytes(), Some(once)).await?;
+        // The older page with this title gives way, and buttons follow the new one.
+        let older: Vec<Uuid> = sqlx::query_scalar(
+            "UPDATE core.space_file SET state = 'removed', removed_by = $3
+             WHERE space_id = $1 AND uploader_id = $3 AND name = $2 AND id <> $4 AND state IN ('shown', 'hidden') RETURNING id",
+        )
+        .bind(space.id)
+        .bind(&file.name)
+        .bind(account)
+        .bind(file.id)
+        .fetch_all(&self.db)
+        .await?;
+        if space.actions.iter().any(|Action::File { file_id, .. }| older.contains(file_id)) {
+            let actions = space
+                .actions
+                .iter()
+                .cloned()
+                .map(|Action::File { label, file_id }| Action::File {
+                    label,
+                    file_id: if older.contains(&file_id) { file.id } else { file_id },
+                })
+                .collect();
+            data::update(
+                &self.db,
+                account,
+                &space.slug,
+                data::Change {
+                    actions: Some(actions),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+        Ok(json!({"fileId": file.id, "name": file.name, "replaced": !older.is_empty()}))
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> tara_db::Result<T> {
+    serde_json::from_value(arguments).map_err(|error| tara_db::bad(&format!("Invalid arguments: {error}")))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct One {
+    space: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Update {
+    space: String,
+    name: Option<String>,
+    summary: Option<String>,
+    welcome: Option<String>,
+    actions: Option<Vec<Action>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Access {
+    space: String,
+    door: Option<Door>,
+    uploads_from: Option<String>,
+    uploads_seen_by: Option<String>,
+    uploads_approval: Option<bool>,
+    #[serde(default)]
+    invite: Vec<Invitee>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Invitee {
+    email: String,
+    #[serde(default)]
+    can_upload: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    space: String,
+    title: String,
+    markdown: String,
+}

@@ -1,6 +1,6 @@
 use sqlx::PgPool;
 use tara_db::StatusCode;
-use tara_wallet::{FREE_WEEKLY, balance, grant, hold, refund, refund_stale, settle};
+use tara_wallet::{FREE_WEEKLY, balance, charge_in, grant, hold, refund, refund_stale, settle};
 use uuid::Uuid;
 
 async fn account(db: &PgPool) -> Uuid {
@@ -110,4 +110,28 @@ async fn a_dead_request_is_refunded_and_the_ledger_cannot_be_edited() {
         .await
         .unwrap();
     assert_eq!(sum, 100, "the ledger adds up to the balance");
+}
+
+#[tokio::test]
+async fn a_fixed_price_takes_paid_credit_once_with_what_it_bought() {
+    let Some(db) = tara_db::testing::pool().await else { return };
+    let user = account(&db).await;
+    let charge = async |key: &str, keep: bool| {
+        let mut tx = db.begin().await.unwrap();
+        let fresh = charge_in(&mut tx, user, 300, key, "server_term").await;
+        if keep && fresh.is_ok() {
+            tx.commit().await.unwrap();
+        }
+        fresh.map_err(|error| error.0)
+    };
+    // Free credit never pays.
+    assert_eq!(charge("a", true).await, Err(StatusCode::PAYMENT_REQUIRED));
+    grant(&db, user, 500, "g", "test").await.unwrap();
+    // A caller that rolls back has charged nothing, and may use the key again.
+    assert_eq!(charge("a", false).await, Ok(true));
+    assert_eq!(balances(&db, user).await, (FREE_WEEKLY, 500));
+    assert_eq!(charge("a", true).await, Ok(true));
+    assert_eq!(charge("a", true).await, Ok(false));
+    assert_eq!(balances(&db, user).await, (FREE_WEEKLY, 200));
+    assert_eq!(charge("b", true).await, Err(StatusCode::PAYMENT_REQUIRED));
 }
