@@ -1,4 +1,6 @@
 [advisories]
-# rsa (timing side channel, no fixed release) is listed in Cargo.lock through sqlx's MySQL driver, which we do
-# not enable, so it is never compiled. Check with `cargo tree -i rsa --target all`; remove this if that prints a tree.
-ignore = ["RUSTSEC-2023-0071"]
+# Both are listed in Cargo.lock only through sqlx drivers we do not enable, so neither is ever compiled:
+# - rsa (timing side channel, no fixed release), through sqlx's MySQL driver: `cargo tree -i rsa --target all`
+# - libsqlite3-sys (C SQLite CVE), through sqlx's SQLite driver: `cargo tree -i libsqlite3-sys --target all`
+# Remove an entry if its command prints a tree.
+ignore = ["RUSTSEC-2023-0071", "RUSTSEC-2026-0459"]

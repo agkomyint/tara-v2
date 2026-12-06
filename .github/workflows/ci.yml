@@ -20,6 +20,7 @@ env:
   CARGO_INCREMENTAL: "0" # nothing to reuse between runs; skipping it builds faster
 
 jobs:
+  # The TypeScript side is split three ways because together it takes longer than 2 minutes.
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -32,22 +33,86 @@ jobs:
       - run: bun run --filter '*' lint
       - run: bun run --filter '*' typecheck
       - run: bun test packages services/api/test apps/cli/test apps/web/test apps/hq/test
-      - run: bun run --filter '*' build
       - run: bun audit
+
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            next-web-${{ hashFiles('bun.lock') }}-
+            next-web-
+      - run: timeout 95 bun run --filter web build # stops early on a cold cache so it can still be saved
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/web/.next/cache
+          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+
+  apps-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/hq/.next/cache
+          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            next-hq-${{ hashFiles('bun.lock') }}-
+            next-hq-
+      - run: timeout 95 bun run --filter hq --filter '@tara/desktop' build
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/hq/.next/cache
+          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
 
   core-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # A key per run, restored from the newest one before it: a cache is never updated in place, so one key
+      # would keep its first, half-built contents forever. Saved from main only; pull requests read main's.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          cache-on-failure: true
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            rust-lint-${{ hashFiles('Cargo.lock') }}-
+            rust-lint-
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
-      # A cold cache cannot build in 2 minutes. Stopping at 80 seconds fails the job but still saves what was built,
+      # A cold cache cannot build in 2 minutes. Stopping early fails the job but leaves time to save what was built,
       # so the next run starts further on; once the cache is warm this finishes well inside the limit.
-      - run: timeout 80 cargo clippy --all-targets --locked -- -D warnings
+      - run: timeout 75 cargo clippy --all-targets --locked -- -D warnings
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
 
   core-test:
     runs-on: ubuntu-latest
@@ -70,12 +135,31 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      # A key per run, restored from the newest one before it: a cache is never updated in place, so one key
+      # would keep its first, half-built contents forever. Saved from main only; pull requests read main's.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          cache-on-failure: true
-      # Built first under its own limit, for the same reason as clippy above.
-      - run: timeout 80 cargo test --locked --no-run
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          restore-keys: |
+            rust-test-${{ hashFiles('Cargo.lock') }}-
+            rust-test-
+      # Built first under its own limit, for the same reason as clippy above (the containers take 15 seconds).
+      - run: timeout 60 cargo test --locked --no-run
       - run: cargo test --locked
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
 
   security:
     runs-on: ubuntu-latest
