@@ -42,6 +42,8 @@ export function loadSettings(): GfxSettings {
 
 export interface Graphics {
   settings: GfxSettings;
+  /** The post-processing pipeline (photo mode borrows it for focus, grain and colour). */
+  pipe: DefaultRenderingPipeline;
   apply(patch?: Partial<GfxSettings>): void;
 }
 
@@ -88,6 +90,7 @@ export function setupGraphics(scene: Scene, engine: Engine, camera: Camera, sky:
   const settings = loadSettings();
   const gfx: Graphics = {
     settings,
+    pipe,
     apply(patch) {
       Object.assign(settings, patch);
       sky.sun.shadowEnabled = settings.shadows;

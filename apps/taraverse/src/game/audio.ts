@@ -36,6 +36,7 @@ export class GameAudio {
   private ctx!: AudioContext;
   private master!: GainNode;
   private lowpass!: BiquadFilterNode;
+  private tap: MediaStreamAudioDestinationNode | undefined;
   private musicBus!: GainNode;
   private oceanGain!: GainNode;
   private windGain!: GainNode;
@@ -462,5 +463,15 @@ export class GameAudio {
       src.connect(g).connect(this.master);
       src.start();
     });
+  }
+
+  /** The game's sound as a stream, for recording a video (none until the sound has started). */
+  recordStream(): MediaStream | undefined {
+    if (!this.ctx) return undefined;
+    if (!this.tap) {
+      this.tap = this.ctx.createMediaStreamDestination();
+      this.lowpass.connect(this.tap);
+    }
+    return this.tap.stream;
   }
 }

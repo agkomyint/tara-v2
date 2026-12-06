@@ -23,7 +23,15 @@ const FEET = HALF + RADIUS; // centre -> feet
 const HEIGHT = FEET * 2;
 
 /** The boy: a kinematic capsule driven by Rapier's character controller, with wading and swimming. */
+/** On-foot camera views (V): close, wide, over the shoulder, through the eyes. */
+export type FootView = "near" | "far" | "shoulder" | "first";
+const FOOT_VIEWS: FootView[] = ["near", "far", "shoulder", "first"];
+
 export class Player {
+  view: FootView = "near";
+  /** When a studio camera is live, movement follows this heading (the gameplay camera's alpha) instead. */
+  controlAlpha: number | null = null;
+  private lastDrag = -10;
   readonly mesh: Mesh;
   readonly camera: ArcRotateCamera;
   readonly pos: Vector3;
@@ -77,6 +85,9 @@ export class Player {
     this.camera.panningSensibility = 0;
     this.camera.minZ = 0.4;
     this.camera.maxZ = 200000; // the whole island is in view from the summits
+    canvas.addEventListener("pointermove", (e) => {
+      if (e.buttons) this.lastDrag = performance.now() / 1000;
+    });
     this.mesh.position.copyFrom(this.pos);
     onRebase((dx, dz) => {
       for (const v of [this.pos, this.spawn, this.camera.target]) {
@@ -112,7 +123,8 @@ export class Player {
     // Wade when shallow, swim once the water reaches the chest.
     this.swimming = this.submerged > 0.7;
 
-    const fwd = this.pos.subtract(this.camera.position);
+    const ca = this.controlAlpha;
+    const fwd = ca === null ? this.pos.subtract(this.camera.position) : new Vector3(-Math.cos(ca), 0, -Math.sin(ca));
     fwd.y = 0;
     fwd.normalize();
     const right = new Vector3(fwd.z, 0, -fwd.x);
@@ -166,7 +178,56 @@ export class Player {
     this.body.setNextKinematicTranslation(this.pos);
     this.mesh.position.copyFrom(this.pos);
     this.character.update(dt, { speed: Math.hypot(this.vel.x, this.vel.z), running: this.input.run, grounded: this.grounded, swimming: this.swimming, vy: this.vel.y });
-    this.camera.target = Vector3.Lerp(this.camera.target, this.pos.add(new Vector3(0, 0.5, 0)), Math.min(1, dt * 12));
+    this.aim(dt, right, moving && y > 0);
+  }
+
+  /** Where the camera looks for the current view, plus the drift behind you and the wider view when running. */
+  private aim(dt: number, right: Vector3, forward: boolean): void {
+    const c = this.camera;
+    const v = this.view;
+    const goal = this.pos.add(new Vector3(0, v === "first" ? 0.5 : v === "shoulder" ? 0.62 : 0.5, 0));
+    if (v === "shoulder") goal.addInPlace(right.scale(0.55));
+    if (v === "first") goal.addInPlace(new Vector3(Math.sin(this.mesh.rotation.y), 0, Math.cos(this.mesh.rotation.y)).scale(0.12));
+    c.target = Vector3.Lerp(c.target, goal, Math.min(1, dt * (v === "first" ? 30 : 12)));
+    if (this.controlAlpha !== null) return;
+    // Not steering the camera for a while and walking on: it swings round behind you, slowly.
+    if (forward && v !== "first" && performance.now() / 1000 - this.lastDrag > 2.5) {
+      const yaw = this.mesh.rotation.y;
+      const behind = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+      let d = behind - c.alpha;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      c.alpha += d * Math.min(1, dt * 0.9);
+    }
+    const speed = Math.hypot(this.vel.x, this.vel.z);
+    const fov = 0.8 + (this.input.run && speed > 3 && v !== "first" ? 0.09 : 0);
+    c.fov += (fov - c.fov) * Math.min(1, dt * 3);
+  }
+
+  /** Next on-foot view (V). */
+  cycleView(): FootView {
+    this.view = FOOT_VIEWS[(FOOT_VIEWS.indexOf(this.view) + 1) % FOOT_VIEWS.length]!;
+    this.applyView();
+    return this.view;
+  }
+
+  /** Camera limits and distance for the current on-foot view. */
+  applyView(): void {
+    const c = this.camera;
+    const L: Record<FootView, [number, number, number, number, number]> = {
+      // radius, lower, upper, lowest beta, highest beta
+      near: [6.5, 3, 22, 0.25, 1.55],
+      far: [13, 6, 32, 0.25, 1.5],
+      shoulder: [2.4, 1.6, 4, 0.35, 1.75],
+      first: [0.15, 0.1, 0.2, 0.15, 2.9],
+    };
+    const [r, lo, hi, b0, b1] = L[this.view];
+    c.lowerRadiusLimit = lo;
+    c.upperRadiusLimit = hi;
+    c.lowerBetaLimit = b0;
+    c.upperBetaLimit = b1;
+    c.radius = r;
+    c.minZ = this.view === "first" ? 0.05 : 0.4;
+    this.character.root.setEnabled(!this.driving && this.view !== "first");
   }
 
   setDriving(on: boolean): void {
@@ -174,9 +235,7 @@ export class Player {
     this.character.root.setEnabled(!on);
     this.collider.setEnabled(!on);
     this.vel.setAll(0);
-    this.camera.radius = on ? 6 : 9;
-    this.camera.upperRadiusLimit = on ? 16 : 22;
-    this.camera.lowerRadiusLimit = on ? 4 : 3;
+    if (!on) this.applyView();
   }
 
   teleport(p: Vector3): void {

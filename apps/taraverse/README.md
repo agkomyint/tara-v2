@@ -26,6 +26,18 @@ power, history, brains), Y time speed. Gaps: one browser, no server; time stops 
 fights back and guards do nothing yet; your look does not change with the body; the model endpoint must allow
 calls from a browser (CORS).
 
+## Cameras (built, a first version)
+
+On foot, V cycles close, wide, over the shoulder and first person (in a car V cycles the car's views); the camera
+swings back behind you when you walk on without steering it, and widens a little when you run. **P** is photo mode
+(`src/game/cinema/photo.ts`): the world stops, the camera flies free within 120 m, and the panel sets lens, depth of
+field, light, colour filters, the time of day and a pose; Enter saves a PNG. **K** is the camera studio
+(`studio.ts`): place up to nine cameras (tripod, tracking, mounted, orbit, drone; lens and handheld sway each),
+saved in this browser (`taraverse.cams.v1`). 1–9 cut live, 0 is your own view, Shift+1–9 places one, an auto
+director cuts between them, and **F8** records the picture and the game's sound to a video file (MP4 where the
+browser can, else WebM). Gaps: no instant replay, no split screen of several cameras at once, no camera roll or
+paths between points, and the HTML (cinema bars, panels) is not in recordings.
+
 It is **not** a workspace of this repository yet, so the root install, the checks and CI leave it alone.
 Babylon.js, Rapier and Vite. The scripts are in `package.json`.
 The story builder (`src/game/story.ts`, `campaign.ts`, missions in `src/game/missions/`, see `_template.ts`) and

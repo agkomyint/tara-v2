@@ -15,6 +15,8 @@ import { ChaseCamera } from "./game/vehicles/chase-camera";
 import { Speedo } from "./game/vehicles/speedo";
 import { Campaign } from "./game/campaign";
 import { Director } from "./game/cinema/director";
+import { PhotoMode } from "./game/cinema/photo";
+import { Studio } from "./game/cinema/studio";
 import { MISSIONS } from "./game/missions";
 import { Story } from "./game/story";
 import { GameAudio } from "./game/audio";
@@ -202,7 +204,9 @@ function keepCameraAboveGround(): void {
   }
 }
 window.addEventListener("keydown", (e) => {
-  if (e.code === "KeyV" && driving && !e.repeat) chase.cycle();
+  if (e.code !== "KeyV" || e.repeat || busy()) return;
+  if (driving) chase.cycle();
+  else life.toast(`View: ${{ near: "close", far: "wide", shoulder: "over the shoulder", first: "through your eyes" }[player.cycleView()]}`);
 });
 window.addEventListener("keydown", (e) => {
   if (e.code !== "KeyG" || e.repeat || driving || busy()) return;
@@ -351,8 +355,48 @@ const cine = new Director(player.camera, canvas, input, audio, vehicles, {
     if (driving) chase.attach(car);
   },
 });
-/** Story or cutscene running: gameplay keys wait. */
-const busy = () => story.busy || cine.active;
+/** Hands the camera back to the game after photo mode or a studio camera; true if the car's camera set it. */
+function cameraBack(): boolean {
+  if (driving) chase.attach(car);
+  else player.applyView();
+  return driving;
+}
+const studio = new Studio(player.camera, canvas, {
+  subject: () => (driving ? { pos: car.pos.clone(), yaw: car.yaw } : { pos: player.pos.clone(), yaw: player.mesh.rotation.y }),
+  reset: cameraBack,
+  letterbox: (on) => cine.letterbox(on),
+  sound: () => audio.recordStream(),
+  toast: (t) => life.toast(t),
+});
+const photo = new PhotoMode(player.camera, gfx, engine, input, canvas, {
+  you: () => (driving ? car.pos.clone() : player.pos.clone()),
+  pose: (g) => player.character.setGesture(g),
+  hideYou: (h) => player.character.root.setEnabled(!h && !driving && player.view !== "first"),
+  reset: cameraBack,
+  toast: (t) => life.toast(t),
+});
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || story.busy || cine.active || travelling) return;
+  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+  if (e.code === "KeyP") {
+    if (!photo.active && studio.isLive) studio.cut(-1, false);
+    photo.toggle();
+  }
+  if (photo.active) return;
+  if (e.code === "KeyK") studio.togglePanel();
+  if (e.code === "F8") {
+    e.preventDefault();
+    studio.toggleRecord();
+  }
+  const d = /^Digit(\d)$/.exec(e.code);
+  if (d) {
+    const n = Number(d[1]);
+    if (e.shiftKey && n > 0) studio.place(n - 1);
+    else studio.cut(n - 1);
+  }
+});
+/** Story, cutscene or photo mode running: gameplay keys wait. */
+const busy = () => story.busy || cine.active || photo.active;
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyN") audio.toggleMusic();
   if (e.code === "KeyY") sim.speed = [1, 10, 60, 600].find((s) => s > sim.speed) ?? 1;
@@ -364,15 +408,16 @@ let stepAcc = 0;
 const speedo = new Speedo();
 scene.onBeforeRenderObservable.add(() => {
   const raw = Math.min(engine.getDeltaTime() / 1000, 1 / 30);
-  const dt = raw * cine.timeScale; // slow motion in cutscenes
+  const dt = photo.active ? 0 : raw * cine.timeScale; // slow motion in cutscenes, stopped in photo mode
   clock += dt;
   if (!travelling) recentre();
+  player.controlAlpha = studio.gameAlpha;
   player.update(dt);
   // The world's clock drives the sky.
   sim.playerAt = { x: player.pos.x + origin.x, z: player.pos.z + origin.z };
-  sim.advance(raw);
+  if (!photo.active) sim.advance(raw);
   sky.speed = 0;
-  sky.setTime(sim.hour);
+  sky.setTime(photo.hour ?? sim.hour);
   const me = sim.me;
   if (me && sleeping() && (me.energy >= 99 || me.hunger < 8)) setSleep(false);
   bodies.update(dt, player.pos);
@@ -397,7 +442,7 @@ scene.onBeforeRenderObservable.add(() => {
   if (driving) {
     player.pos.copyFrom(car.pos);
     chase.lookBack = input.down("KeyC");
-    if (!cine.active) chase.update(dt);
+    if (!cine.active && !studio.isLive && !photo.active) chase.update(dt);
     if (car.pos.y < Math.min(-40, heightAt(car.pos.x, car.pos.z) - 30)) {
       const at = car.pos;
       const r = nearestRoad(at.x + origin.x, at.z + origin.z, 400);
@@ -405,7 +450,7 @@ scene.onBeforeRenderObservable.add(() => {
       car.respawnAt(l.x, Math.max(heightAt(l.x, l.z), 0) + 0.8, l.z, r ? Math.atan2(r.dx, r.dz) : car.yaw);
     }
   }
-  if (!driving && !cine.active) keepCameraAboveGround(); // the chase camera keeps itself above the ground
+  if (!driving && !cine.active && !studio.isLive && !photo.active) keepCameraAboveGround(); // the chase camera keeps itself above the ground
   speedo.update(driving ? car : undefined, chase.view, vehicles.assists.name);
   world.update(player.pos);
   distant.update(player.pos, world.coveredRect());
@@ -438,6 +483,10 @@ scene.onBeforeRenderObservable.add(() => {
     player.vel.y,
   );
 
+  photo.update(raw);
+  if (cine.active) {
+    if (studio.isLive) studio.cut(-1, false);
+  } else if (!photo.active) studio.update(raw);
   cine.update(raw); // last: the cutscene camera wins over everything above
   const f = player.pos.subtract(player.camera.position);
   minimap.draw(player.pos.x + origin.x, player.pos.z + origin.z, Math.atan2(f.x, f.z), player.swimming);
@@ -465,7 +514,7 @@ setInterval(() => {
   document.body.appendChild(credit);
 }
 
-(window as unknown as { game: unknown }).game = { sim, bodies, brains, cp: (id: string) => campaign.start(id), sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio };
+(window as unknown as { game: unknown }).game = { sim, bodies, brains, cp: (id: string) => campaign.start(id), sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio, photo, studio };
 const campaign = new Campaign(MISSIONS, story, player, scene, cine, vehicles, travelTo);
 new GameMenu(gfx, sky, input, () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "F2" })), busy, {
   names: [ARCADE.name, REALISTIC.name],
