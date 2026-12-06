@@ -101,17 +101,23 @@ jobs:
           restore-keys: |
             rust-lint-${{ hashFiles('Cargo.lock') }}-
             rust-lint-
-      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. Files the cached
-      # build already saw are dated in the past; only those changed since its commit look new, and their crates rebuild.
+      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. What the cached
+      # build already saw is dated in the past; only what changed since its commit looks new, and its crates rebuild.
       - name: Date files for the cached build
         run: |
-          git ls-files -z | xargs -0 touch -d 2000-01-01
+          # Folders too: a build script watching a folder (crates/db: migrations) reruns when the folder looks new.
+          find . -path ./target -prune -o -path ./.git -prune -o -print0 | xargs -0 touch -h -d 2000-01-01
           base=$(cat target/.commit 2>/dev/null || true)
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git diff -z --name-only "$base" HEAD | xargs -0 -r touch
+            changed=$(git diff --name-only "$base" HEAD)
           else
-            git ls-files -z | xargs -0 touch
+            changed=$(git ls-files)
           fi
+          # A changed file, and the folder that holds it (a file added or removed changes the folder).
+          printf '%s\n' "$changed" | while IFS= read -r file; do
+            if [ -e "$file" ]; then touch -h "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch "$(dirname "$file")"; fi
+          done
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
       # A cold cache cannot build in 2 minutes. Stopping early fails the job but leaves time to save what was built,
@@ -165,17 +171,23 @@ jobs:
           restore-keys: |
             rust-test-${{ hashFiles('Cargo.lock') }}-
             rust-test-
-      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. Files the cached
-      # build already saw are dated in the past; only those changed since its commit look new, and their crates rebuild.
+      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. What the cached
+      # build already saw is dated in the past; only what changed since its commit looks new, and its crates rebuild.
       - name: Date files for the cached build
         run: |
-          git ls-files -z | xargs -0 touch -d 2000-01-01
+          # Folders too: a build script watching a folder (crates/db: migrations) reruns when the folder looks new.
+          find . -path ./target -prune -o -path ./.git -prune -o -print0 | xargs -0 touch -h -d 2000-01-01
           base=$(cat target/.commit 2>/dev/null || true)
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
-            git diff -z --name-only "$base" HEAD | xargs -0 -r touch
+            changed=$(git diff --name-only "$base" HEAD)
           else
-            git ls-files -z | xargs -0 touch
+            changed=$(git ls-files)
           fi
+          # A changed file, and the folder that holds it (a file added or removed changes the folder).
+          printf '%s\n' "$changed" | while IFS= read -r file; do
+            if [ -e "$file" ]; then touch -h "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch "$(dirname "$file")"; fi
+          done
       # Built first under its own limit, for the same reason as clippy above (the containers take 15 seconds).
       - run: timeout 60 cargo test --locked --no-run
       - run: cargo test --locked
