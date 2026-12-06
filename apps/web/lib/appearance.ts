@@ -2,8 +2,12 @@
 
 export const APPEARANCE_KEY = "tara:v2:appearance";
 
-export type AccentId = "default" | "ember" | "blue" | "green" | "violet" | "rose" | "amber";
-export type PaletteId = "cocoa" | "midnight" | "forest" | "dusk" | "ocean" | "clay" | "blossom" | "slate";
+export type AccentId =
+  | "default" | "ember" | "blue" | "green" | "violet" | "rose" | "amber"
+  | "lime" | "cyber" | "plasma" | "gold" | "lava" | "ultraviolet" | "seafoam" | "bloodmoon";
+export type PaletteId =
+  | "cocoa" | "midnight" | "forest" | "dusk" | "ocean" | "clay" | "blossom" | "slate"
+  | "phosphor" | "blueprint" | "vaporwave" | "abyss" | "matcha" | "mars" | "newsprint";
 export type RadiusId = "sharp" | "subtle" | "soft" | "round";
 export type FontId = "default" | "system" | "serif";
 
@@ -11,7 +15,8 @@ export type Appearance = { accent: AccentId; palette: PaletteId; radius: RadiusI
 
 export const DEFAULT_APPEARANCE: Appearance = { accent: "default", palette: "cocoa", radius: "soft", font: "default" };
 
-export type AccentPreset = { id: Exclude<AccentId, "default">; label: string; swatch: string };
+/** `light` is a deeper shade for the light theme, where a neon would be unreadable as text on white. */
+export type AccentPreset = { id: Exclude<AccentId, "default">; label: string; swatch: string; light?: string };
 
 export const ACCENT_PRESETS: AccentPreset[] = [
   { id: "ember", label: "Ember", swatch: "#F0A272" },
@@ -20,6 +25,14 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { id: "violet", label: "Violet", swatch: "#7C6CF0" },
   { id: "rose", label: "Rose", swatch: "#E5638C" },
   { id: "amber", label: "Amber", swatch: "#C88A3D" },
+  { id: "lime", label: "Acid lime", swatch: "#C6FF3D", light: "#4D7A00" },
+  { id: "cyber", label: "Cyber cyan", swatch: "#22E4FF", light: "#0077A0" },
+  { id: "plasma", label: "Plasma", swatch: "#FF3DA5", light: "#C2186F" },
+  { id: "gold", label: "Gold leaf", swatch: "#E2B84B", light: "#8A6810" },
+  { id: "lava", label: "Lava", swatch: "#FF5A1F", light: "#C2410C" },
+  { id: "ultraviolet", label: "Ultraviolet", swatch: "#A066FF", light: "#6A2BD9" },
+  { id: "seafoam", label: "Seafoam", swatch: "#4BE3C1", light: "#0F7A63" },
+  { id: "bloodmoon", label: "Blood moon", swatch: "#E8323F", light: "#A3121F" },
 ];
 
 export type PalettePreset = { id: Exclude<PaletteId, "cocoa">; label: string; swatch: string };
@@ -32,6 +45,17 @@ export const PALETTE_OPTIONS: PalettePreset[] = [
   { id: "clay", label: "Clay", swatch: "linear-gradient(135deg, #17100C 50%, #FAF4ED 50%)" },
   { id: "blossom", label: "Blossom", swatch: "linear-gradient(135deg, #180F14 50%, #FBF3F6 50%)" },
   { id: "slate", label: "Slate", swatch: "linear-gradient(135deg, #101114 50%, #F4F4F5 50%)" },
+];
+
+/** The unexpected ones, shown in their own row. A stripe of the colour each is known for. */
+export const EXOTIC_PALETTES: PalettePreset[] = [
+  { id: "phosphor", label: "Phosphor", swatch: "linear-gradient(135deg, #040A05 42%, #39FF6A 42% 58%, #F0F7EA 58%)" },
+  { id: "blueprint", label: "Blueprint", swatch: "linear-gradient(135deg, #0B2247 42%, #FFFFFF 42% 46%, #0B2247 46% 58%, #EDF3FF 58%)" },
+  { id: "vaporwave", label: "Vaporwave", swatch: "linear-gradient(135deg, #170A2B 38%, #FF4FD8 38% 50%, #2DE2FF 50% 62%, #FFF0FB 62%)" },
+  { id: "abyss", label: "Abyss", swatch: "radial-gradient(circle at 30% 30%, #5EF2FF 0 12%, transparent 13%), linear-gradient(135deg, #02070D 58%, #EEFAFD 58%)" },
+  { id: "matcha", label: "Matcha", swatch: "linear-gradient(135deg, #10140C 42%, #8DB255 42% 58%, #F4F6E7 58%)" },
+  { id: "mars", label: "Mars", swatch: "linear-gradient(135deg, #180B07 42%, #D0532B 42% 58%, #FBEFE7 58%)" },
+  { id: "newsprint", label: "Newsprint", swatch: "linear-gradient(135deg, #1A1814 50%, #F1EBDD 50%)" },
 ];
 
 export const RADIUS_OPTIONS: Array<{ id: RadiusId; label: string; value: string }> = [
@@ -70,7 +94,16 @@ export function foregroundFor(accent: string): string {
 }
 
 const ACCENT_IDS: AccentId[] = ["default", ...ACCENT_PRESETS.map((preset) => preset.id)];
-const PALETTE_IDS: PaletteId[] = ["cocoa", ...PALETTE_OPTIONS.map((preset) => preset.id)];
+const PALETTE_IDS: PaletteId[] = ["cocoa", ...[...PALETTE_OPTIONS, ...EXOTIC_PALETTES].map((preset) => preset.id)];
+
+/** A random look, never the one already chosen. */
+export function surprise(current: Appearance, random = Math.random): Appearance {
+  const pick = <T,>(items: T[], not: T) => {
+    const left = items.filter((item) => item !== not);
+    return left[Math.floor(random() * left.length)];
+  };
+  return { ...current, palette: pick(PALETTE_IDS, current.palette), accent: pick(ACCENT_IDS.slice(1), current.accent) };
+}
 const RADIUS_IDS: RadiusId[] = RADIUS_OPTIONS.map((option) => option.id);
 const FONT_IDS: FontId[] = FONT_OPTIONS.map((option) => option.id);
 
@@ -153,8 +186,11 @@ export function resetStoredAppearance() {
 /** CSS variables for a custom accent, or empty when the themes keep their own. */
 export function accentVariables(id: AccentId): Record<string, string> {
   if (id === "default") return {};
-  const swatch = ACCENT_PRESETS.find((preset) => preset.id === id)?.swatch ?? ACCENT_PRESETS[0].swatch;
-  const foreground = foregroundFor(swatch);
+  const preset = ACCENT_PRESETS.find((each) => each.id === id) ?? ACCENT_PRESETS[0];
+  // light-dark() follows the color-scheme next-themes sets on <html>.
+  const both = (light: string, dark: string) => (light === dark ? dark : `light-dark(${light}, ${dark})`);
+  const swatch = both(preset.light ?? preset.swatch, preset.swatch);
+  const foreground = both(foregroundFor(preset.light ?? preset.swatch), foregroundFor(preset.swatch));
   return {
     "--accent": swatch,
     "--accent-foreground": foreground,
@@ -193,9 +229,9 @@ export function applyAppearance(appearance: Appearance, root: HTMLElement = docu
  * Single-sourced from the tables above; reads the same storage key.
  */
 export function appearanceBootScript(): string {
-  const accents = Object.fromEntries(ACCENT_PRESETS.map((preset) => [preset.id, preset.swatch]));
-  const palettes = PALETTE_OPTIONS.map((preset) => preset.id);
+  const accents = Object.fromEntries(ACCENT_PRESETS.map((preset) => [preset.id, accentVariables(preset.id)]));
+  const palettes = PALETTE_IDS.slice(1);
   const radii = Object.fromEntries(RADIUS_OPTIONS.map((option) => [option.id, option.value]));
   const fonts = Object.fromEntries(FONT_OPTIONS.map((option) => [option.id, option.stack]));
-  return `try{var a=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||"{}"),r=document.documentElement;var accents=${JSON.stringify(accents)};var palettes=${JSON.stringify(palettes)};var radii=${JSON.stringify(radii)};var fonts=${JSON.stringify(fonts)};function fg(h){var m=/^#([0-9a-f]{6})$/i.exec((h||"").trim());if(!m)return"#FFFFFF";var c=[0,2,4].map(function(i){var v=parseInt(m[1].slice(i,i+2),16)/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)});return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2]>0.35?"#2A140B":"#FFFFFF"}if(accents[a.accent]){var f=fg(accents[a.accent]);var v={"--accent":accents[a.accent],"--accent-foreground":f,"--ring":accents[a.accent],"--sidebar-primary":accents[a.accent],"--sidebar-primary-foreground":f,"--sidebar-ring":accents[a.accent],"--chart-1":accents[a.accent]};for(var k in v)r.style.setProperty(k,v[k])}if(palettes.indexOf(a.palette)>=0)r.setAttribute("data-palette",a.palette);if(radii[a.radius])r.style.setProperty("--radius",radii[a.radius]);else r.style.setProperty("--radius","0.5rem");if(fonts[a.font])r.style.setProperty("--font-geist-sans",fonts[a.font])}catch(e){}`;
+  return `try{var a=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_KEY)})||"{}"),r=document.documentElement;var accents=${JSON.stringify(accents)};var palettes=${JSON.stringify(palettes)};var radii=${JSON.stringify(radii)};var fonts=${JSON.stringify(fonts)};var v=accents[a.accent];if(v){for(var k in v)r.style.setProperty(k,v[k])}if(palettes.indexOf(a.palette)>=0)r.setAttribute("data-palette",a.palette);if(radii[a.radius])r.style.setProperty("--radius",radii[a.radius]);else r.style.setProperty("--radius","0.5rem");if(fonts[a.font])r.style.setProperty("--font-geist-sans",fonts[a.font])}catch(e){}`;
 }

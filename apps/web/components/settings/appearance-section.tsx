@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, Dices } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import {
   ACCENT_PRESETS,
   DEFAULT_APPEARANCE,
+  EXOTIC_PALETTES,
   FONT_OPTIONS,
   PALETTE_OPTIONS,
   RADIUS_OPTIONS,
@@ -17,6 +18,7 @@ import {
   resetStoredAppearance,
   setStoredAppearance,
   subscribeAppearance,
+  surprise,
   type AccentId,
   type Appearance,
   type FontId,
@@ -57,19 +59,15 @@ export function AppearanceSection() {
       </div>
     </fieldset>
     <fieldset className={fieldset}>
-      <legend className={legend}>Color theme</legend>
+      <legend className={legend}>Palette</legend>
       <p className={hint}>The full palette behind everything. Cocoa is the Tara default.</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
-          <input type="radio" name="settings-palette" value="cocoa" checked={appearance.palette === "cocoa"} onChange={() => void choose("palette", "cocoa" satisfies PaletteId)} className="sr-only" />
-          <span aria-hidden="true" className="size-8 shrink-0 rounded-lg border border-border" style={{ background: "linear-gradient(135deg, #17110F 50%, #FFFFFF 50%)" }} />
-          <span className="text-[15px] font-medium">Cocoa</span>
-        </label>
-        {PALETTE_OPTIONS.map((preset) => <label key={preset.id} className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
-          <input type="radio" name="settings-palette" value={preset.id} checked={appearance.palette === preset.id} onChange={() => void choose("palette", preset.id)} className="sr-only" />
-          <span aria-hidden="true" className="size-8 shrink-0 rounded-lg border border-border" style={{ background: preset.swatch }} />
-          <span className="text-[15px] font-medium">{preset.label}</span>
-        </label>)}
+        <PaletteCard id="cocoa" label="Cocoa" swatch="linear-gradient(135deg, #17110F 50%, #FFFFFF 50%)" chosen={appearance.palette} onChoose={(id) => choose("palette", id)} />
+        {PALETTE_OPTIONS.map((preset) => <PaletteCard key={preset.id} {...preset} chosen={appearance.palette} onChoose={(id) => choose("palette", id)} />)}
+      </div>
+      <p className={`${hint} pt-2`}>Weird and wonderful: a CRT terminal, an architect&apos;s blueprint, 1980s mall neon, the deep sea, a matcha latte, Martian dust, yesterday&apos;s paper.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {EXOTIC_PALETTES.map((preset) => <PaletteCard key={preset.id} {...preset} chosen={appearance.palette} onChoose={(id) => choose("palette", id)} />)}
       </div>
     </fieldset>
     <fieldset className={fieldset}>
@@ -120,10 +118,19 @@ export function AppearanceSection() {
         <span className="inline-flex min-h-9 flex-1 items-center rounded-lg bg-muted px-3 text-sm text-muted-foreground">Tara answers in your style</span>
       </div>
     </div>
-    <div>
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="accent" size="sm" onClick={() => setStoredAppearance(surprise(appearance))}><Dices aria-hidden="true" />Surprise me</Button>
       <Button type="button" variant="outline" size="sm" disabled={!changed} onClick={reset}>Reset to defaults</Button>
     </div>
   </section>;
+}
+
+function PaletteCard({ id, label, swatch, chosen, onChoose }: { id: PaletteId; label: string; swatch: string; chosen: PaletteId; onChoose: (id: PaletteId) => void }) {
+  return <label className={`flex cursor-pointer items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 ${picked}`}>
+    <input type="radio" name="settings-palette" value={id} checked={chosen === id} onChange={() => onChoose(id)} className="sr-only" />
+    <span aria-hidden="true" className="size-8 shrink-0 rounded-lg border border-border" style={{ background: swatch }} />
+    <span className="text-[15px] font-medium">{label}</span>
+  </label>;
 }
 
 function AccentSwatch({ label, selected, onSelect, swatch }: { label: string; selected: boolean; onSelect: () => void; swatch: string }) {
