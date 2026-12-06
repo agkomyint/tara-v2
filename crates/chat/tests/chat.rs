@@ -215,6 +215,15 @@ async fn setup_waiting(answer_within: Duration) -> Option<Setup> {
         Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
     );
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client, config, providers));
+    // Chat reaches the gateway over HTTP with the person's built-in key, as in production; each test serves its own,
+    // since each has its own database. The built-in key is sealed with, and sent beside, CORE_API_KEY.
+    static SERVICE_KEY: std::sync::Once = std::sync::Once::new();
+    // SAFETY: every test sets the same value, once, before anything here reads it.
+    SERVICE_KEY.call_once(|| unsafe { std::env::set_var("CORE_API_KEY", "chat-test-service-key") });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gateway_url = format!("http://{}", listener.local_addr().unwrap());
+    let served = tara_gateway::router(gateway.clone());
+    tokio::spawn(async move { axum::serve(listener, served).await });
     let redis = std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into());
     let live = Live::connect(&redis).await.expect("Redis");
     let tools = Arc::new(Fake::default());
@@ -227,7 +236,7 @@ async fn setup_waiting(answer_within: Duration) -> Option<Setup> {
         drain: Duration::from_millis(100),
         answer_within,
     };
-    let chat = Chat::new(db.clone(), auth.clone(), gateway, live, tools.clone(), limits);
+    let chat = Chat::new(db.clone(), auth.clone(), gateway, live, tools.clone(), limits).with_gateway_url(gateway_url);
     let app = router(chat.clone());
     Some(Setup {
         db,

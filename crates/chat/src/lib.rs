@@ -97,6 +97,8 @@ pub struct Chat {
     pub live: Live,
     pub tools: Arc<dyn Tools>,
     pub limits: Limits,
+    /// Where Tara Gateway answers; `None` reads `GATEWAY_URL` (else this core). Tests set their own.
+    gateway_url: Option<String>,
     /// Wakes this copy's worker when a message arrives here, ahead of its next look.
     wake: Arc<Notify>,
     stopping: Arc<watch::Sender<bool>>,
@@ -111,9 +113,16 @@ impl Chat {
             live,
             tools,
             limits,
+            gateway_url: None,
             wake: Arc::default(),
             stopping: Arc::new(watch::Sender::new(false)),
         }
+    }
+
+    /// Sends model calls to this Tara Gateway instead of `GATEWAY_URL`.
+    pub fn with_gateway_url(mut self, url: impl Into<String>) -> Self {
+        self.gateway_url = Some(url.into().trim_end_matches('/').to_owned());
+        self
     }
 
     /// Stops taking new turns and ends the streams people are watching.

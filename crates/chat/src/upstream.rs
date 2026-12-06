@@ -94,7 +94,7 @@ pub async fn target(chat: &Chat, account: Uuid) -> Result<Target> {
                 None => tara_auth::builtin_key(&chat.auth, account).await?,
             };
             Target {
-                base: format!("{}/v1", tara_gateway()),
+                base: format!("{}/v1", chat.gateway_url.clone().unwrap_or_else(tara_gateway)),
                 key,
                 model: None,
                 ours: true,
