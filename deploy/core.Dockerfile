@@ -6,6 +6,9 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rustfmt.toml ./
 COPY crates crates
 COPY services/core services/core
+# Files the crates read at build: the sign-in tables (for tests) and the chat style settings.
+COPY services/api/drizzle services/api/drizzle
+COPY packages/sdk/src/thread-style.json packages/sdk/src/thread-style.json
 # Cache the registry and build output between builds on the same machine.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
