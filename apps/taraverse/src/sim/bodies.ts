@@ -21,14 +21,15 @@ const PANTS: [number, number, number][] = [[0.2, 0.22, 0.28], [0.35, 0.3, 0.24],
 
 /** Families share a skin tone (by surname); hair greys with age; the shirt shows the job. */
 function palette(sim: Sim, p: Person): Palette {
-  const h = hash2(p.id, 17), fam = hash2(p.last.length * 31 + p.last.charCodeAt(0), p.last.charCodeAt(1) ?? 0);
+  // hash2 can be negative: make it unsigned before using it as an index.
+  const h = hash2(p.id, 17) >>> 0, fam = hash2(p.last.length * 31 + p.last.charCodeAt(0), p.last.charCodeAt(1) || 0) >>> 0;
   const age = sim.age(p);
-  const pastel: [number, number, number] = [0.5 + ((h >> 3) % 50) / 100, 0.5 + ((h >> 9) % 50) / 100, 0.5 + ((h >> 15) % 50) / 100];
+  const pastel: [number, number, number] = [0.5 + ((h >>> 3) % 50) / 100, 0.5 + ((h >>> 9) % 50) / 100, 0.5 + ((h >>> 15) % 50) / 100];
   return {
     skin: SKIN[fam % SKIN.length]!,
-    hair: age > 60 ? [0.75, 0.73, 0.7] : HAIR[(fam >> 4) % HAIR.length]!,
+    hair: age > 60 ? [0.75, 0.73, 0.7] : HAIR[(fam >>> 4) % HAIR.length]!,
     shirt: SHIRT[p.job] ?? pastel,
-    pants: PANTS[(h >> 5) % PANTS.length]!,
+    pants: PANTS[(h >>> 5) % PANTS.length]!,
     pack: age < 16 ? [0.15, 0.5, 0.52] : null,
   };
 }
@@ -132,7 +133,7 @@ export class Bodies {
       if (this.shown.has(p.id) || d > SHOW) continue;
       const lx = p.at.x - origin.x, lz = p.at.z - origin.z;
       const scale = scaleFor(this.sim.age(p));
-      const npc = new Npc(this.scene, `${p.first}-${p.id}`, lx, lz, (hash2(p.id, 3) % 360), palette(this.sim, p), scale);
+      const npc = new Npc(this.scene, `${p.first}-${p.id}`, lx, lz, ((hash2(p.id, 3) >>> 0) % 360), palette(this.sim, p), scale);
       npc.root.metadata = { person: p.id };
       this.shown.set(p.id, { npc, tx: lx, tz: lz, scale });
     }
