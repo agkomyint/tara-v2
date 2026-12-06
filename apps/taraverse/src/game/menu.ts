@@ -2,6 +2,7 @@ import type { GfxSettings, Graphics, PresetName } from "./graphics";
 import { PRESETS } from "./graphics";
 import type { Input } from "./input";
 import type { Sky } from "./sky";
+import { GAME_NAME } from "../config";
 
 const css = (el: HTMLElement, s: Partial<CSSStyleDeclaration>) => Object.assign(el.style, s);
 const btn: Partial<CSSStyleDeclaration> = { padding: "8px 14px", background: "#1a2236", color: "#f1f4f8", border: "1px solid #2c3858", borderRadius: "6px", cursor: "pointer", font: "inherit" };
@@ -16,7 +17,7 @@ export class GameMenu {
   private isOpen = false;
   private tab: Tab = "main";
 
-  constructor(private gfx: Graphics, private sky: Sky, private input: Input, private checkpoints: () => void, private busy: () => boolean, private assists?: { names: string[]; get(): string; set(name: string): void }) {
+  constructor(private gfx: Graphics, private sky: Sky, private input: Input, private busy: () => boolean, private assists?: { names: string[]; get(): string; set(name: string): void }) {
     css(this.root, { position: "fixed", inset: "0", background: "rgba(4,7,14,.72)", display: "none", alignItems: "center", justifyContent: "center", zIndex: "30", font: "15px system-ui, sans-serif", color: "#f1f4f8" });
     const panel = document.createElement("div");
     css(panel, { background: "rgba(10,15,28,.97)", border: "1px solid rgba(255,227,160,.4)", borderRadius: "12px", padding: "22px 26px", width: "min(460px, 92vw)", maxHeight: "86vh", overflowY: "auto", boxSizing: "border-box" });
@@ -84,15 +85,11 @@ export class GameMenu {
   }
 
   private renderMain(): void {
-    this.heading("SWS  -  SOUND WITHOUT SILENCE");
+    this.heading(GAME_NAME.toUpperCase());
     this.body.append(
       this.button("Resume", () => this.toggle(false), FULL),
       this.button("Graphics", () => this.go("graphics"), FULL),
       this.button("Time of day", () => this.go("world"), FULL),
-      this.button("Story missions", () => {
-        this.toggle(false);
-        this.checkpoints();
-      }, FULL),
       this.button("Controls", () => this.go("controls"), FULL),
     );
   }
@@ -230,7 +227,7 @@ export class GameMenu {
       "Mouse drag, scroll - camera",
       "M - big map    N - music",
       "T - jump time of day    Y - fast time",
-      "F2 - story missions    Esc - this menu",
+      "Esc - this menu",
     ];
     for (const l of lines) {
       const d = document.createElement("div");

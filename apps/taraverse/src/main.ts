@@ -12,10 +12,7 @@ import { VehicleManager } from "./game/vehicles/manager";
 import { ARCADE, REALISTIC, type Vehicle } from "./game/vehicles/vehicle";
 import { ChaseCamera } from "./game/vehicles/chase-camera";
 import { Speedo } from "./game/vehicles/speedo";
-import { Campaign } from "./game/campaign";
 import { Director } from "./game/cinema/director";
-import { MISSIONS } from "./game/missions";
-import { Story } from "./game/story";
 import { GameAudio } from "./game/audio";
 import { Input } from "./game/input";
 import { Minimap } from "./game/minimap";
@@ -78,8 +75,6 @@ const horizon = sky.horizon;
 scene.fogColor = horizon;
 scene.clearColor = new Color4(horizon.r, horizon.g, horizon.b, 1);
 
-// With missions written, the game opens on the story (where the player left off); #free (or no missions) spawns in the city.
-const free = location.hash.includes("free") || MISSIONS.length === 0;
 const local = (mx: number, mz: number) => ({ x: mx - origin.x, z: mz - origin.z });
 const sp = local(spawnRoad.x, spawnRoad.z);
 // Stand on the roadside, beside the car.
@@ -219,7 +214,6 @@ function leaveCar(): void {
   player.teleport(out);
 }
 
-const story = new Story(scene, input);
 player.character.root.scaling.setAll(1.45);
 const minimap = new Minimap(() => (driving ? car.yaw : player.mesh.rotation.y), (mx, mz) => void travelTo(mx, mz));
 
@@ -279,8 +273,8 @@ const cine = new Director(player.camera, canvas, input, audio, vehicles, {
     if (driving) chase.attach(car);
   },
 });
-/** Story or cutscene running: gameplay keys wait. */
-const busy = () => story.busy || cine.active;
+/** A cutscene running: gameplay keys wait. */
+const busy = () => cine.active;
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyN") audio.toggleMusic();
   if (e.code === "KeyT" && !busy()) sky.setTime([6, 12, 18, 0].find((h) => h > sky.hours + 0.4) ?? 6);
@@ -297,8 +291,6 @@ scene.onBeforeRenderObservable.add(() => {
   clock += dt;
   if (!travelling) recentre();
   player.update(dt);
-  story.update(dt, player.pos);
-  campaign.update(dt, player.pos);
   // Physics in fixed 120 Hz steps (car handling needs a steady step); visuals follow once per frame.
   const drive = driving ? input.drive() : null;
   vehicles.update(player.pos, player.camera.position);
@@ -384,14 +376,12 @@ setInterval(() => {
   document.body.appendChild(credit);
 }
 
-(window as unknown as { game: unknown }).game = { cp: (id: string) => campaign.start(id), sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio };
-const campaign = new Campaign(MISSIONS, story, player, scene, cine, vehicles, travelTo);
-new GameMenu(gfx, sky, input, () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "F2" })), busy, {
+(window as unknown as { game: unknown }).game = { sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio };
+new GameMenu(gfx, sky, input, busy, {
   names: [ARCADE.name, REALISTIC.name],
   get: () => vehicles.assists.name,
   set: (name) => (vehicles.assists = name === REALISTIC.name ? REALISTIC : ARCADE),
 });
-const startAt = location.hash.match(/cp=([\w-]+)/)?.[1] ?? campaign.resumeId;
 engine.runRenderLoop(() => scene.render());
 
 // Finish loading: car models, then shaders. Audio needs a user gesture, which the "press any key" gives.
@@ -402,11 +392,7 @@ while (modelLoads.done < modelLoads.started) {
 }
 await step(0.93, "Compiling shaders");
 await scene.whenReadyAsync();
-// The story starts once the player is in (so cutscenes have sound and nobody misses the opening).
-finish(() => {
-  audio.start();
-  if (!free && startAt) void campaign.start(startAt);
-});
+finish(() => audio.start());
 window.addEventListener("resize", () => engine.resize());
 // Dev console hooks (stripped from production builds): __sws.setOcean({ windSpeed: 12, surfHeight: 1.2 })
 if (import.meta.env.DEV) Object.assign(window, { __sws: { player, sky, ocean, setOcean, scene } });

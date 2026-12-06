@@ -106,7 +106,7 @@ A room server in the core, built once and used by every game, Taraverse included
 ## 5. Taraverse
 
 Today `apps/taraverse` is a single-player open world on the real Big Island of Hawaiʻi (Babylon.js, Rapier,
-Vite), with real elevation (Copernicus), real roads (OpenStreetMap), cars, and a story in `story.md`. It has no
+Vite), with real elevation (Copernicus), real roads (OpenStreetMap), and cars. It has no
 server, no saves and no accounts, and is not a workspace yet.
 
 It becomes a **block world MMORPG on that island**: the real terrain turned into blocks, where players mine,
@@ -121,8 +121,8 @@ craft, build, drive and trade, and every change stays.
 - **Every change is kept.** The untouched world is made from its data every time; only what players changed is
   stored, by chunk (16 × 16 blocks, the full height). A chunk nobody touched costs nothing.
 - **States and regions.** The island is cut into regions, each its own server, with its own owners and rules.
-  A region can be claimed, built up and governed by a group of players, and the story's factions (`story.md`)
-  play out over who holds what.
+  A region can be claimed, built up and governed by a group of players, and groups of players fight over who
+  holds what.
 
 ### Playing
 
@@ -172,7 +172,7 @@ Taraverse has no ending. The game is what players make of it: what they build, h
 2. **A server.** The room server runs one region; several players see each other mine and build.
 3. **Economy.** Inventories, trading, markets, claims.
 4. **AI companions,** on the player's credit.
-5. **Many regions,** each its own server, and the factions of the story on top.
+5. **Many regions,** each its own server.
 6. **Groups and war:** claims, bases, war zones.
 7. **Rockets and planets.** Each new planet is a step of its own.
 
