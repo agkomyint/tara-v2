@@ -264,6 +264,13 @@ async fn sign_in(db: &PgPool) -> (Uuid, String) {
         .execute(db)
         .await
         .unwrap();
+    // The gateway holds and charges credit for every model call, and there is no free credit: give some.
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
+    tara_wallet::grant(db, user, 1_000_000, &format!("test-{user}"), "test").await.unwrap();
     let exp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 600;
     let claims = json!({"iss": "tara", "aud": "tara-core", "sub": user, "sid": session, "exp": exp});
     let header = Header {
