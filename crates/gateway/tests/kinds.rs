@@ -157,7 +157,7 @@ async fn every_kind_is_served_and_charged_once() {
     let base = upstream().await;
     let app = router(gateway(&db, &base, &ROUTES, prices(), true).0);
     let (user, token) = sign_in(&db).await;
-    fund(&db, user, 1_000).await;
+    fund(&db, user, 10_000).await;
 
     let mut answers = Vec::new();
     for (method, path, body) in requests() {
@@ -173,7 +173,7 @@ async fn every_kind_is_served_and_charged_once() {
     assert_eq!(answers[3], b"audio");
     assert_eq!(json_at(4)["billed"]["millicredits"], 5);
     // 6 tokens, one search of documents, one image, 5 characters and one web search.
-    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000 - (6 + 7 + 40 + 5 + 5));
+    assert_eq!(balance(&db, user).await.unwrap().paid, 10_000 - (6 + 7 + 40 + 5 + 5));
 
     assert_eq!(send(&app, "", "GET", "/v1/models", &Value::Null).await.0, StatusCode::UNAUTHORIZED);
     let (_, bytes) = send(&app, &token, "GET", "/v1/models", &Value::Null).await;
@@ -191,7 +191,7 @@ async fn strangers_empty_wallets_and_failures_cost_nothing() {
     let (served, auth) = gateway(&db, &base, &ROUTES, prices(), true);
     let app = router(served);
     let (user, token) = sign_in(&db).await;
-    fund(&db, user, 1_000).await;
+    fund(&db, user, 10_000).await;
 
     for (method, path, body) in requests() {
         for credential in ["", "not-a-token", "tara_wrong"] {
@@ -208,7 +208,7 @@ async fn strangers_empty_wallets_and_failures_cost_nothing() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "an embedding model makes no images");
     let (status, _) = send(&app, &token, "POST", "/v1/embeddings", &json!({"model": "nope", "input": "x"})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000);
+    assert_eq!(balance(&db, user).await.unwrap().paid, 10_000);
 
     // An account with no credit is refused before anything is held.
     let (empty, _) = sign_in(&db).await;
@@ -238,7 +238,7 @@ async fn the_database_decides_what_is_routed_and_what_it_costs() {
     served.sync_routes().await.unwrap();
     let app = router(served.clone());
     let (user, token) = sign_in(&db).await;
-    fund(&db, user, 1_000).await;
+    fund(&db, user, 10_000).await;
     let body = json!({"model": alias, "prompt": "a hill"});
 
     sqlx::query("UPDATE core.model_price SET request_units = 90 WHERE alias = $1")
@@ -249,7 +249,7 @@ async fn the_database_decides_what_is_routed_and_what_it_costs() {
     // Seeding again leaves the changed price alone.
     served.sync_routes().await.unwrap();
     assert_eq!(send(&app, &token, "POST", "/v1/images", &body).await.0, StatusCode::OK);
-    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000 - 90);
+    assert_eq!(balance(&db, user).await.unwrap().paid, 10_000 - 90);
 
     sqlx::query("UPDATE core.model_route SET enabled = false WHERE alias = $1")
         .bind(&alias)
