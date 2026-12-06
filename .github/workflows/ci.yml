@@ -47,7 +47,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/.next/cache
-          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             next-web-${{ hashFiles('bun.lock') }}-
             next-web-
@@ -56,7 +56,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/web/.next/cache
-          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: next-web-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   apps-build:
     runs-on: ubuntu-latest
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/hq/.next/cache
-          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             next-hq-${{ hashFiles('bun.lock') }}-
             next-hq-
@@ -79,7 +79,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: apps/hq/.next/cache
-          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}
+          key: next-hq-${{ hashFiles('bun.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   core-lint:
     runs-on: ubuntu-latest
@@ -95,7 +95,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             rust-lint-${{ hashFiles('Cargo.lock') }}-
             rust-lint-
@@ -112,7 +112,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: rust-lint-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   core-test:
     runs-on: ubuntu-latest
@@ -144,7 +144,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             rust-test-${{ hashFiles('Cargo.lock') }}-
             rust-test-
@@ -159,7 +159,7 @@ jobs:
             ~/.cargo/registry/cache/
             ~/.cargo/git/db/
             target/
-          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}
+          key: rust-test-${{ hashFiles('Cargo.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   security:
     runs-on: ubuntu-latest
