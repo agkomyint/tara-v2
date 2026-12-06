@@ -1,0 +1,4 @@
+// Names for the island's people: Hawaiian and the many families who settled the island since.
+export const FIRST_F = ["Lani", "Malia", "Keala", "Noelani", "Kailani", "Leilani", "Mele", "Ana", "Sofia", "Grace", "Mei", "Hana", "Luana", "Nalani", "Rosa", "Emma", "Aiko", "Kiana", "Pua", "Iolana", "Maya", "Lea", "Yuki", "Ruth"];
+export const FIRST_M = ["Kai", "Keanu", "Makoa", "Ikaika", "Koa", "Noa", "Kimo", "Ben", "Leo", "David", "Hiro", "Manu", "Kale", "Ray", "Sam", "Tomas", "Ezra", "Kanoa", "Kekoa", "Joel", "Ken", "Mateo", "Akoni", "Paul"];
+export const LAST = ["Kahale", "Akana", "Kealoha", "Nakamura", "Silva", "Kamaka", "Lee", "Santos", "Kalani", "Wong", "Kanahele", "Pereira", "Medeiros", "Tanaka", "Mahoe", "Keawe", "Fujii", "Reyes", "Kahananui", "Akina", "Cruz", "Higa", "Kauhane", "Park"];

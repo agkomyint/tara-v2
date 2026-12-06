@@ -9,6 +9,23 @@ A block world MMORPG on the real Big Island: the terrain turned into blocks, whe
 drive and trade, every change is kept, regions are held by groups of players, and an AI companion builds with
 them on their own credit. The cars stay. The plan is in [docs/games.md](../../docs/games.md); none of it is built.
 
+## The living world (built, a first version)
+
+`src/sim/` is a simulation of the island's people, kept apart from Babylon so it can move to a server later:
+nine towns, about 340 people with families, jobs, needs (food, rest, health), markets with prices, taxes and a
+leader chosen each year, births, old age and death for good. Every body is driven by a **brain** that can be
+swapped: `human` (you), `rules` (free, the default) or `model` (any OpenAI-compatible endpoint, your key, held in
+the tab's memory only). Only people within 200 m get a 3D body (`bodies.ts`); everyone else is data.
+
+You are a soul. You wake in a body; click anyone (or F) to see them, their family and what they think of you,
+and **Play as** to move into them. When your body dies the soul is born again, most often into its family.
+The world saves in this browser (`taraverse.world.v1`), and people remember what you did to them.
+
+Keys: F person or market, R eat, Z sleep (time runs fast), J the world dashboard (time, population, economy,
+power, history, brains), Y time speed. Gaps: one browser, no server; time stops while the game is closed; nobody
+fights back and guards do nothing yet; your look does not change with the body; the model endpoint must allow
+calls from a browser (CORS).
+
 It is **not** a workspace of this repository yet, so the root install, the checks and CI leave it alone.
 Babylon.js, Rapier and Vite. The scripts are in `package.json`.
 The story builder (`src/game/story.ts`, `campaign.ts`, missions in `src/game/missions/`, see `_template.ts`) and

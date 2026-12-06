@@ -2,6 +2,7 @@ import {
   Color3,
   Color4,
   Engine,
+  PointerEventTypes,
   Scene,
   Vector3,
 } from "@babylonjs/core";
@@ -32,6 +33,11 @@ import { heightAt, loadIsland, mapAreaReady, meta, nearestRoad, origin, pruneTil
 import { Water } from "./game/water";
 import { ocean, setOcean, waterHeight } from "./game/waves";
 import { CHUNK, World } from "./game/world";
+import { Bodies } from "./sim/bodies";
+import { ModelBrains } from "./sim/brains";
+import { townSpecs } from "./sim/towns";
+import { LifeUI } from "./sim/ui";
+import { Sim, type Person } from "./sim/world";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const hud = document.getElementById("hud") as HTMLDivElement;
@@ -49,9 +55,17 @@ const physics = await createPhysics();
 await step(0.08, "Loading the Big Island");
 await loadIsland((f) => progress(0.08 + 0.06 * f, "Loading the Big Island"));
 const MAJOR = (r: { c: string }) => /^(trunk|primary|secondary)/.test(r.c);
-// Spawn on a main road in Hilo. The local origin starts there (whole chunks, so chunk keys stay integers).
+// The living world: loaded from this browser, or made new. The soul wakes in a body (a random youth the first time).
+await step(0.09, "Waking the island's people");
+const sim = Sim.load() ?? Sim.create(townSpecs(7), 7);
+const brains = new ModelBrains();
+sim.planner = brains;
+if (!sim.me?.alive) sim.reborn();
+sim.me!.doing = "home";
+const me0 = sim.me!;
+// Spawn on the road by the body's home. The local origin starts there (whole chunks, so chunk keys stay integers).
 const hilo = placeXZ("hilo");
-const spawnRoad: RoadHit = nearestRoad(hilo.x, hilo.z, 3000, MAJOR) ?? { x: hilo.x, z: hilo.z, dx: 1, dz: 0, d: 0, half: 4, road: { c: "road", p: [] } as never };
+const spawnRoad: RoadHit = nearestRoad(me0.home.x, me0.home.z, 600) ?? nearestRoad(hilo.x, hilo.z, 3000, MAJOR) ?? { x: hilo.x, z: hilo.z, dx: 1, dz: 0, d: 0, half: 4, road: { c: "road", p: [] } as never };
 origin.x = Math.round(spawnRoad.x / CHUNK) * CHUNK;
 origin.z = Math.round(spawnRoad.z / CHUNK) * CHUNK;
 /** Waits (showing progress) until the height tiles around a map point have streamed in. */
@@ -221,6 +235,64 @@ function leaveCar(): void {
 
 const story = new Story(scene, input);
 player.character.root.scaling.setAll(1.45);
+const bodies = new Bodies(scene, sim);
+const life = new LifeUI(sim, brains, {
+  travelTo: (mx, mz) => void travelTo(mx, mz),
+  possessed: (p) => takeBody(p),
+});
+/** The soul moved into `p`: stand where their body stood (or travel to them). */
+function takeBody(p: Person): void {
+  if (driving) leaveCar();
+  const at = bodies.bodyPos(p.id);
+  if (at) player.teleport(new Vector3(at.x, heightAt(at.x, at.z) + 1.2, at.z));
+  else void travelTo(p.at.x, p.at.z);
+  life.toast(`You are ${sim.name(p)} now.`);
+}
+sim.onPlayerDeath = (dead, next) => {
+  if (driving) leaveCar();
+  player.frozen = true;
+  life.death(dead, next, () => {
+    player.frozen = false;
+    void travelTo(next.home.x, next.home.z);
+  });
+};
+/** The market the player stands at, if any. */
+function marketHere() {
+  const mx = player.pos.x + origin.x, mz = player.pos.z + origin.z;
+  return sim.towns.find((t) => Math.hypot(t.market.x - mx, t.market.z - mz) < 18);
+}
+const sleeping = () => sim.me?.doing === "sleep";
+function setSleep(on: boolean): void {
+  const me = sim.me;
+  if (!me || (on && driving)) return;
+  me.doing = on ? "sleep" : "home";
+  player.frozen = on;
+  life.toast(on ? "You sleep. Time runs fast until you wake (Z)." : "You wake up.");
+}
+window.addEventListener("keydown", (e) => {
+  if (e.repeat || busy() || travelling) return;
+  const me = sim.me;
+  if (!me) return;
+  if (e.code === "KeyJ") life.toggleDash();
+  if (e.code === "Escape") life.closeCard();
+  if (e.code === "KeyZ") setSleep(!sleeping());
+  if (e.code === "KeyR" && !sleeping()) life.toast(sim.eat(me) ? "You eat a meal." : "You have no food. Buy some at a market, or ask family.");
+  if (e.code === "KeyF" && !driving) {
+    const p = bodies.nearest(player.pos, 4);
+    const m = marketHere();
+    if (p) life.showPerson(p);
+    else if (m) life.showMarket(m);
+    else life.showPerson(me);
+  }
+});
+// Click a body to see who they are (and play as them).
+scene.onPointerObservable.add((info) => {
+  if (info.type !== PointerEventTypes.POINTERTAP || busy()) return;
+  const p = bodies.personOf(info.pickInfo?.pickedMesh ?? null);
+  if (p) life.showPerson(p);
+});
+setInterval(() => sim.save(), 15000);
+window.addEventListener("beforeunload", () => sim.save());
 const minimap = new Minimap(() => (driving ? car.yaw : player.mesh.rotation.y), (mx, mz) => void travelTo(mx, mz));
 
 /** Re-centres the scene on the player once they are far from the origin (see origin.ts). */
@@ -283,8 +355,7 @@ const cine = new Director(player.camera, canvas, input, audio, vehicles, {
 const busy = () => story.busy || cine.active;
 window.addEventListener("keydown", (e) => {
   if (e.code === "KeyN") audio.toggleMusic();
-  if (e.code === "KeyT" && !busy()) sky.setTime([6, 12, 18, 0].find((h) => h > sky.hours + 0.4) ?? 6);
-  if (e.code === "KeyY") sky.speed = sky.speed === 1 ? 30 : 1;
+  if (e.code === "KeyY") sim.speed = [1, 10, 60, 600].find((s) => s > sim.speed) ?? 1;
 });
 document.title = GAME_NAME;
 
@@ -297,6 +368,14 @@ scene.onBeforeRenderObservable.add(() => {
   clock += dt;
   if (!travelling) recentre();
   player.update(dt);
+  // The world's clock drives the sky.
+  sim.playerAt = { x: player.pos.x + origin.x, z: player.pos.z + origin.z };
+  sim.advance(raw);
+  sky.speed = 0;
+  sky.setTime(sim.hour);
+  const me = sim.me;
+  if (me && sleeping() && (me.energy >= 99 || me.hunger < 8)) setSleep(false);
+  bodies.update(dt, player.pos);
   story.update(dt, player.pos);
   campaign.update(dt, player.pos);
   // Physics in fixed 120 Hz steps (car handling needs a steady step); visuals follow once per frame.
@@ -364,6 +443,7 @@ scene.onBeforeRenderObservable.add(() => {
   minimap.draw(player.pos.x + origin.x, player.pos.z + origin.z, Math.atan2(f.x, f.z), player.swimming);
 });
 
+setInterval(() => life.tickDash(), 1000);
 setInterval(() => {
   const p = player.pos;
   const ll = toLatLon(p.x + origin.x, p.z + origin.z);
@@ -374,6 +454,7 @@ setInterval(() => {
     `${ll.lat.toFixed(4)}°N ${(-ll.lon).toFixed(4)}°W · ${Math.max(0, p.y).toFixed(0)} m\n` +
     `${travelling ? "travelling…" : driving ? `driving ${Math.abs(car.speed * 3.6).toFixed(0)} km/h` : vehicles.nearest(p, 5) ? `press E to drive the ${vehicles.nearest(p, 5)!.meta.name}` : state}`;
   pruneTiles(p.x + origin.x, p.z + origin.z, 9000);
+  life.update(driving ? undefined : bodies.nearest(p, 4), driving ? undefined : marketHere());
 }, 250);
 
 // Map credits (required by the OpenStreetMap and Copernicus licences).
@@ -384,7 +465,7 @@ setInterval(() => {
   document.body.appendChild(credit);
 }
 
-(window as unknown as { game: unknown }).game = { cp: (id: string) => campaign.start(id), sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio };
+(window as unknown as { game: unknown }).game = { sim, bodies, brains, cp: (id: string) => campaign.start(id), sky, gfx, get car() { return car; }, vehicles, scene, engine, player, world, water, physics, input, travelTo, origin, cine, audio };
 const campaign = new Campaign(MISSIONS, story, player, scene, cine, vehicles, travelTo);
 new GameMenu(gfx, sky, input, () => window.dispatchEvent(new KeyboardEvent("keydown", { code: "F2" })), busy, {
   names: [ARCADE.name, REALISTIC.name],

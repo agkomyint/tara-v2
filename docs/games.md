@@ -109,6 +109,13 @@ Today `apps/taraverse` is a single-player open world on the real Big Island of H
 Vite), with real elevation (Copernicus), real roads (OpenStreetMap), and cars. It has no
 server, no saves and no accounts, and is not a workspace yet.
 
+**Built now (first version):** a living world on that island (`apps/taraverse/src/sim/`, see its README). Its
+people have families, jobs, needs, markets, taxes, leaders and death for good. Each body runs on a swappable
+brain: a player, free rules, or an AI model on the player's own key. Only nearby people get a 3D body. Players are
+souls who can move into any body and are born again when it dies, and a dashboard shows the world. It is
+realistic, not blocks, so the story builder and camera work on it. The block plan below is the direction still
+under discussion.
+
 It becomes a **block world MMORPG on that island**: the real terrain turned into blocks, where players mine,
 craft, build, drive and trade, and every change stays.
 
