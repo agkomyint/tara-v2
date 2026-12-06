@@ -32,7 +32,8 @@ case "${1:-dump}" in
   dump)
     file="backups/tara-$(date -u +%Y%m%d-%H%M).dump"
     # Custom format: compressed, and pg_restore can check it and restore one table if needed.
-    db pg_dump -U tara -Fc tara > "$file.part"
+    # < /dev/null: exec reads stdin, and run from a script piped in (the deploy) it would eat the rest of it.
+    db pg_dump -U tara -Fc tara < /dev/null > "$file.part"
     db pg_restore --list < "$file.part" > /dev/null # a dump that cannot be read is not a backup
     mv "$file.part" "$file"
     chmod 600 "$file"
