@@ -354,9 +354,12 @@ points at an empty throwaway Postgres (chat tests also need Redis, `TEST_REDIS_U
 Docker images and one-machine Compose in `deploy/` (`deploy/README.md`): Caddy, web, API, core, Valkey, and
 optionally Postgres and HQ. Only Caddy is published. Migrations run as their own services before the API and core
 start. The web's rewrites are read at build, so the core's and API's addresses are build arguments. Where it goes
-from here is `docs/deploy.md`. The beta (v2-beta.taraspace.space, one VPS) deploys from GitHub Actions on every push to `main`
-(`.github/workflows/deploy.yml`); its settings are the GitHub environment `beta`'s secrets, never files on the server
-(`docs/deployment-notes.md`). Gap: the images have not been built yet (no Docker on the dev laptop).
+from here is `docs/deploy.md`. The beta (v2-beta.taraspace.space, one VPS) deploys from GitHub Actions once CI passes on
+`main` (`.github/workflows/deploy.yml`), building only the images that changed; its settings are the GitHub environment
+`beta`'s secrets, never files on the server (`docs/deployment-notes.md`). Deploys are blue-green (`deploy/app.yml` as
+`tara-blue` and `tara-green`, `deploy/switch.sh`): the new code serves only once healthy, with no downtime, so the old
+code runs on the new schema for a while and **every migration must work with the code before it**. Postgres is
+dumped nightly and before each deploy to R2 (`deploy/backup.sh`).
 
 ## Database
 

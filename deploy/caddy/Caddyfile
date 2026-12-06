@@ -1,4 +1,17 @@
 # HTTPS for the site (and HQ, below), certificates from Let's Encrypt.
+
+# The proxy to one colour's web: `import web web-blue`.
+(web) {
+	reverse_proxy {args[0]}:3000 {
+		# The visitor's address, set here and never taken from the visitor.
+		header_up X-Tara-IP {remote_host}
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+}
+
 {$DOMAIN} {
 	encode {
 		zstd
@@ -14,19 +27,13 @@
 			header Content-Type image/svg+xml*
 		}
 	}
-	reverse_proxy web:3000 {
-		# The visitor's address, set here and never taken from the visitor.
-		header_up X-Tara-IP {remote_host}
-		flush_interval -1
-		transport http {
-			read_timeout 0
-		}
-	}
+	# live.caddy names the colour that gets the traffic: `import web web-blue` (written by switch.sh).
+	import live.caddy
 }
 
-# Staff pages: start with --profile hq, put the address below in place of hq.example.com, and remove the #s.
+# Staff pages: not yet switched with the colours (start with --profile hq; hq-blue or hq-green below).
 # hq.example.com {
-# 	reverse_proxy hq:3000 {
+# 	reverse_proxy hq-blue:3000 {
 # 		header_up X-Tara-IP {remote_host}
 # 	}
 # }

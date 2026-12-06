@@ -1,18 +1,8 @@
-# TaraSpace on one machine. Built here: docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
-# Pulled (the server, from GitHub Actions): REGISTRY=ghcr.io/<owner>/<repo> TAG=<commit> ... pull && up -d --no-build
-# Only Caddy is reachable from outside (80 and 443). Everything else talks on the private network.
+# TaraSpace on one machine, the part that stays up across deploys: Caddy, Valkey and (with --profile db) Postgres.
+# The app (web, API, core) is deploy/app.yml, run twice as the projects tara-blue and tara-green; deploy/switch.sh
+# starts the one that is not live, points Caddy at it once healthy, and stops the other. See deploy/README.md.
+# Only Caddy is reachable from outside (80 and 443).
 name: tara
-
-x-core-env: &core-env
-  DATABASE_URL: ${DATABASE_URL}
-  REDIS_URL: redis://redis:6379
-  CORE_API_KEY: ${CORE_API_KEY}
-  CORE_DB_CONNECTIONS: ${CORE_DB_CONNECTIONS:-20}
-  AUTH_JWKS_URL: http://api:4871/api/auth/jwks
-  WEB_ORIGIN: https://${DOMAIN}
-  HQ_ORIGIN: ${HQ_ORIGIN:-}
-  CORE_HQ_IP_HEADER: x-tara-ip
-  SERVERS_ENV: ${SERVERS_ENV:-vps}
 
 services:
   caddy:
@@ -22,70 +12,18 @@ services:
     environment:
       DOMAIN: ${DOMAIN}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Caddyfile and live.caddy (which colour gets the traffic, written by switch.sh).
+      - ./caddy:/etc/caddy:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [web]
-
-  web:
-    image: ${REGISTRY:-tara}/web:${TAG:-latest}
-    build: { context: .., dockerfile: deploy/web.Dockerfile, args: { APP: web, NEXT_PUBLIC_SITE_URL: "https://${DOMAIN}" } }
-    restart: unless-stopped
-    environment:
-      CORE_API_KEY: ${CORE_API_KEY}
-    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
-
-  hq:
-    profiles: [hq]
-    build: { context: .., dockerfile: deploy/web.Dockerfile, args: { APP: hq } }
-    restart: unless-stopped
-    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
-
-  api:
-    image: ${REGISTRY:-tara}/api:${TAG:-latest}
-    build: { context: .., dockerfile: deploy/api.Dockerfile }
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: redis://redis:6379
-      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
-      WEB_ORIGIN: https://${DOMAIN}
-      HQ_ORIGIN: ${HQ_ORIGIN:-}
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      CLIENT_IP_HEADER: x-tara-ip
-    depends_on: { redis: { condition: service_healthy }, migrate: { condition: service_completed_successfully } }
-
-  core:
-    image: ${REGISTRY:-tara}/core:${TAG:-latest}
-    build: { context: .., dockerfile: deploy/core.Dockerfile }
-    restart: unless-stopped
-    # Everything else the core reads (providers, E2B, R2, LiveKit, Supabase, connectors) comes from core.env.
-    env_file: [core.env]
-    environment: *core-env
-    volumes: ["core-data:/app/.data"]
-    stop_grace_period: 60s
-    depends_on: { redis: { condition: service_healthy }, api: { condition: service_healthy } }
-
-  # Applies both sets of migrations, then exits. Runs before the API and core start, on every `up`.
-  migrate:
-    image: ${REGISTRY:-tara}/core:${TAG:-latest}
-    entrypoint: ["tara-core", "migrate"]
-    environment: *core-env
-    depends_on:
-      migrate-auth: { condition: service_completed_successfully }
-      db: { condition: service_healthy, required: false }
-  migrate-auth:
-    image: ${REGISTRY:-tara}/api:${TAG:-latest}
-    command: ["bun", "src/db/migrate.ts"]
-    environment: { DATABASE_URL: "${DATABASE_URL}" }
-    depends_on: { db: { condition: service_healthy, required: false } }
+    networks: [edge]
 
   redis:
     image: valkey/valkey:8-alpine
     restart: unless-stopped
     command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     healthcheck: { test: ["CMD", "valkey-cli", "ping"], interval: 5s, retries: 10 }
+    networks: [data]
 
   # Postgres on this machine, for a test deploy. Leave the profile off and set DATABASE_URL to Neon or RDS instead.
   db:
@@ -98,9 +36,14 @@ services:
       POSTGRES_DB: tara
     volumes: ["db-data:/var/lib/postgresql/data"]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "tara"], interval: 5s, retries: 20 }
+    networks: [data]
+
+# Caddy reaches each colour's web on edge; the app reaches Postgres and Valkey on data.
+networks:
+  edge: { name: tara-edge }
+  data: { name: tara-data }
 
 volumes:
   caddy-data:
   caddy-config:
-  core-data:
   db-data:

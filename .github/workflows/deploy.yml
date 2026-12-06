@@ -1,15 +1,19 @@
-# Deploy: build the images, push them to GitHub's registry, and have the server pull and start them.
-# Not CI: the checks are ci.yml (2 minutes a job). A Rust image built without cache takes longer, so these jobs have
-# their own limits. Runs on a push to main, or by hand from the Actions tab.
+# Deploy: once CI has passed on a push to main, build only the images whose code changed since the last deploy,
+# push them to GitHub's registry, and have the server switch to them with no downtime (deploy/switch.sh,
+# blue-green). Pull requests never deploy; they only run ci.yml. A red CI deploys nothing, and neither does a change
+# to docs alone. Run by hand (Actions > Deploy) to rebuild and deploy main as it is, CI or not.
 #
-# Secrets (Settings > Secrets and variables > Actions): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (a key made only for
-# this, its public half in the server's authorized_keys), DEPLOY_KNOWN_HOSTS (`ssh-keyscan <host>`).
-# Variable: SITE_URL (https://v2-beta.taraspace.space). The app's own settings are the `beta` environment's secrets
-# and variables, written to the server's .env and core.env on each deploy. See docs/deployment-notes.md.
+# Not CI: ci.yml keeps 2 minutes a job. A Rust image built without cache takes longer, so these jobs have their own.
+#
+# Repo secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (a key made only for this), DEPLOY_KNOWN_HOSTS.
+# Repo variable: SITE_URL. The app's own settings are the `beta` environment's secrets and variables, written to the
+# server's .env and core.env on each deploy. See docs/deployment-notes.md.
 name: Deploy
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -20,12 +24,56 @@ concurrency:
 permissions:
   contents: read
   packages: write
+  actions: read # to find the last successful deploy
 
 env:
   REGISTRY: ghcr.io/${{ github.repository }}
+  # The commit CI passed on (or main's head, by hand).
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
 jobs:
+  # What changed since the last successful deploy: which images to build, and whether to deploy at all.
+  changes:
+    # Only a CI run on a push that passed; the weekly scheduled CI run never deploys.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      core: ${{ steps.diff.outputs.core }}
+      api: ${{ steps.diff.outputs.api }}
+      web: ${{ steps.diff.outputs.web }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, ref: "${{ env.SHA }}" }
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          before=$(gh run list -R "$GITHUB_REPOSITORY" --workflow deploy.yml --status success -L 1 --json headSha --jq '.[0].headSha // ""')
+          if [ "$MANUAL" = true ] || [ -z "$before" ] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then
+            echo "building everything"; files=ALL
+          else
+            echo "since the last deploy, $before"
+            files=$(git diff --name-only "$before" "$SHA")
+          fi
+          printf '%s\n' "$files"
+          hit() { [ "$files" = ALL ] || printf '%s\n' "$files" | grep -qE "$1"; }
+          # Each image and what it is built from (its Dockerfile copies these).
+          core='^(Cargo\.(toml|lock)|rustfmt\.toml|crates/|services/core/|services/api/drizzle/|config/|packages/sdk/src/thread-style\.json|deploy/core\.Dockerfile)'
+          api='^(services/api/|packages/|package\.json|bun\.lock|deploy/api\.Dockerfile)'
+          web='^(apps/web/|packages/|package\.json|bun\.lock|deploy/web\.Dockerfile)'
+          ship='^(deploy/|\.github/workflows/deploy\.yml)'
+          any=false
+          for name in core api web; do
+            if hit "${!name}"; then echo "$name=true" >> "$GITHUB_OUTPUT"; any=true; else echo "$name=false" >> "$GITHUB_OUTPUT"; fi
+          done
+          if [ "$any" = true ] || hit "$ship"; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "deploy=false" >> "$GITHUB_OUTPUT"; fi
+
   image:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -38,21 +86,30 @@ jobs:
           - name: web
             file: deploy/web.Dockerfile
     steps:
-      - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Unchanged: the last image built from main, under this commit's tag. Takes seconds, builds nothing.
+      - name: Reuse the last image
+        id: reuse
+        if: needs.changes.outputs[matrix.name] != 'true'
+        continue-on-error: true
+        run: docker buildx imagetools create -t "$REGISTRY/${{ matrix.name }}:$SHA" "$REGISTRY/${{ matrix.name }}:beta"
+      - uses: actions/checkout@v4
+        if: needs.changes.outputs[matrix.name] == 'true' || steps.reuse.outcome == 'failure'
+        with: { ref: "${{ env.SHA }}" }
       - uses: docker/build-push-action@v6
+        if: needs.changes.outputs[matrix.name] == 'true' || steps.reuse.outcome == 'failure'
         with:
           context: .
           file: ${{ matrix.file }}
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ matrix.name }}:${{ env.SHA }}
             ${{ env.REGISTRY }}/${{ matrix.name }}:beta
           build-args: |
             APP=web
@@ -61,12 +118,14 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 
   server:
-    needs: image
+    needs: [changes, image]
+    if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: beta
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ env.SHA }}" }
       - name: SSH key
         run: |
           install -m 700 -d ~/.ssh
@@ -87,34 +146,40 @@ jobs:
             | del(.github_token, .DEPLOY_HOST, .DEPLOY_USER, .DEPLOY_SSH_KEY, .DEPLOY_KNOWN_HOSTS, .SITE_URL)
             | to_entries[]
             | if (.value | test("[\n\r'\'']")) then error("\(.key) has a newline or a single quote") else . end
-            | (if (.key | IN("DOMAIN","DATABASE_URL","POSTGRES_PASSWORD","BETTER_AUTH_SECRET","CORE_API_KEY","CORE_DB_CONNECTIONS","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","HQ_ORIGIN","SERVERS_ENV")) then "env" else "core" end)
+            | (if (.key | IN("DOMAIN","DATABASE_URL","POSTGRES_PASSWORD","BETTER_AUTH_SECRET","CORE_API_KEY","CORE_DB_CONNECTIONS","GOOGLE_CLIENT_ID","GOOGLE_CLIENT_SECRET","HQ_ORIGIN","SERVERS_ENV")) then "env"
+               elif (.key | startswith("BACKUP_")) then "backup" else "core" end)
               + "\t\(.key)='\''\(.value)'\''"' > "$RUNNER_TEMP/settings/all"
           grep -P '^env\t' "$RUNNER_TEMP/settings/all" | cut -f2- > "$RUNNER_TEMP/settings/.env"
           grep -P '^core\t' "$RUNNER_TEMP/settings/all" | cut -f2- > "$RUNNER_TEMP/settings/core.env"
+          # Only backup.sh reads these; the app never gets the key to the backups.
+          { grep -P '^backup\t' "$RUNNER_TEMP/settings/all" || true; } | cut -f2- > "$RUNNER_TEMP/settings/backup.env"
           rm "$RUNNER_TEMP/settings/all"
           for name in DOMAIN DATABASE_URL BETTER_AUTH_SECRET CORE_API_KEY; do
             grep -q "^$name=" "$RUNNER_TEMP/settings/.env" || { echo "missing $name in the beta environment"; exit 1; }
           done
           echo "$(wc -l < "$RUNNER_TEMP/settings/.env") compose settings, $(wc -l < "$RUNNER_TEMP/settings/core.env") core settings"
-      - name: Copy the compose files and settings
+      - name: Copy the deploy files and settings
         run: |
-          scp -i ~/.ssh/deploy deploy/compose.yml deploy/Caddyfile "$RUNNER_TEMP/settings/.env" "$RUNNER_TEMP/settings/core.env" \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:/opt/tara/"
+          target="${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}"
+          ssh -i ~/.ssh/deploy "$target" 'mkdir -p /opt/tara/caddy'
+          scp -i ~/.ssh/deploy deploy/compose.yml deploy/app.yml deploy/switch.sh deploy/backup.sh \
+            "$RUNNER_TEMP/settings/.env" "$RUNNER_TEMP/settings/core.env" "$RUNNER_TEMP/settings/backup.env" "$target:/opt/tara/"
+          scp -i ~/.ssh/deploy deploy/caddy/Caddyfile "$target:/opt/tara/caddy/Caddyfile"
           rm -rf "$RUNNER_TEMP/settings"
-      - name: Pull and start
+      - name: Switch to the new images (blue-green)
         run: |
           ssh -i ~/.ssh/deploy "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            "REGISTRY='${{ env.REGISTRY }}' TAG='${{ github.sha }}' GHCR_USER='${{ github.actor }}' GHCR_TOKEN='${{ secrets.GITHUB_TOKEN }}' bash -s" <<'EOF'
+            "REGISTRY='${{ env.REGISTRY }}' TAG='${{ env.SHA }}' GHCR_USER='${{ github.actor }}' GHCR_TOKEN='${{ secrets.GITHUB_TOKEN }}' bash -s" <<'EOF'
           set -euo pipefail
           cd /opt/tara
+          chmod 600 .env core.env backup.env
+          chmod +x switch.sh backup.sh
+          ./backup.sh install
+          # A backup before any migration runs, so a bad one can be undone.
+          ./backup.sh
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
-          compose() { REGISTRY="$REGISTRY" TAG="$TAG" docker compose -f compose.yml --env-file .env --profile db "$@"; }
-          compose pull --quiet web api core migrate migrate-auth
-          compose up -d --no-build --remove-orphans
-          docker logout ghcr.io >/dev/null
-          echo "$TAG" > deployed
-          docker image prune -f >/dev/null
-          compose ps
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          ./switch.sh
           EOF
       - name: Check the site answers
         run: |

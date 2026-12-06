@@ -14,15 +14,16 @@ the Docker files are `deploy/` (`deploy/README.md`). Never put a secret's value 
 | Login | `ubuntu` with a key (password login is off; root login refused) |
 | Firewall | ufw, set up by the owner: 22, 80, 443 |
 | App folder | `/opt/tara` (owned by `ubuntu`) |
-| Database | Postgres 17 in Docker on the same machine (`--profile db`), volume `pg` |
+| Database | Postgres 17 in Docker on the same machine (`--profile db`), volume `tara_db-data`; dumped nightly to R2 |
 | DNS | Vercel DNS for `taraspace.space`: `A v2-beta → 170.23.67.13` |
 
 On the machine, `/opt/tara` holds:
 
-- `compose.yml`, `Caddyfile`: copied from `deploy/` by every deploy.
-- `.env`, `core.env`: **written by every deploy** from GitHub (below); never edit them on the machine, the next
-  deploy overwrites them. Mode 600.
-- `deployed`: the commit now running.
+- `compose.yml`, `app.yml`, `switch.sh`, `backup.sh`, `caddy/Caddyfile`: copied from `deploy/` by every deploy.
+- `.env`, `core.env`, `backup.env`: **written by every deploy** from GitHub (below); never edit them on the
+  machine, the next deploy overwrites them. Mode 600.
+- `live`: the colour serving (`blue` or `green`); `caddy/live.caddy` points Caddy at it. `deployed`: its commit.
+- `backups/`: the last 7 database dumps and `backup.log`.
 
 ## Settings live in GitHub
 
@@ -35,6 +36,7 @@ workflow. GitHub never shows a value again, only lets it be replaced, and masks 
 - **Change or add one:** `gh secret set NAME --env beta -R agkomyint/tara-v2` (it reads the value from the prompt or
   stdin), or the web page; then run the Deploy workflow. Non-secret ones are variables: `gh variable set ... --env beta`.
 - **Turn a feature off:** delete its secret and deploy.
+- `BACKUP_*` secrets go to `backup.env`, which only `backup.sh` reads; the app never holds the backup key.
 - A value with a newline or a single quote is refused by the deploy (write it on one line).
 - Variables now: `DOMAIN=v2-beta.taraspace.space`, `SERVERS_ENV=beta`, `CORE_DB_CONNECTIONS=20`.
 - Secrets now: the four generated for the machine (`DATABASE_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`,
@@ -53,19 +55,27 @@ requests with a review) and, for more, give the `beta` environment required revi
 
 ## How a deploy works
 
-`.github/workflows/deploy.yml`, on every push to `main` or by hand (Actions > Deploy > Run workflow):
+The team's flow, as at most companies: work on a branch, open a pull request, CI runs on it, someone reviews,
+merge. Then, without anyone touching the server:
 
-1. Builds three images, `core`, `api` and `web`, for linux/amd64 and pushes them to GitHub's registry, private to the
-   repo: `ghcr.io/agkomyint/tara-v2/{core,api,web}`, tagged with the commit and `beta`. Builds are cached in GitHub
-   Actions, so only what changed is rebuilt.
-2. Writes `.env` and `core.env` from the `beta` environment's secrets and variables.
-3. SSHes to the machine with a key made only for this (not anyone's own key), copies `compose.yml`, `Caddyfile` and the two settings files,
-   logs in to the registry with the job's short-lived token, pulls the images for that commit, runs the migrations
-   (`migrate-auth`, `migrate`) and restarts what changed. Caddy gets the HTTPS certificate itself.
-4. Waits for the site to answer, else the run fails.
+1. CI runs on `main` (`ci.yml`, every job within 2 minutes). **If it fails, nothing deploys.**
+2. When it passes, `.github/workflows/deploy.yml` compares the commit with the last one that deployed and builds
+   only the images whose code changed (`apps/web/` only: the web image; `crates/`: core; `packages/` or
+   `bun.lock`: web and API). Unchanged images are the last ones, tagged again in seconds. A change to docs alone
+   deploys nothing. Images go to GitHub's registry, private to the repo: `ghcr.io/agkomyint/tara-v2/{core,api,web}`,
+   tagged with the commit and `beta`; builds are cached in GitHub Actions.
+3. Writes `.env`, `core.env` and `backup.env` from the `beta` environment, and copies them and the deploy files to
+   the machine over SSH with a key made only for this (not anyone's own key).
+4. Takes a database backup, then runs `switch.sh`: the colour that is not live starts beside the live one with the
+   new images, migrations run, and once web, API and core are healthy Caddy moves to it; the old colour stops 20
+   seconds later and stays on disk for rollback. **No downtime**: 499 requests during a switch, all 200. A colour
+   that does not become healthy is stopped and the site stays on the old one.
+5. Waits for the site to answer, else the run fails.
 
-Only one deploy runs at a time. The deploy jobs are not CI: `ci.yml` keeps its 2-minute jobs, while a Rust image
-built without cache takes longer, so the deploy jobs have their own limits (40 and 10 minutes).
+All three containers move to the new colour together, even when only one image changed, so web, API and core are
+always a matching set. Only one deploy runs at a time. Actions > Deploy > Run workflow deploys `main` as it is,
+building everything, without waiting for CI (for when CI itself is broken). The deploy jobs are not CI: a Rust image
+built without cache takes longer than 2 minutes, so they have their own limits (40 and 15 minutes).
 
 ## GitHub settings
 
@@ -85,17 +95,20 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
 
 ## For the team
 
-- **Deploy:** merge to `main`. That is all.
-- **Redeploy the same commit or roll back:** Actions > Deploy > Run workflow, or on the machine:
-  `cd /opt/tara && REGISTRY=ghcr.io/agkomyint/tara-v2 TAG=<commit> docker compose -f compose.yml --env-file .env --profile db up -d --no-build`
-  (pulling needs `docker login ghcr.io` with a token that can read packages). Migrations only go forward: rolling
-  back code past a migration needs care.
+- **Deploy:** open a pull request, get it reviewed, merge to `main`. That is all.
+- **Roll back** (seconds, no downtime): on the machine, `cd /opt/tara && ./switch.sh rollback`. It brings back the
+  colour before, exactly as it ran. Or revert the commit on `main`. Migrations only go forward: a rollback runs the
+  old code on the new schema, which is why migrations must suit both.
+- **What runs:** `./switch.sh status`.
 - **SSH in:** your own public key goes in `~ubuntu/.ssh/authorized_keys` (the owner adds it). Never share keys.
-- **Logs:** `cd /opt/tara && docker compose -f compose.yml --env-file .env --profile db logs -f core` (or `api`, `web`, `caddy`).
-- **Status:** `... ps`, and `cat /opt/tara/deployed` for the commit.
+- **Logs:** `cd /opt/tara && docker compose -p tara-$(cat live) -f app.yml --env-file .env logs -f core` (or `api`,
+  `web`); Caddy: `docker compose -f compose.yml --env-file .env logs -f caddy`.
 - **Change a setting:** in GitHub (see Settings live in GitHub), then run Deploy. A feature whose keys are missing stays off.
-- **Database shell:** `... exec db psql -U tara tara`.
-- **Backup:** `... exec -T db pg_dump -U tara tara | gzip > tara-$(date +%F).sql.gz`, then copy it off the machine.
+- **Database shell:** `docker compose -f compose.yml --env-file .env --profile db exec db psql -U tara tara`.
+- **Backups:** nightly at 03:00 UTC and before every deploy (`backup.sh`, cron). Each dump is checked, the last 7 stay
+  in `/opt/tara/backups`, and each is copied to the R2 bucket `tara-v2-backups` under `beta/`, which deletes copies
+  after 30 days. `./backup.sh verify` restores the newest into a throwaway Postgres and counts what came back;
+  `./backup.sh restore <file>` puts one back (ask first). `backups/backup.log` says what happened.
 
 ## Log of what was done (2026-12-06)
 
@@ -108,11 +121,23 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
 7. Moved every app setting into the `beta` environment (values piped straight from the machine and the development
    `.env.local` files to `gh`, never printed); the deploy now writes the machine's settings files from them.
 8. Made `deploy/compose.yml` take `REGISTRY` and `TAG`, so the machine pulls built images instead of building.
+9. Blue-green: split the app into `deploy/app.yml` and added `switch.sh`. The first switch from the old single
+   stack had about a minute of downtime (one time only); every switch since has had none.
+10. Deploys wait for CI on `main` and build only what changed since the last deploy. Fixed CI: Rust formatting,
+    two clippy errors, five React lint errors, a test secret gitleaks flagged, and the Rust cache, which never
+    saved because the build never finished in 2 minutes.
+11. Backups: bucket `tara-v2-backups` (made with wrangler, 30-day expiry), `backup.sh`, nightly cron, first dump
+    restored and checked.
+12. Granted the owner's beta account $100 for testing (wallet operation key `staff:2026-12-06:owner-beta-test`,
+    kind `hq_grant`), the same writes as `tara_wallet::grant_in`, since HQ is not deployed.
 
 ## Gaps
 
-- One machine: if it dies, the site is down, and the database is on its disk. No backups run yet: add a nightly
-  `pg_dump` copied off the machine, or move the database to Neon.
+- One machine: if it dies, the site is down until a new one is set up and the last backup restored (up to a day
+  of data lost). Neon or a second machine would remove that.
+- Backups reach R2 only once `BACKUP_R2_ACCESS_KEY_ID` and `BACKUP_R2_SECRET_ACCESS_KEY` are set (an R2 key for
+  `tara-v2-backups` only); until then they stay on the machine. Dumps are not encrypted beyond R2's own (vault
+  values inside are sealed). Nothing alerts anyone when a backup fails: read `backups/backup.log`.
 - Google sign-in needs `https://v2-beta.taraspace.space/api/auth/callback/google` added as a redirect address on the
   Google OAuth client, or it refuses.
 - Beta shares development's provider, R2, Supabase, LiveKit and email accounts (and the R2 bucket); give beta its
@@ -120,7 +145,8 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
 - Supabase Realtime needs `docs/realtime.sql` on its project (already there if development uses the same one).
 - No contact email for Let's Encrypt, so no expiry warnings (Caddy renews on its own).
 - HQ is not deployed (`--profile hq` and its Caddy block).
-- An update restarts containers: a few seconds of errors.
+- A chat stream open during a switch ends when the old colour stops 20 seconds later; the page reconnects.
+- HQ is not switched by `switch.sh`.
 - No monitoring or alerts beyond the deploy's check.
 - Moving to taraspace.space: change `DOMAIN` in `.env`, the `SITE_URL` variable and DNS; the web image is rebuilt
   because its site address is read at build.

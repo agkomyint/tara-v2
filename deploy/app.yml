@@ -1,0 +1,91 @@
+# The app: web, API, core and the migrations. Run as one colour at a time by switch.sh:
+#   COLOR=blue docker compose -p tara-blue -f app.yml --env-file .env ...
+# Built here: add --build. Pulled (the server): REGISTRY=ghcr.io/<owner>/<repo> TAG=<commit>.
+# Inside a colour, web reaches core and api by name on the colour's own network, so two colours never mix.
+# The shared networks come from compose.yml, which must be up first.
+
+x-core-env: &core-env
+  DATABASE_URL: ${DATABASE_URL}
+  REDIS_URL: redis://redis:6379
+  CORE_API_KEY: ${CORE_API_KEY}
+  CORE_DB_CONNECTIONS: ${CORE_DB_CONNECTIONS:-20}
+  # api-<colour>, not api: on the shared network both colours' API answer to "api".
+  AUTH_JWKS_URL: http://api-${COLOR:?set COLOR}:4871/api/auth/jwks
+  WEB_ORIGIN: https://${DOMAIN}
+  HQ_ORIGIN: ${HQ_ORIGIN:-}
+  CORE_HQ_IP_HEADER: x-tara-ip
+  SERVERS_ENV: ${SERVERS_ENV:-vps}
+
+services:
+  web:
+    image: ${REGISTRY:-tara}/web:${TAG:-latest}
+    build: { context: .., dockerfile: deploy/web.Dockerfile, args: { APP: web, NEXT_PUBLIC_SITE_URL: "https://${DOMAIN}" } }
+    restart: unless-stopped
+    environment:
+      CORE_API_KEY: ${CORE_API_KEY}
+    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
+    networks:
+      default:
+      edge: { aliases: ["web-${COLOR}"] }
+
+  hq:
+    profiles: [hq]
+    image: ${REGISTRY:-tara}/hq:${TAG:-latest}
+    build: { context: .., dockerfile: deploy/web.Dockerfile, args: { APP: hq } }
+    restart: unless-stopped
+    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
+    networks:
+      default:
+      edge: { aliases: ["hq-${COLOR}"] }
+
+  api:
+    image: ${REGISTRY:-tara}/api:${TAG:-latest}
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://redis:6379
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
+      WEB_ORIGIN: https://${DOMAIN}
+      HQ_ORIGIN: ${HQ_ORIGIN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      CLIENT_IP_HEADER: x-tara-ip
+    networks:
+      default: { aliases: ["api-${COLOR}"] }
+      data:
+
+  core:
+    image: ${REGISTRY:-tara}/core:${TAG:-latest}
+    build: { context: .., dockerfile: deploy/core.Dockerfile }
+    restart: unless-stopped
+    # Everything else the core reads (providers, E2B, R2, LiveKit, Supabase, connectors) comes from core.env.
+    env_file: [core.env]
+    environment: *core-env
+    volumes: ["core-data:/app/.data"]
+    stop_grace_period: 60s
+    depends_on: { api: { condition: service_healthy } }
+    networks: [default, data]
+
+  # Both sets of migrations; switch.sh runs them before the new colour starts, while the old one still serves.
+  # So a migration must work with the code before it too (removing a column takes two releases).
+  migrate-auth:
+    image: ${REGISTRY:-tara}/api:${TAG:-latest}
+    profiles: [migrate]
+    command: ["bun", "src/db/migrate.ts"]
+    environment: { DATABASE_URL: "${DATABASE_URL}" }
+    networks: [data]
+  migrate:
+    image: ${REGISTRY:-tara}/core:${TAG:-latest}
+    profiles: [migrate]
+    entrypoint: ["tara-core", "migrate"]
+    environment: *core-env
+    networks: [data]
+
+networks:
+  edge: { external: true, name: tara-edge }
+  data: { external: true, name: tara-data }
+
+volumes:
+  # Shared by both colours (local Spaces files when R2 is off).
+  core-data: { name: tara-core-data }
