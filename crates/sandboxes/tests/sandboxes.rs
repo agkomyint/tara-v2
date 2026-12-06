@@ -240,22 +240,23 @@ async fn a_sandbox_is_billed_for_what_it_ran_and_only_its_owner_reaches_it() {
 }
 
 #[tokio::test]
-async fn free_credit_buys_one_short_sandbox_and_keys_cannot_use_it() {
+async fn a_sandbox_needs_credit_and_each_person_runs_two_at_most() {
     let Some((db, sandboxes, auth, _)) = setup().await else { return };
     let app = router(sandboxes);
     let (owner, token) = sign_in(&db).await;
     let key = add_key(&auth, owner, "k").await.unwrap().key;
     let start = |seconds: i64| Some(json!({"timeout_seconds": seconds}));
 
-    assert_eq!(
-        request(&app, Some(&key), "POST", "/v1/sandboxes", start(60)).await.0,
-        StatusCode::PAYMENT_REQUIRED
-    );
-    assert_eq!(
-        request(&app, Some(&token), "POST", "/v1/sandboxes", start(601)).await.0,
-        StatusCode::PAYMENT_REQUIRED
-    );
+    // There is no free credit: with none, a session and a key are both refused.
+    for credential in [&key, &token] {
+        assert_eq!(
+            request(&app, Some(credential), "POST", "/v1/sandboxes", start(60)).await.0,
+            StatusCode::PAYMENT_REQUIRED
+        );
+    }
+    tara_wallet::grant(&db, owner, 10_000, "a", "test").await.unwrap();
     assert_eq!(request(&app, Some(&token), "POST", "/v1/sandboxes", start(59)).await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(request(&app, Some(&key), "POST", "/v1/sandboxes", start(60)).await.0, StatusCode::CREATED);
     assert_eq!(request(&app, Some(&token), "POST", "/v1/sandboxes", start(600)).await.0, StatusCode::CREATED);
     assert_eq!(
         request(&app, Some(&token), "POST", "/v1/sandboxes", start(60)).await.0,
@@ -267,7 +268,7 @@ async fn free_credit_buys_one_short_sandbox_and_keys_cannot_use_it() {
             .as_array()
             .unwrap()
             .len(),
-        1
+        2
     );
 }
 
@@ -284,6 +285,7 @@ async fn the_cap_holds_when_starts_race_and_one_call_starts_one() {
     assert_eq!([a.is_ok(), b.is_ok(), c.is_ok()].iter().filter(|ok| **ok).count(), 2);
 
     let (second, _) = sign_in(&db).await;
+    tara_wallet::grant(&db, second, 10_000, "b", "test").await.unwrap();
     let before = seen.created.load(Ordering::SeqCst);
     let first = sandboxes.call(second, "start_sandbox", json!({"seconds": 60}), "turn:call").await.unwrap();
     let again = sandboxes.call(second, "start_sandbox", json!({"seconds": 60}), "turn:call").await.unwrap();
