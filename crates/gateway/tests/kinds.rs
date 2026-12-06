@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_key, encode};
 use tara_gateway::{Gateway, build_providers, parse_routing, router};
-use tara_wallet::{FREE_WEEKLY, balance};
+use tara_wallet::balance;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -120,6 +120,16 @@ async fn sign_in(db: &PgPool) -> (Uuid, String) {
     (user, encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap())
 }
 
+/// There is no free credit (one wallet): a person needs some before any call.
+async fn fund(db: &PgPool, user: Uuid, amount: i64) {
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
+    tara_wallet::grant(db, user, amount, &format!("test-{user}"), "test").await.unwrap();
+}
+
 async fn send(app: &Router, token: &str, method: &str, path: &str, body: &Value) -> (StatusCode, Vec<u8>) {
     let mut request = Request::builder().method(method).uri(path);
     if !token.is_empty() {
@@ -147,6 +157,7 @@ async fn every_kind_is_served_and_charged_once() {
     let base = upstream().await;
     let app = router(gateway(&db, &base, &ROUTES, prices(), true).0);
     let (user, token) = sign_in(&db).await;
+    fund(&db, user, 1_000).await;
 
     let mut answers = Vec::new();
     for (method, path, body) in requests() {
@@ -162,7 +173,7 @@ async fn every_kind_is_served_and_charged_once() {
     assert_eq!(answers[3], b"audio");
     assert_eq!(json_at(4)["billed"]["millicredits"], 5);
     // 6 tokens, one search of documents, one image, 5 characters and one web search.
-    assert_eq!(balance(&db, user).await.unwrap().free, FREE_WEEKLY - (6 + 7 + 40 + 5 + 5));
+    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000 - (6 + 7 + 40 + 5 + 5));
 
     assert_eq!(send(&app, "", "GET", "/v1/models", &Value::Null).await.0, StatusCode::UNAUTHORIZED);
     let (_, bytes) = send(&app, &token, "GET", "/v1/models", &Value::Null).await;
@@ -180,6 +191,7 @@ async fn strangers_empty_wallets_and_failures_cost_nothing() {
     let (served, auth) = gateway(&db, &base, &ROUTES, prices(), true);
     let app = router(served);
     let (user, token) = sign_in(&db).await;
+    fund(&db, user, 1_000).await;
 
     for (method, path, body) in requests() {
         for credential in ["", "not-a-token", "tara_wrong"] {
@@ -196,10 +208,12 @@ async fn strangers_empty_wallets_and_failures_cost_nothing() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "an embedding model makes no images");
     let (status, _) = send(&app, &token, "POST", "/v1/embeddings", &json!({"model": "nope", "input": "x"})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(balance(&db, user).await.unwrap().free, FREE_WEEKLY);
+    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000);
 
-    // API keys spend paid credit only, and this account has none.
-    let key = add_key(&auth, user, "ci").await.unwrap();
+    // An account with no credit is refused before anything is held.
+    let (empty, _) = sign_in(&db).await;
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1)").bind(empty).execute(&db).await.unwrap();
+    let key = add_key(&auth, empty, "ci").await.unwrap();
     for (method, path, body) in requests() {
         assert_eq!(send(&app, &key.key, method, path, &body).await.0, StatusCode::PAYMENT_REQUIRED, "{path}");
     }
@@ -224,6 +238,7 @@ async fn the_database_decides_what_is_routed_and_what_it_costs() {
     served.sync_routes().await.unwrap();
     let app = router(served.clone());
     let (user, token) = sign_in(&db).await;
+    fund(&db, user, 1_000).await;
     let body = json!({"model": alias, "prompt": "a hill"});
 
     sqlx::query("UPDATE core.model_price SET request_units = 90 WHERE alias = $1")
@@ -234,7 +249,7 @@ async fn the_database_decides_what_is_routed_and_what_it_costs() {
     // Seeding again leaves the changed price alone.
     served.sync_routes().await.unwrap();
     assert_eq!(send(&app, &token, "POST", "/v1/images", &body).await.0, StatusCode::OK);
-    assert_eq!(balance(&db, user).await.unwrap().free, FREE_WEEKLY - 90);
+    assert_eq!(balance(&db, user).await.unwrap().paid, 1_000 - 90);
 
     sqlx::query("UPDATE core.model_route SET enabled = false WHERE alias = $1")
         .bind(&alias)

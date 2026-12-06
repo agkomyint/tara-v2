@@ -15,18 +15,18 @@ async fn balances(db: &PgPool, id: Uuid) -> (i64, i64) {
 }
 
 #[tokio::test]
-async fn free_is_spent_first_and_the_unused_part_returns_to_paid_first() {
+async fn the_unused_part_of_a_hold_comes_back() {
     let Some(db) = tara_db::testing::pool().await else { return };
     let user = account(&db).await;
     grant(&db, user, 1_000, "a", "test").await.unwrap();
-    let held = hold(&db, user, "r1", "ai", FREE_WEEKLY + 300, true).await.unwrap();
-    assert_eq!(balances(&db, user).await, (0, 700));
-    assert_eq!(settle(&db, held, 4_900).await.unwrap(), 4_900);
-    assert_eq!(balances(&db, user).await, (100, 1_000));
+    let held = hold(&db, user, "r1", "ai", 300, true).await.unwrap();
+    assert_eq!(balances(&db, user).await, (FREE_WEEKLY, 700));
+    assert_eq!(settle(&db, held, 200).await.unwrap(), 200);
+    assert_eq!(balances(&db, user).await, (FREE_WEEKLY, 800));
     // A second settle or a refund changes nothing.
-    assert_eq!(settle(&db, held, 1).await.unwrap(), 4_900);
+    assert_eq!(settle(&db, held, 1).await.unwrap(), 200);
     refund(&db, held).await.unwrap();
-    assert_eq!(balances(&db, user).await, (100, 1_000));
+    assert_eq!(balances(&db, user).await, (FREE_WEEKLY, 800));
 }
 
 #[tokio::test]
@@ -71,19 +71,11 @@ async fn parallel_requests_cannot_overspend() {
 }
 
 #[tokio::test]
-async fn an_old_window_resets_and_does_not_take_refunds() {
+async fn there_is_no_free_credit_for_apps_either() {
     let Some(db) = tara_db::testing::pool().await else { return };
     let user = account(&db).await;
-    let held = hold(&db, user, "r1", "ai", 1_000, true).await.unwrap();
-    sqlx::query("UPDATE core.wallet SET free_since = now() - interval '8 days' WHERE account_id = $1")
-        .bind(user)
-        .execute(&db)
-        .await
-        .unwrap();
-    assert_eq!(balances(&db, user).await.0, FREE_WEEKLY);
-    hold(&db, user, "r2", "ai", 200, true).await.unwrap();
-    refund(&db, held).await.unwrap();
-    assert_eq!(balances(&db, user).await.0, FREE_WEEKLY - 200);
+    assert_eq!(FREE_WEEKLY, 0, "one wallet, one balance (AGENTS.md)");
+    assert_eq!(hold(&db, user, "r1", "ai", 1, true).await.unwrap_err().0, StatusCode::PAYMENT_REQUIRED);
 }
 
 #[tokio::test]

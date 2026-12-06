@@ -137,10 +137,21 @@ async fn generation(db: &PgPool, id: &str) -> sqlx::postgres::PgRow {
     panic!("no generation was recorded");
 }
 
+/// There is no free credit (one wallet): a person needs some before any call.
+async fn fund(db: &PgPool, user: Uuid, amount: i64) {
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
+    grant(db, user, amount, &format!("test-{user}"), "test").await.unwrap();
+}
+
 #[tokio::test]
-async fn a_signed_in_person_falls_back_to_a_working_provider_and_pays_from_free_credit() {
+async fn a_signed_in_person_falls_back_to_a_working_provider_and_pays_from_their_credit() {
     let Some(s) = setup().await else { return };
     let (user, session, token) = sign_in(&s.db).await;
+    fund(&s.db, user, 1_000).await;
 
     let (status, headers, text) = ask(&s.app, &token, "m", false).await;
     assert_eq!(status, StatusCode::OK, "{text}");
@@ -151,14 +162,14 @@ async fn a_signed_in_person_falls_back_to_a_working_provider_and_pays_from_free_
     assert_eq!(row.get::<String, _>("provider"), "b");
     assert_eq!(row.get::<i32, _>("attempts"), 2);
     assert_eq!(row.get::<i64, _>("cost"), 20);
-    assert_eq!(balance(&s.db, user).await.unwrap().free, FREE_WEEKLY - 20);
+    assert_eq!(balance(&s.db, user).await.unwrap().paid, 980);
 
     let (status, headers, text) = ask(&s.app, &token, "m", true).await;
     assert_eq!(status, StatusCode::OK);
     assert!(text.contains("Hello, မင်္ဂလာ"), "split characters survive: {text}");
     assert!(text.trim_end().ends_with("data: [DONE]"), "{text}");
     assert_eq!(generation(&s.db, headers[REQUEST_ID].to_str().unwrap()).await.get::<i64, _>("cost"), 20);
-    assert_eq!(balance(&s.db, user).await.unwrap().free, FREE_WEEKLY - 40);
+    assert_eq!(balance(&s.db, user).await.unwrap().paid, 960);
 
     // Signing out ends access at once, though the token has not expired.
     sqlx::query("DELETE FROM public.\"session\" WHERE id = $1")
@@ -177,11 +188,7 @@ async fn an_api_key_spends_only_paid_credit_and_stops_when_revoked() {
     assert_eq!(ask(&s.app, &token, "nope", false).await.0, StatusCode::NOT_FOUND);
     let key = add_key(&s.auth, user, "ci").await.unwrap();
 
-    assert_eq!(
-        ask(&s.app, &key.key, "m", false).await.0,
-        StatusCode::PAYMENT_REQUIRED,
-        "free credit is for apps"
-    );
+    assert_eq!(ask(&s.app, &key.key, "m", false).await.0, StatusCode::PAYMENT_REQUIRED, "no credit yet");
     grant(&s.db, user, 5_000, "top-up", "test").await.unwrap();
     let (status, headers, _) = ask(&s.app, &key.key, "m", false).await;
     assert_eq!(status, StatusCode::OK);
@@ -197,12 +204,13 @@ async fn an_api_key_spends_only_paid_credit_and_stops_when_revoked() {
 async fn failures_cost_nothing_and_leak_nothing() {
     let Some(s) = setup().await else { return };
     let (user, _, token) = sign_in(&s.db).await;
+    fund(&s.db, user, 1_000).await;
     let (status, _, text) = ask(&s.app, &token, "reject", false).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert!(!text.contains("secret provider detail"));
     assert_eq!(ask(&s.app, &token, "silent", false).await.0, StatusCode::BAD_GATEWAY, "no usage, no charge");
     assert_eq!(ask(&s.app, &token, "unpriced", false).await.0, StatusCode::NOT_FOUND);
-    assert_eq!(balance(&s.db, user).await.unwrap().free, FREE_WEEKLY);
+    assert_eq!(balance(&s.db, user).await.unwrap().paid, 1_000);
     assert_eq!(ask(&s.app, "not-a-token", "m", false).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(ask(&s.app, "tara_wrong", "m", false).await.0, StatusCode::UNAUTHORIZED);
 }
