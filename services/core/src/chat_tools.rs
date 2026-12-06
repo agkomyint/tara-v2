@@ -86,6 +86,21 @@ fn key_specs() -> Vec<ToolSpec> {
     ]
 }
 
+/// When each search provider last failed, for this copy of the core. Not per person: it only orders providers.
+static SEARCH_FAILED: std::sync::Mutex<Vec<(&'static str, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+const SEARCH_BENCH: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn search_failed(provider: &'static str) {
+    let mut failed = SEARCH_FAILED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    failed.retain(|(name, _)| *name != provider);
+    failed.push((provider, std::time::Instant::now()));
+}
+
+fn search_failed_lately(provider: &str) -> bool {
+    let failed = SEARCH_FAILED.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    failed.iter().any(|(name, at)| *name == provider && at.elapsed() < SEARCH_BENCH)
+}
+
 impl ChatTools {
     /// Charged to the person like a model call; the words searched for are not logged.
     async fn search(&self, account: Uuid, arguments: Value) -> Result<Value, String> {
@@ -100,15 +115,29 @@ impl ChatTools {
             role,
             via: Via::Session,
         };
-        let provider = self.gateway.search_provider().ok_or("Web search is not set up.")?;
-        let wanted = [
-            ("q", query.to_owned()),
-            ("limit", SEARCH_RESULTS.to_string()),
-            ("provider", provider.to_owned()),
-        ];
-        let wanted = wanted.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
-        let found = tara_gateway::search(self.gateway.clone(), user, wanted).await.map_err(|error| error.1)?;
-        Ok(brief_results(&found))
+        // A provider that failed lately goes last for a while, so a dead one does not hold up every search.
+        let mut providers = self.gateway.search_providers();
+        providers.sort_by_key(|provider| search_failed_lately(provider));
+        let mut failed = "Web search is not set up.".to_owned();
+        // One provider down (no answer, a server error) is not the end: the next is tried. A failed try is refunded.
+        // Anything the person must fix (no credit, a bad query) is said at once.
+        for provider in providers {
+            let wanted = [
+                ("q", query.to_owned()),
+                ("limit", SEARCH_RESULTS.to_string()),
+                ("provider", provider.to_owned()),
+            ];
+            let wanted = wanted.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+            match tara_gateway::search(self.gateway.clone(), user.clone(), wanted).await {
+                Ok(found) => return Ok(brief_results(&found)),
+                Err(error) if error.0.is_server_error() => {
+                    search_failed(provider);
+                    failed = error.1;
+                }
+                Err(error) => return Err(error.1),
+            }
+        }
+        Err(failed)
     }
 
     /// None while no server can be bought or changed.

@@ -179,14 +179,22 @@ impl Gateway {
     /// Everything that can be used right now: priced, and with a provider that has a key.
     /// The `search` provider to name: Tara search, or Exa where that is the one set up. `None` when neither is.
     /// This is decided by what is set up, never by a failure.
-    pub fn search_provider(&self) -> Option<&'static str> {
+    /// The search providers that are set up, in the order to try them: Tara's own first, then Exa.
+    pub fn search_providers(&self) -> Vec<&'static str> {
         let table = self.table();
-        ["tara", "exa"].into_iter().find(|name| {
-            table
-                .routes_for(&format!("{name}-search"), "search")
-                .iter()
-                .any(|r| self.provider_for(r).is_some())
-        })
+        ["tara", "exa"]
+            .into_iter()
+            .filter(|name| {
+                table
+                    .routes_for(&format!("{name}-search"), "search")
+                    .iter()
+                    .any(|r| self.provider_for(r).is_some())
+            })
+            .collect()
+    }
+
+    pub fn search_provider(&self) -> Option<&'static str> {
+        self.search_providers().first().copied()
     }
 
     pub fn catalog(&self) -> Vec<Value> {
