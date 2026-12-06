@@ -57,6 +57,12 @@ function tree(paths: string[]): Node[] {
   return sort(root.children!);
 }
 
+async function findFiles(sandboxId: string) {
+  const prune = SKIP.map((dir) => `-name ${dir}`).join(" -o ");
+  const result = await sandboxes.exec(sandboxId, `find . \\( ${prune} \\) -prune -o -type f -print | head -n ${MAX_FILES}`, { cwd: FOLDER, seconds: 30 });
+  return result.stdout.split("\n").map((line) => line.replace(/^\.\//, "")).filter(Boolean);
+}
+
 export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; name: string; onBack: () => void }) {
   const { resolvedTheme } = useTheme();
   const [files, setFiles] = useState<string[]>();
@@ -69,15 +75,19 @@ export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; nam
   const list = useCallback(async () => {
     setError(undefined);
     try {
-      const prune = SKIP.map((dir) => `-name ${dir}`).join(" -o ");
-      const result = await sandboxes.exec(sandboxId, `find . \\( ${prune} \\) -prune -o -type f -print | head -n ${MAX_FILES}`, { cwd: FOLDER, seconds: 30 });
-      const out = result.stdout;
-      setFiles(out.split("\n").map((line) => line.replace(/^\.\//, "")).filter(Boolean));
+      setFiles(await findFiles(sandboxId));
     } catch (problem) {
       setError(errorText(problem));
     }
   }, [sandboxId]);
-  useEffect(() => void list(), [list]);
+  useEffect(() => {
+    let stale = false;
+    findFiles(sandboxId).then(
+      (found) => { if (!stale) setFiles(found); },
+      (problem) => { if (!stale) setError(errorText(problem)); },
+    );
+    return () => { stale = true; };
+  }, [sandboxId]);
 
   const choose = async (path: string) => {
     if (text !== saved && !window.confirm("Leave without saving this file?")) return;

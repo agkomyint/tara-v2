@@ -28,7 +28,9 @@ pub fn add_reasoning(body: &mut Value, upstream_model: &str) {
     if efforts(upstream_model).is_empty() {
         return;
     }
-    let Some(effort) = body.as_object_mut().and_then(|object| object.remove("reasoning_effort")) else { return };
+    let Some(effort) = body.as_object_mut().and_then(|object| object.remove("reasoning_effort")) else {
+        return;
+    };
     let kwargs = match effort.as_str() {
         Some("none") => json!({"enable_thinking": false}),
         Some("minimal" | "low" | "medium") if has_medium(upstream_model) => json!({"enable_thinking": true, "medium_effort": true}),
@@ -55,7 +57,10 @@ mod tests {
         let ultra = "nvidia/nemotron-3-ultra-550b-a55b";
         let lightning = "nvidia/nemotron-3.5-lightning-30b-a3b";
         assert_eq!(sent(ultra, Some("none"))["chat_template_kwargs"], json!({"enable_thinking": false}));
-        assert_eq!(sent(ultra, Some("medium"))["chat_template_kwargs"], json!({"enable_thinking": true, "medium_effort": true}));
+        assert_eq!(
+            sent(ultra, Some("medium"))["chat_template_kwargs"],
+            json!({"enable_thinking": true, "medium_effort": true})
+        );
         assert_eq!(sent(ultra, Some("high"))["chat_template_kwargs"], json!({"enable_thinking": true}));
         assert_eq!(sent(lightning, Some("medium"))["chat_template_kwargs"], json!({"enable_thinking": true}));
         assert!(sent(ultra, Some("high")).get("reasoning_effort").is_none());
@@ -67,8 +72,15 @@ mod tests {
 
     #[test]
     fn every_offered_level_changes_the_request() {
-        for model in ["nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"] {
-            let shapes: Vec<Value> = efforts(model).iter().map(|effort| sent(model, Some(effort))["chat_template_kwargs"].clone()).collect();
+        for model in [
+            "nvidia/nemotron-3-ultra-550b-a55b",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+        ] {
+            let shapes: Vec<Value> = efforts(model)
+                .iter()
+                .map(|effort| sent(model, Some(effort))["chat_template_kwargs"].clone())
+                .collect();
             for (i, shape) in shapes.iter().enumerate() {
                 assert!(shape.is_object(), "{model}");
                 assert!(!shapes[..i].contains(shape), "{model}: two levels send the same thing");

@@ -81,7 +81,8 @@ struct Change {
 
 async fn change(State(s): State<Secrets>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Change>) -> Result<Json<Value>> {
     let user = s.auth.session(&headers).await?;
-    s.change(user.id, id, input.note.as_deref(), input.tara_may_use, input.archived, By::Person).await?;
+    s.change(user.id, id, input.note.as_deref(), input.tara_may_use, input.archived, By::Person)
+        .await?;
     Ok(Json(json!({"id": id})))
 }
 

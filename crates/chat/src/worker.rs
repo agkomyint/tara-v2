@@ -18,9 +18,9 @@ use tokio::{
 
 use crate::{
     Chat, context,
+    device::is_device,
     live::Publisher,
     profile::{self, Profile},
-    device::is_device,
     store::{self, Asked, Call, Claimed, INTERRUPTED, MAX_AGENTS, MAX_ASKS, NewAsk},
 };
 
@@ -287,8 +287,10 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
             }
         };
         if let Some(text) = text {
-            system.push(json!({"role": "system", "content": format!("Earlier in this chat (turns 1 to {}), as summarised by Tara to save room:
-{text}", upto + 1)}));
+            system.push(
+                json!({"role": "system", "content": format!("Earlier in this chat (turns 1 to {}), as summarised by Tara to save room:
+{text}", upto + 1)}),
+            );
         }
     }
     let room = budget.saturating_sub(context::tokens(&system) + context::tokens(&found.earlier));
@@ -302,7 +304,10 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
                 let started = Instant::now();
                 match summarise(chat, user, &claimed.model, request).await {
                     Some(text) => {
-                        run.profile.mark("digest", json!({"from": from, "upto": upto, "ms": started.elapsed().as_millis() as u64, "chars": text.len()}));
+                        run.profile.mark(
+                            "digest",
+                            json!({"from": from, "upto": upto, "ms": started.elapsed().as_millis() as u64, "chars": text.len()}),
+                        );
                         if !claimed.save_digest(&chat.db, upto, &text).await.map_err(db)? {
                             return Err(Outcome::Lost);
                         }
@@ -320,7 +325,10 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
     let mut history = system;
     history.extend(found.earlier);
     history.extend(current);
-    run.profile.mark("history", json!({"n": history.len(), "tokens": context::tokens(&history), "budget": budget, "digests": digested}));
+    run.profile.mark(
+        "history",
+        json!({"n": history.len(), "tokens": context::tokens(&history), "budget": budget, "digests": digested}),
+    );
     Ok(history)
 }
 
@@ -594,9 +602,7 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) 
     let listed = chat.tools.list();
     let (personal, tools): (Vec<Call>, Vec<Call>) = rest
         .into_iter()
-        .partition(|call| {
-            (call.name == ASK && claimed.can_ask) || is_device(&call.name) || listed.iter().any(|tool| tool.name == call.name && tool.ask_first)
-        });
+        .partition(|call| (call.name == ASK && claimed.can_ask) || is_device(&call.name) || listed.iter().any(|tool| tool.name == call.name && tool.ask_first));
     for result in join_all(tools.iter().map(|call| run_tool(chat, claimed, run, call))).await {
         if !result? {
             return Ok(Some(Outcome::Lost));
@@ -779,7 +785,8 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, run: &Run, call: &Call) -> Res
         (_, Err(_)) => (false, "The arguments were not valid JSON.".to_owned()),
         (_, Ok(arguments)) => {
             let (given, cut) = store::preview(&call.arguments);
-            run.out.say(&json!({"type": "tool", "name": call.name, "call": call.id, "status": "started", "arguments": given, "cut": cut}));
+            run.out
+                .say(&json!({"type": "tool", "name": call.name, "call": call.id, "status": "started", "arguments": given, "cut": cut}));
             run.profile.mark("tool", json!({"name": call.name}));
             match chat
                 .tools
@@ -795,7 +802,8 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, run: &Run, call: &Call) -> Res
         }
     };
     tracing::info!(turn = %claimed.turn, account = %claimed.account, tool = %call.name, ok, ms = started.elapsed().as_millis() as u64, "tool");
-    run.profile.mark("tool_done", json!({"name": call.name, "ok": ok, "took": started.elapsed().as_millis() as u64}));
+    run.profile
+        .mark("tool_done", json!({"name": call.name, "ok": ok, "took": started.elapsed().as_millis() as u64}));
     let content: String = content.chars().take(MAX_RESULT_CHARS).collect();
     let saved = claimed.finish_tool(&chat.db, &call.id, ok, &content).await?;
     let mut event = ended(call, ok, &content);

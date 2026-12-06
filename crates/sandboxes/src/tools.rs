@@ -46,7 +46,15 @@ impl Sandboxes {
         let sizes: Vec<String> = self
             .sizes()
             .iter()
-            .map(|size| format!("{} ({} vCPU, {} MB, ${:.2} an hour)", size["name"].as_str().unwrap_or(""), size["cpuCount"], size["memoryMb"], size["usdPerHour"].as_f64().unwrap_or(0.0)))
+            .map(|size| {
+                format!(
+                    "{} ({} vCPU, {} MB, ${:.2} an hour)",
+                    size["name"].as_str().unwrap_or(""),
+                    size["cpuCount"],
+                    size["memoryMb"],
+                    size["usdPerHour"].as_f64().unwrap_or(0.0)
+                )
+            })
             .collect();
         let names: Vec<Value> = self.sizes().iter().map(|size| size["name"].clone()).collect();
         let start = spec(
@@ -144,7 +152,10 @@ impl Sandboxes {
         match name {
             "start_sandbox" => {
                 let input: Start = parse(arguments)?;
-                let started = self.start(account, Source::Chat { once }, input.seconds, input.size.as_deref()).await.map_err(why)?;
+                let started = self
+                    .start(account, Source::Chat { once }, input.seconds, input.size.as_deref())
+                    .await
+                    .map_err(why)?;
                 Ok(shown(&started))
             }
             "run_command" => {
@@ -182,11 +193,7 @@ impl Sandboxes {
                 let input: Search = parse(arguments)?;
                 let folder = input.folder.as_deref().unwrap_or(".");
                 let glob = input.glob.as_deref().map(|glob| format!(" --include={}", quote(glob))).unwrap_or_default();
-                let command = format!(
-                    "grep -rnIE{glob} {SKIP} -e {} -- {} | head -n 300",
-                    quote(&input.pattern),
-                    quote(folder)
-                );
+                let command = format!("grep -rnIE{glob} {SKIP} -e {} -- {} | head -n 300", quote(&input.pattern), quote(folder));
                 let output = self.run(account, input.sandbox_id, &command, None, Some(60)).await.map_err(why)?;
                 Ok(json!({"matches": tail(&output.stdout), "error": tail(&output.stderr)}))
             }

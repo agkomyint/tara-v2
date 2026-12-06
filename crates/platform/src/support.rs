@@ -35,18 +35,11 @@ async fn load(a: &App, u: &User, id: Uuid) -> Result<(Uuid, String, String)> {
         .ok_or(Error(StatusCode::NOT_FOUND, "Ticket not found".into()))?;
     Ok((row.get("user_id"), row.get("subject"), row.get("status")))
 }
-pub async fn list(
-    State(a): State<App>,
-    h: HeaderMap,
-    Query(p): Query<ListParams>,
-) -> Result<Json<Value>> {
+pub async fn list(State(a): State<App>, h: HeaderMap, Query(p): Query<ListParams>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let all = p.scope.as_deref() == Some("all");
     if all && u.role != "admin" {
-        return Err(Error(
-            StatusCode::FORBIDDEN,
-            "Administrator access required".into(),
-        ));
+        return Err(Error(StatusCode::FORBIDDEN, "Administrator access required".into()));
     }
     let rows = sqlx::query("SELECT t.id,t.subject,t.status,t.created_at::text AS created,t.updated_at::text AS updated,u.email,(SELECT count(*) FROM core.akm_ticket_messages m WHERE m.ticket_id=t.id)::bigint AS messages FROM core.akm_tickets t JOIN core.akm_users u ON u.id=t.user_id WHERE ($2 OR t.user_id=$1) ORDER BY (t.status='closed'), t.updated_at DESC LIMIT 200")
         .bind(u.id)
@@ -64,25 +57,16 @@ pub async fn list(
             .collect::<Vec<_>>()
     )))
 }
-pub async fn create(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<NewTicket>,
-) -> Result<Json<Value>> {
+pub async fn create(State(a): State<App>, h: HeaderMap, Json(b): Json<NewTicket>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let subject = clean(&b.subject, 120, "Subject")?;
     let body = clean(&b.body, 4000, "Message")?;
-    let open: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core.akm_tickets WHERE user_id=$1 AND status<>'closed'",
-    )
-    .bind(u.id)
-    .fetch_one(&a.db)
-    .await?;
+    let open: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_tickets WHERE user_id=$1 AND status<>'closed'")
+        .bind(u.id)
+        .fetch_one(&a.db)
+        .await?;
     if open >= 10 {
-        return Err(Error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "You have too many open tickets; close one first.".into(),
-        ));
+        return Err(Error(StatusCode::TOO_MANY_REQUESTS, "You have too many open tickets; close one first.".into()));
     }
     let id = Uuid::new_v4();
     let mut tx = a.db.begin().await?;
@@ -125,12 +109,7 @@ pub async fn show(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>) -> R
         }).collect::<Vec<_>>(),
     })))
 }
-pub async fn reply(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(b): Json<Reply>,
-) -> Result<Json<Value>> {
+pub async fn reply(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>, Json(b): Json<Reply>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let body = clean(&b.body, 4000, "Message")?;
     let (owner, _, _) = load(&a, &u, id).await?;
@@ -153,12 +132,7 @@ pub async fn reply(
     tx.commit().await?;
     Ok(Json(json!({"ok": true})))
 }
-pub async fn set_status(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-    Json(b): Json<StatusBody>,
-) -> Result<Json<Value>> {
+pub async fn set_status(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>, Json(b): Json<StatusBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     load(&a, &u, id).await?;
     if !["open", "closed"].contains(&b.status.as_str()) {

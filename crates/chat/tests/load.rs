@@ -53,7 +53,12 @@ async fn provider(State(model): State<Arc<Model>>, Json(body): Json<Value>) -> R
     model.most.fetch_max(now, Ordering::Relaxed);
     model.prompt_bytes.fetch_add(body["messages"].to_string().len(), Ordering::Relaxed);
     let messages = body["messages"].as_array().unwrap();
-    let done = messages.iter().rev().take_while(|m| m["role"] != "user").filter(|m| m["role"] == "tool").count();
+    let done = messages
+        .iter()
+        .rev()
+        .take_while(|m| m["role"] != "user")
+        .filter(|m| m["role"] == "tool")
+        .count();
     let mut pieces: Vec<Value> = if done < model.steps {
         let arguments = json!({"q": format!("step {done}")}).to_string();
         vec![json!({"tool_calls": [{"index": 0, "id": format!("call_{done}"), "type": "function", "function": {"name": "look", "arguments": arguments}}]})]
@@ -94,7 +99,13 @@ struct Look {
 
 impl Tools for Look {
     fn list(&self) -> Vec<ToolSpec> {
-        vec![ToolSpec { name: "look".into(), description: "look".into(), input_schema: json!({"type": "object"}), repeatable: true, ask_first: false }]
+        vec![ToolSpec {
+            name: "look".into(),
+            description: "look".into(),
+            input_schema: json!({"type": "object"}),
+            repeatable: true,
+            ask_first: false,
+        }]
     }
     fn call<'a>(&'a self, _account: Uuid, _name: &'a str, arguments: Value, _once: &'a str) -> ToolFuture<'a> {
         Box::pin(async move {
@@ -113,7 +124,9 @@ struct Setup {
 }
 
 async fn setup(per_account: usize) -> Option<Setup> {
-    let _ = tracing_subscriber::fmt().with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into())).try_init();
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter(std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into()))
+        .try_init();
     let db = tara_db::testing::fresh_pool_of(env("LOAD_DB_CONNECTIONS", 20) as u32).await?;
     let model = Arc::new(Model {
         steps: env("LOAD_STEPS", 3),
@@ -136,7 +149,11 @@ async fn setup(per_account: usize) -> Option<Setup> {
     let config = parse_routing(&config.to_string()).unwrap();
     let providers = build_providers(&config.providers, None, |name| name.ends_with("_API_KEY").then(|| "provider-key".into())).unwrap();
     let client = reqwest::Client::new();
-    let auth = Auth::new(db.clone(), client.clone(), Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)));
+    let auth = Auth::new(
+        db.clone(),
+        client.clone(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client, config, providers));
     // Chat reaches Tara Gateway over HTTP with each person's built-in key, as in production: serve it on a port.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -150,9 +167,15 @@ async fn setup(per_account: usize) -> Option<Setup> {
     tokio::spawn(async move { axum::serve(listener, served).await });
     let redis = std::env::var("TEST_REDIS_URL").unwrap_or_else(|_| "redis://127.0.0.1:6379".into());
     let live = Live::connect(&redis).await.expect("Redis");
-    let tools = Arc::new(Look { result: "r".repeat(env("LOAD_RESULT_BYTES", 4_000)), calls: AtomicUsize::new(0) });
+    let tools = Arc::new(Look {
+        result: "r".repeat(env("LOAD_RESULT_BYTES", 4_000)),
+        calls: AtomicUsize::new(0),
+    });
     // What production runs with (`Limits::default`), but the per-account limit may be raised to load one copy.
-    let limits = Limits { per_account: per_account as i64, ..Limits::default() };
+    let limits = Limits {
+        per_account: per_account as i64,
+        ..Limits::default()
+    };
     let chat = Chat::new(db.clone(), auth, gateway, live, tools.clone(), limits);
     let app = router(chat.clone());
     Some(Setup { db, app, chat, model, tools })
@@ -160,7 +183,12 @@ async fn setup(per_account: usize) -> Option<Setup> {
 
 async fn sign_in(db: &PgPool) -> String {
     let (user, session) = (Uuid::new_v4(), Uuid::new_v4());
-    sqlx::query("INSERT INTO public.\"user\" (id, name, email) VALUES ($1, 'Load', $2)").bind(user).bind(format!("{user}@load.local")).execute(db).await.unwrap();
+    sqlx::query("INSERT INTO public.\"user\" (id, name, email) VALUES ($1, 'Load', $2)")
+        .bind(user)
+        .bind(format!("{user}@load.local"))
+        .execute(db)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO public.\"session\" (id, user_id, token, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')")
         .bind(session)
         .bind(user)
@@ -169,11 +197,18 @@ async fn sign_in(db: &PgPool) -> String {
         .await
         .unwrap();
     // The gateway holds and charges credit for every model call: enough for any run.
-    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING").bind(user).execute(db).await.unwrap();
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(user)
+        .execute(db)
+        .await
+        .unwrap();
     tara_wallet::grant(db, user, 100_000_000, &format!("load-{user}"), "test").await.unwrap();
     let exp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() + 3600;
     let claims = json!({"iss": "tara", "aud": "tara-core", "sub": user, "sid": session, "exp": exp});
-    let header = Header { kid: Some("test".into()), ..Header::new(Algorithm::HS256) };
+    let header = Header {
+        kid: Some("test".into()),
+        ..Header::new(Algorithm::HS256)
+    };
     encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap()
 }
 
@@ -261,7 +296,7 @@ async fn run(name: &str, s: Setup, messages: Vec<(String, Uuid, String)>) -> Val
         "model_calls_per_s": ((calls as f64 / wall) * 10.0).round() / 10.0,
         "tool_calls": s.tools.calls.load(Ordering::Relaxed),
         "tool_calls_per_s": ((s.tools.calls.load(Ordering::Relaxed) as f64 / wall) * 10.0).round() / 10.0,
-        "avg_prompt_kb": if calls == 0 { 0 } else { s.model.prompt_bytes.load(Ordering::Relaxed) / calls / 1000 },
+        "avg_prompt_kb": s.model.prompt_bytes.load(Ordering::Relaxed).checked_div(calls).unwrap_or(0) / 1000,
         "most_model_calls_at_once": s.model.most.load(Ordering::Relaxed),
         "most_running": most_running,
         "most_running_one_account": most_per_account,
@@ -304,7 +339,9 @@ async fn many_people() {
 async fn one_person_many_sessions() {
     let Some(s) = setup(16).await else { return };
     let token = sign_in(&s.db).await;
-    let messages = (0..env("LOAD_CHATS", 40)).map(|n| (token.clone(), Uuid::new_v4(), format!("task {n}"))).collect();
+    let messages = (0..env("LOAD_CHATS", 40))
+        .map(|n| (token.clone(), Uuid::new_v4(), format!("task {n}")))
+        .collect();
     let out = run("one_person_many_sessions", s, messages).await;
     assert_eq!(out["failed"], 0);
     assert!(out["most_running_one_account"].as_i64().unwrap() <= 16);
@@ -340,12 +377,18 @@ async fn database_round_trip() {
     for _ in 0..200 {
         sqlx::raw_sql("SELECT 1").execute(&mut *one).await.unwrap();
     }
-    println!("LOAD simple protocol, one connection: {:.2} ms each", started.elapsed().as_secs_f64() * 1000.0 / 200.0);
+    println!(
+        "LOAD simple protocol, one connection: {:.2} ms each",
+        started.elapsed().as_secs_f64() * 1000.0 / 200.0
+    );
     let started = Instant::now();
     for _ in 0..200 {
         sqlx::query("SELECT 1").execute(&mut *one).await.unwrap();
     }
-    println!("LOAD extended protocol, one connection: {:.2} ms each", started.elapsed().as_secs_f64() * 1000.0 / 200.0);
+    println!(
+        "LOAD extended protocol, one connection: {:.2} ms each",
+        started.elapsed().as_secs_f64() * 1000.0 / 200.0
+    );
 }
 
 /// The same for Redis, from the same program, to tell a slow database from a slow machine.

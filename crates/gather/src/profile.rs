@@ -135,11 +135,10 @@ impl Gather {
 
     /// The profile and how many people are open to being matched.
     pub async fn profile_view(&self, account: Uuid) -> Result<Value> {
-        let open: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM core.gather_profile p JOIN core.account a ON a.id = p.account_id WHERE p.opted_in AND a.active",
-        )
-        .fetch_one(&self.db)
-        .await?;
+        let open: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM core.gather_profile p JOIN core.account a ON a.id = p.account_id WHERE p.opted_in AND a.active")
+                .fetch_one(&self.db)
+                .await?;
         Ok(json!({"profile": self.profile(account).await?, "openToMeet": open}))
     }
 
@@ -175,9 +174,9 @@ impl Gather {
             profile.timezone = value;
         }
         if let Some(value) = change.availability {
-            let sound = value.iter().all(|slot| {
-                slot.day <= 6 && matches!((matching::clock(&slot.start), matching::clock(&slot.end)), (Some(from), Some(to)) if from < to)
-            });
+            let sound = value
+                .iter()
+                .all(|slot| slot.day <= 6 && matches!((matching::clock(&slot.start), matching::clock(&slot.end)), (Some(from), Some(to)) if from < to));
             if value.len() > MAX_SLOTS || !sound {
                 return Err(bad("Times need a day 0 to 6 and a start before its end, as HH:MM"));
             }

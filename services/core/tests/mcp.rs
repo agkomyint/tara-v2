@@ -37,6 +37,7 @@ fn app_on(db: PgPool) -> Router {
     });
     let routing = parse_routing(r#"{"routes":[]}"#).unwrap();
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client.clone(), routing, HashMap::new()));
+    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
     let services = apps::Services {
         spaces: Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses"),
         // No keys, so no server can be bought here.
@@ -48,6 +49,15 @@ fn app_on(db: PgPool) -> Router {
         gather: tara_gather::Gather::new(db.clone()),
         leaderboard: tara_leaderboard::Leaderboard::new(db.clone()),
         notes: tara_notes::Notes::new(db.clone()),
+        // Off: no keys, so none of these reach an outside service here.
+        code: tara_code::Code::new(
+            db.clone(),
+            tara_sandboxes::Sandboxes::new(db.clone(), auth.clone(), client.clone(), tara_sandboxes::Config::read(|_| None)),
+            Storage::Off,
+            connectors.clone(),
+        ),
+        connectors,
+        secrets: tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
         platform: Platform::new(db, client, auth.clone(), gateway),
         live: Realtime::off(),
     };

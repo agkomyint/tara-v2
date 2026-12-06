@@ -261,7 +261,9 @@ impl Seen {
         }
         // How long the piece sat in Redis before it left here. Redis's clock and ours may differ a little.
         if let Some(written) = live::written_at(id) {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
             let lag = now as i64 - written as i64;
             self.lag_sum += lag;
             self.lag_max = self.lag_max.max(lag);

@@ -97,8 +97,14 @@ fn name(text: &str) -> Result<String> {
 
 /// `owner/name`, as GitHub writes it.
 pub fn repo(text: &str) -> Result<String> {
-    let text = text.trim().trim_start_matches("https://github.com/").trim_end_matches(".git").trim_end_matches('/');
-    let ok = |part: &str| !part.is_empty() && part.len() <= 100 && part != "." && part != ".." && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    let text = text
+        .trim()
+        .trim_start_matches("https://github.com/")
+        .trim_end_matches(".git")
+        .trim_end_matches('/');
+    let ok = |part: &str| {
+        !part.is_empty() && part.len() <= 100 && part != "." && part != ".." && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    };
     match text.split_once('/') {
         Some((owner, name)) if ok(owner) && ok(name) => Ok(format!("{owner}/{name}")),
         _ => Err(bad("repo is owner/name on GitHub")),
@@ -138,7 +144,12 @@ pub struct New<'a> {
 
 impl Code {
     pub fn new(db: PgPool, sandboxes: Sandboxes, storage: Storage, connectors: Connectors) -> Self {
-        Self { db, sandboxes, storage, connectors }
+        Self {
+            db,
+            sandboxes,
+            storage,
+            connectors,
+        }
     }
 
     pub async fn list(&self, account: Uuid, archived: bool) -> Result<Vec<Project>> {
@@ -263,9 +274,8 @@ impl Code {
                 let auth = auth_header(&token);
                 let url = quote(&format!("https://github.com/{repo}.git"));
                 let b = quote(branch);
-                let command = format!(
-                    "git {auth} clone --quiet {url} {FOLDER} && cd {FOLDER} && (git checkout --quiet {b} 2>/dev/null || git checkout --quiet -b {b})"
-                );
+                let command =
+                    format!("git {auth} clone --quiet {url} {FOLDER} && cd {FOLDER} && (git checkout --quiet {b} 2>/dev/null || git checkout --quiet -b {b})");
                 let output = run(command, 160).await?;
                 if output.exit_code != Some(0) {
                     return Err(failed("Cloning the repository", &output));

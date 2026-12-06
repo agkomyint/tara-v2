@@ -81,10 +81,7 @@ fn max_minutes() -> i64 {
         .clamp(10, 360)
 }
 fn max_per_user() -> i64 {
-    std::env::var("RUNNER_MAX_PER_USER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(2)
+    std::env::var("RUNNER_MAX_PER_USER").ok().and_then(|v| v.parse().ok()).unwrap_or(2)
 }
 fn launch_template() -> String {
     std::env::var("RUNNER_LAUNCH_TEMPLATE").unwrap_or_else(|_| "tara-runner".into())
@@ -105,20 +102,15 @@ fn configured() -> bool {
     github().is_some() && ec2().is_some()
 }
 async fn enabled(a: &App) -> bool {
-    sqlx::query_scalar::<_, bool>(
-        "SELECT enabled FROM core.akm_feature_flags WHERE name='runners'",
-    )
-    .fetch_optional(&a.db)
-    .await
-    .ok()
-    .flatten()
-    .unwrap_or(false)
+    sqlx::query_scalar::<_, bool>("SELECT enabled FROM core.akm_feature_flags WHERE name='runners'")
+        .fetch_optional(&a.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or(false)
 }
 fn unavailable() -> Error {
-    Error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Runners are not available right now".into(),
-    )
+    Error(StatusCode::SERVICE_UNAVAILABLE, "Runners are not available right now".into())
 }
 
 /// Starts the maintenance job.
@@ -141,24 +133,13 @@ pub fn init(a: &App) {
 
 // ---------- webhook ----------
 
-pub async fn webhook(
-    State(a): State<App>,
-    h: HeaderMap,
-    body: bytes::Bytes,
-) -> Result<Json<Value>> {
+pub async fn webhook(State(a): State<App>, h: HeaderMap, body: bytes::Bytes) -> Result<Json<Value>> {
     let gh = github().ok_or_else(unavailable)?;
-    let sig = h
-        .get("x-hub-signature-256")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default();
+    let sig = h.get("x-hub-signature-256").and_then(|v| v.to_str().ok()).unwrap_or_default();
     if !github::valid_signature(gh.webhook_secret(), &body, sig) {
         return Err(Error(StatusCode::UNAUTHORIZED, "Bad signature".into()));
     }
-    let event = h
-        .get("x-github-event")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or_default()
-        .to_owned();
+    let event = h.get("x-github-event").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
     let v: Value = serde_json::from_slice(&body).map_err(|_| bad("Invalid JSON"))?;
     match event.as_str() {
         "installation" => {
@@ -191,15 +172,11 @@ pub async fn webhook(
 
 /// The row id from a runner name we gave (`tara-<uuid>`).
 fn our_runner(name: Option<&str>) -> Option<Uuid> {
-    name?
-        .strip_prefix("tara-")
-        .and_then(|s| Uuid::parse_str(s).ok())
+    name?.strip_prefix("tara-").and_then(|s| Uuid::parse_str(s).ok())
 }
 /// Our size for a job's labels, if it asks for one. Other labels (`self-hosted`, `linux`, `x64`) are fine.
 pub fn size_for(labels: &[&str]) -> Option<&'static Size> {
-    SIZES
-        .iter()
-        .find(|s| labels.iter().any(|l| l.eq_ignore_ascii_case(s.label)))
+    SIZES.iter().find(|s| labels.iter().any(|l| l.eq_ignore_ascii_case(s.label)))
 }
 
 async fn on_job(a: &App, v: &Value) -> Result<()> {
@@ -245,11 +222,12 @@ async fn on_job(a: &App, v: &Value) -> Result<()> {
                     .await?,
             };
             let Some(id) = id else { return Ok(()) };
-            let status: Option<String> = sqlx::query_scalar("UPDATE core.akm_runner_jobs SET job_done=true, conclusion=COALESCE(conclusion,$2) WHERE id=$1 RETURNING status")
-                .bind(id)
-                .bind(conclusion)
-                .fetch_optional(&a.db)
-                .await?;
+            let status: Option<String> =
+                sqlx::query_scalar("UPDATE core.akm_runner_jobs SET job_done=true, conclusion=COALESCE(conclusion,$2) WHERE id=$1 RETURNING status")
+                    .bind(id)
+                    .bind(conclusion)
+                    .fetch_optional(&a.db)
+                    .await?;
             match status.as_deref() {
                 Some("queued") => {
                     close_queued(a, id, "finished", None).await?;
@@ -268,12 +246,10 @@ async fn on_job(a: &App, v: &Value) -> Result<()> {
 
 async fn queue(a: &App, v: &Value, job_id: i64, size: &Size) -> Result<()> {
     let installation = v["installation"]["id"].as_i64().unwrap_or(0);
-    let Some(user): Option<Uuid> = sqlx::query_scalar(
-        "SELECT user_id FROM core.akm_github_installations WHERE installation_id=$1 AND removed_at IS NULL",
-    )
-    .bind(installation)
-    .fetch_optional(&a.db)
-    .await?
+    let Some(user): Option<Uuid> = sqlx::query_scalar("SELECT user_id FROM core.akm_github_installations WHERE installation_id=$1 AND removed_at IS NULL")
+        .bind(installation)
+        .fetch_optional(&a.db)
+        .await?
     else {
         return Ok(());
     };
@@ -368,10 +344,12 @@ async fn launch(a: &App, id: Uuid) -> Result<()> {
     if busy >= max_per_user() {
         return Ok(());
     }
-    let attempt: Option<i32> = sqlx::query_scalar("UPDATE core.akm_runner_jobs SET status='starting', launched_at=now(), attempts=attempts+1 WHERE id=$1 AND status='queued' RETURNING attempts")
-        .bind(id)
-        .fetch_optional(&mut *tx)
-        .await?;
+    let attempt: Option<i32> = sqlx::query_scalar(
+        "UPDATE core.akm_runner_jobs SET status='starting', launched_at=now(), attempts=attempts+1 WHERE id=$1 AND status='queued' RETURNING attempts",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
     tx.commit().await?;
     let Some(attempt) = attempt else {
         return Ok(());
@@ -399,11 +377,13 @@ async fn launch(a: &App, id: Uuid) -> Result<()> {
                     } else {
                         "Could not reserve credits"
                     };
-                    sqlx::query("UPDATE core.akm_runner_jobs SET status='refused', error=$2, charged_millicredits=0, ended_at=now() WHERE id=$1 AND status='starting'")
-                        .bind(id)
-                        .bind(why)
-                        .execute(&a.db)
-                        .await?;
+                    sqlx::query(
+                        "UPDATE core.akm_runner_jobs SET status='refused', error=$2, charged_millicredits=0, ended_at=now() WHERE id=$1 AND status='starting'",
+                    )
+                    .bind(id)
+                    .bind(why)
+                    .execute(&a.db)
+                    .await?;
                     return Ok(());
                 }
             }
@@ -412,71 +392,41 @@ async fn launch(a: &App, id: Uuid) -> Result<()> {
 
     let started = Instant::now();
     let name = format!("tara-{id}");
-    let (runner_id, jit) = match gh
-        .jit_config(&a.client, installation, &repo, &name, &label)
-        .await
-    {
+    let (runner_id, jit) = match gh.jit_config(&a.client, installation, &repo, &name, &label).await {
         Ok(x) => x,
         Err(e) => {
             tracing::warn!(status = ?e.status, message = %e.message, "runner jit config failed");
             // A runner with this name may be left from an earlier attempt; GitHub answers 409 then.
             let retry = e.status.is_none_or(|s| s >= 500 || s == 429);
-            return give_back(
-                a,
-                &u,
-                id,
-                op,
-                reserve,
-                "GitHub refused to register a runner",
-                retry,
-            )
-            .await;
+            return give_back(a, &u, id, op, reserve, "GitHub refused to register a runner", retry).await;
         }
     };
     let user_data = user_data(&jit, minutes);
     let token = format!("{id}-{attempt}");
     let instance = ec2
-        .run_instance(
-            &a.client,
-            &launch_template(),
-            &instance_type,
-            &user_data,
-            &id.to_string(),
-            &token,
-        )
+        .run_instance(&a.client, &launch_template(), &instance_type, &user_data, &id.to_string(), &token)
         .await;
     let instance = match instance {
         Ok(i) => i,
         Err(e) => {
-            gh.delete_runner(&a.client, installation, &repo, runner_id)
-                .await;
+            gh.delete_runner(&a.client, installation, &repo, runner_id).await;
             tracing::warn!(code = %e.code, "runner launch failed");
             // No room at AWS right now: put it back in the queue rather than failing the job.
             let retry = matches!(
                 e.code.as_str(),
-                "VcpuLimitExceeded"
-                    | "InsufficientInstanceCapacity"
-                    | "RequestLimitExceeded"
-                    | "NetworkError"
+                "VcpuLimitExceeded" | "InsufficientInstanceCapacity" | "RequestLimitExceeded" | "NetworkError"
             );
-            return give_back(
-                a,
-                &u,
-                id,
-                op,
-                reserve,
-                "AWS did not start the machine",
-                retry,
-            )
-            .await;
+            return give_back(a, &u, id, op, reserve, "AWS did not start the machine", retry).await;
         }
     };
-    let done: Option<bool> = sqlx::query_scalar("UPDATE core.akm_runner_jobs SET status='running', instance_id=$2, runner_id=$3, started_at=now() WHERE id=$1 AND status='starting' RETURNING job_done")
-        .bind(id)
-        .bind(&instance.id)
-        .bind(runner_id)
-        .fetch_optional(&a.db)
-        .await?;
+    let done: Option<bool> = sqlx::query_scalar(
+        "UPDATE core.akm_runner_jobs SET status='running', instance_id=$2, runner_id=$3, started_at=now() WHERE id=$1 AND status='starting' RETURNING job_done",
+    )
+    .bind(id)
+    .bind(&instance.id)
+    .bind(runner_id)
+    .fetch_optional(&a.db)
+    .await?;
     record(a, u.id, id, &instance_type, 200, started).await;
     match done {
         Some(true) => {
@@ -493,15 +443,7 @@ async fn launch(a: &App, id: Uuid) -> Result<()> {
 
 /// After a failed launch: back to the queue (the reservation is kept for the next attempt), or failed and
 /// refunded.
-async fn give_back(
-    a: &App,
-    u: &User,
-    id: Uuid,
-    op: Uuid,
-    reserve: i64,
-    why: &str,
-    retry: bool,
-) -> Result<()> {
+async fn give_back(a: &App, u: &User, id: Uuid, op: Uuid, reserve: i64, why: &str, retry: bool) -> Result<()> {
     if retry {
         let requeued = sqlx::query("UPDATE core.akm_runner_jobs SET status='queued', error=$2 WHERE id=$1 AND status='starting' AND NOT job_done")
             .bind(id)
@@ -514,12 +456,13 @@ async fn give_back(
         }
         // Cancelled on GitHub meanwhile: fail and refund below.
     }
-    let failed = sqlx::query("UPDATE core.akm_runner_jobs SET status='failed', error=$2, charged_millicredits=0, ended_at=now() WHERE id=$1 AND status='starting'")
-        .bind(id)
-        .bind(why)
-        .execute(&a.db)
-        .await?
-        .rows_affected();
+    let failed =
+        sqlx::query("UPDATE core.akm_runner_jobs SET status='failed', error=$2, charged_millicredits=0, ended_at=now() WHERE id=$1 AND status='starting'")
+            .bind(id)
+            .bind(why)
+            .execute(&a.db)
+            .await?
+            .rows_affected();
     if failed == 1 {
         credits::refund_reservation(a, u, id, op, reserve).await?;
     }
@@ -570,8 +513,7 @@ async fn finish(a: &App, id: Uuid) -> Result<Option<i64>> {
         && let (Some(gh), Some(runner)) = (github(), row.get::<Option<i64>, _>("runner_id"))
     {
         let repo: String = row.get("repo");
-        gh.delete_runner(&a.client, row.get("installation_id"), &repo, runner)
-            .await;
+        gh.delete_runner(&a.client, row.get("installation_id"), &repo, runner).await;
     }
     let u = user_of(a, row.get("user_id")).await?;
     let seconds = row.get::<Option<i64>, _>("seconds").unwrap_or(0).max(0);
@@ -635,12 +577,10 @@ async fn maintain(a: &App) -> Result<()> {
     if !mine {
         return Ok(());
     }
-    let machines = ec2.runners(&a.client).await.map_err(|e| {
-        Error(
-            StatusCode::BAD_GATEWAY,
-            format!("DescribeInstances failed: {}", e.code),
-        )
-    })?;
+    let machines = ec2
+        .runners(&a.client)
+        .await
+        .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("DescribeInstances failed: {}", e.code)))?;
     let alive: HashMap<String, &ec2::Instance> = machines
         .iter()
         .filter(|m| m.state == "pending" || m.state == "running")
@@ -654,12 +594,8 @@ async fn maintain(a: &App) -> Result<()> {
         .await?;
     for r in &running {
         let id: Uuid = r.get("id");
-        let gone = r.get::<Option<bool>, _>("settled_in").unwrap_or(false)
-            && !alive.contains_key(&id.to_string());
-        if gone
-            || r.get::<Option<bool>, _>("over").unwrap_or(false)
-            || r.get::<Option<bool>, _>("idle").unwrap_or(false)
-        {
+        let gone = r.get::<Option<bool>, _>("settled_in").unwrap_or(false) && !alive.contains_key(&id.to_string());
+        if gone || r.get::<Option<bool>, _>("over").unwrap_or(false) || r.get::<Option<bool>, _>("idle").unwrap_or(false) {
             finish(a, id).await?;
         }
     }
@@ -684,14 +620,12 @@ async fn maintain(a: &App) -> Result<()> {
     }
 
     // Orphans: tagged machines whose job is not starting or running.
-    let open: HashSet<String> = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM core.akm_runner_jobs WHERE status IN ('starting','running')",
-    )
-    .fetch_all(&a.db)
-    .await?
-    .into_iter()
-    .map(|u| u.to_string())
-    .collect();
+    let open: HashSet<String> = sqlx::query_scalar::<_, Uuid>("SELECT id FROM core.akm_runner_jobs WHERE status IN ('starting','running')")
+        .fetch_all(&a.db)
+        .await?
+        .into_iter()
+        .map(|u| u.to_string())
+        .collect();
     for m in &machines {
         let owned = m.job.as_ref().is_some_and(|j| open.contains(j));
         if !owned && m.state != "shutting-down" {
@@ -701,18 +635,13 @@ async fn maintain(a: &App) -> Result<()> {
     }
 
     // Queue: give up on old jobs (refunding any reservation), start the rest in order while there is room.
-    let expired: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.akm_runner_jobs WHERE status='queued' AND created_at < now() - make_interval(hours => $1)")
-        .bind(QUEUE_HOURS as i32)
-        .fetch_all(&a.db)
-        .await?;
+    let expired: Vec<Uuid> =
+        sqlx::query_scalar("SELECT id FROM core.akm_runner_jobs WHERE status='queued' AND created_at < now() - make_interval(hours => $1)")
+            .bind(QUEUE_HOURS as i32)
+            .fetch_all(&a.db)
+            .await?;
     for id in expired {
-        close_queued(
-            a,
-            id,
-            "refused",
-            Some("No runner capacity became free in time"),
-        )
-        .await?;
+        close_queued(a, id, "refused", Some("No runner capacity became free in time")).await?;
     }
     if enabled(a).await {
         let queued: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.akm_runner_jobs WHERE status='queued' ORDER BY created_at LIMIT 20")
@@ -765,11 +694,7 @@ fn state_mac(secret: &str, user: Uuid, exp: i64) -> String {
     use hmac::{Hmac, Mac};
     let mut m = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("any key");
     m.update(format!("runner-link:{user}:{exp}").as_bytes());
-    m.finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
 }
 fn now_secs() -> i64 {
     std::time::SystemTime::now()
@@ -815,11 +740,7 @@ pub struct LinkBody {
     state: String,
 }
 
-pub async fn link(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<LinkBody>,
-) -> Result<Json<Value>> {
+pub async fn link(State(a): State<App>, h: HeaderMap, Json(b): Json<LinkBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let gh = github().ok_or_else(unavailable)?;
     if !check_state(gh.webhook_secret(), u.id, &b.state, now_secs()) {
@@ -833,16 +754,10 @@ pub async fn link(
     }
     let mine = gh.user_installations(&a.client, &b.code).await.map_err(|e| {
         tracing::warn!(status = ?e.status, message = %e.message, "runner link: user installations failed");
-        Error(
-            StatusCode::BAD_GATEWAY,
-            "GitHub did not confirm the installation. Try again.".into(),
-        )
+        Error(StatusCode::BAD_GATEWAY, "GitHub did not confirm the installation. Try again.".into())
     })?;
     if !mine.contains(&b.installation_id) {
-        return Err(Error(
-            StatusCode::FORBIDDEN,
-            "Your GitHub account cannot access that installation".into(),
-        ));
+        return Err(Error(StatusCode::FORBIDDEN, "Your GitHub account cannot access that installation".into()));
     }
     let inst = gh
         .installation(&a.client, b.installation_id)
@@ -860,13 +775,10 @@ pub async fn link(
     if owner.is_none() {
         return Err(Error(
             StatusCode::CONFLICT,
-            "This GitHub installation is linked to another Tara account. Unlink it there first."
-                .into(),
+            "This GitHub installation is linked to another Tara account. Unlink it there first.".into(),
         ));
     }
-    Ok(Json(
-        json!({"installation_id": b.installation_id, "account_login": login}),
-    ))
+    Ok(Json(json!({"installation_id": b.installation_id, "account_login": login})))
 }
 
 pub async fn installations(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
@@ -887,11 +799,7 @@ pub async fn installations(State(a): State<App>, h: HeaderMap) -> Result<Json<Va
     )))
 }
 
-pub async fn unlink(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<i64>,
-) -> Result<Json<Value>> {
+pub async fn unlink(State(a): State<App>, h: HeaderMap, Path(id): Path<i64>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let n = sqlx::query("UPDATE core.akm_github_installations SET removed_at=now() WHERE installation_id=$1 AND user_id=$2 AND removed_at IS NULL")
         .bind(id)
@@ -900,10 +808,7 @@ pub async fn unlink(
         .await?
         .rows_affected();
     if n == 0 {
-        return Err(Error(
-            StatusCode::NOT_FOUND,
-            "Installation not found".into(),
-        ));
+        return Err(Error(StatusCode::NOT_FOUND, "Installation not found".into()));
     }
     Ok(Json(json!({"ok": true})))
 }
@@ -941,11 +846,7 @@ pub struct Toggle {
 }
 
 /// Admin switch. Off: new jobs are ignored; running machines still finish and are billed.
-pub async fn toggle(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(t): Json<Toggle>,
-) -> Result<Json<Value>> {
+pub async fn toggle(State(a): State<App>, h: HeaderMap, Json(t): Json<Toggle>) -> Result<Json<Value>> {
     let u = admin(&a, &h).await?;
     sqlx::query("INSERT INTO core.akm_feature_flags(name,enabled,updated_by) VALUES('runners',$1,$2) ON CONFLICT (name) DO UPDATE SET enabled=EXCLUDED.enabled, updated_by=EXCLUDED.updated_by, updated_at=now()")
         .bind(t.enabled)
@@ -954,4 +855,3 @@ pub async fn toggle(
         .await?;
     Ok(Json(json!({"enabled": t.enabled})))
 }
-

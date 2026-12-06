@@ -210,7 +210,8 @@ impl Servers {
             }
             "run_on_server" => {
                 let input: Run = parse(arguments)?;
-                self.exec(account, input.server_id, &input.command, input.timeout_seconds.unwrap_or(120)).await?
+                self.exec(account, input.server_id, &input.command, input.timeout_seconds.unwrap_or(120))
+                    .await?
             }
             "read_server_firewall" => {
                 let input: One = parse(arguments)?;

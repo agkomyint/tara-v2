@@ -583,8 +583,19 @@ impl Claimed {
     /// this one whole (`context::plan_turn` fits it). A subagent is shown only its task and its own work.
     pub async fn history(&self, db: &PgPool, earlier_room: u64) -> Result<History> {
         if self.parent.is_some() {
-            let current = self.messages(db).await?.iter().map(for_model).filter(|message| !says_nothing(message)).collect();
-            return Ok(History { system: Some(AGENT_BRIEF), earlier: Vec::new(), left_out: None, current });
+            let current = self
+                .messages(db)
+                .await?
+                .iter()
+                .map(for_model)
+                .filter(|message| !says_nothing(message))
+                .collect();
+            return Ok(History {
+                system: Some(AGENT_BRIEF),
+                earlier: Vec::new(),
+                left_out: None,
+                current,
+            });
         }
         let rows = sqlx::query(
             "SELECT t.id, t.seq, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
@@ -635,12 +646,20 @@ impl Claimed {
             kept.push(messages);
         }
         kept.reverse();
-        Ok(History { system: None, earlier: kept.concat(), left_out, current })
+        Ok(History {
+            system: None,
+            earlier: kept.concat(),
+            left_out,
+            current,
+        })
     }
 
     /// The turn's digest: how many of its messages it covers, and its text.
     pub async fn digest(&self, db: &PgPool) -> Result<Option<(usize, String)>> {
-        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.turn WHERE id = $1").bind(self.turn).fetch_one(db).await?;
+        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.turn WHERE id = $1")
+            .bind(self.turn)
+            .fetch_one(db)
+            .await?;
         Ok(found.and_then(|d| Some((d["upto"].as_u64()? as usize, d["text"].as_str()?.to_owned()))))
     }
 
@@ -657,7 +676,10 @@ impl Claimed {
 
     /// The chat's digest: the last turn it covers, and its text.
     pub async fn chat_digest(&self, db: &PgPool) -> Result<Option<(i64, String)>> {
-        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.chat WHERE id = $1").bind(self.chat).fetch_one(db).await?;
+        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.chat WHERE id = $1")
+            .bind(self.chat)
+            .fetch_one(db)
+            .await?;
         Ok(found.and_then(|d| Some((d["upto"].as_i64()?, d["text"].as_str()?.to_owned()))))
     }
 

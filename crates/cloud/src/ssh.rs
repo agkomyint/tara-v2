@@ -37,7 +37,10 @@ pub async fn run(details: &Value, command: &str, timeout: Duration) -> Result<Va
     let text = |name: &str| details[name].as_str().unwrap_or_default().to_owned();
     let (ip, user) = (text("ipAddress"), text("username"));
     if ip.is_empty() || user.is_empty() {
-        return Err(Error(StatusCode::CONFLICT, "The server has no address yet. Try again when it is running.".into()));
+        return Err(Error(
+            StatusCode::CONFLICT,
+            "The server has no address yet. Try again when it is running.".into(),
+        ));
     }
     let key = decode_secret_key(&text("privateKey"), None).map_err(failed)?;
     let cert = Certificate::from_openssh(text("certKey").trim()).map_err(failed)?;
@@ -47,11 +50,17 @@ pub async fn run(details: &Value, command: &str, timeout: Duration) -> Result<Va
         .flatten()
         .filter_map(|host| host["publicKey"].as_str().map(|key| key.split_whitespace().last().unwrap_or(key).to_owned()))
         .collect();
-    let config = Arc::new(client::Config { inactivity_timeout: Some(timeout), ..Default::default() });
+    let config = Arc::new(client::Config {
+        inactivity_timeout: Some(timeout),
+        ..Default::default()
+    });
 
     let work = async {
         let mut session = client::connect(config, (ip.as_str(), 22), Host { keys }).await.map_err(failed)?;
-        let signed_in = session.authenticate_openssh_cert(&user, PrivateKeyWithHashAlg::new(Arc::new(key), None), cert).await.map_err(failed)?;
+        let signed_in = session
+            .authenticate_openssh_cert(&user, PrivateKeyWithHashAlg::new(Arc::new(key), None), cert)
+            .await
+            .map_err(failed)?;
         if !signed_in.success() {
             return Err(failed("the certificate was refused"));
         }

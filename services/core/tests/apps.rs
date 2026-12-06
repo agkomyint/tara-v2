@@ -41,10 +41,20 @@ fn app_on(db: PgPool) -> Router {
     let gather = tara_gather::Gather::new(db.clone());
     let leaderboard = tara_leaderboard::Leaderboard::new(db.clone());
     let notes = tara_notes::Notes::new(db.clone());
-    let (people, messages) = (People::new(db.clone()), Messages::new(db));
+    let (people, messages) = (People::new(db.clone()), Messages::new(db.clone()));
+    let client = reqwest::Client::new();
+    let routing = tara_gateway::parse_routing(r#"{"routes":[]}"#).unwrap();
+    let gateway = Arc::new(tara_gateway::Gateway::new(
+        db.clone(),
+        auth.clone(),
+        client.clone(),
+        routing,
+        Default::default(),
+    ));
+    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
     apps::router(
         app,
-        auth,
+        auth.clone(),
         apps::Services {
             spaces,
             servers,
@@ -55,6 +65,16 @@ fn app_on(db: PgPool) -> Router {
             gather,
             leaderboard,
             notes,
+            // Off: no keys, so none of these reach an outside service here.
+            code: tara_code::Code::new(
+                db.clone(),
+                tara_sandboxes::Sandboxes::new(db.clone(), auth.clone(), client.clone(), tara_sandboxes::Config::read(|_| None)),
+                Storage::Off,
+                connectors.clone(),
+            ),
+            connectors,
+            secrets: tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
+            platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
             live: Realtime::off(),
         },
     )

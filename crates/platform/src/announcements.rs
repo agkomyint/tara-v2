@@ -32,11 +32,7 @@ pub async fn list(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
         .await?;
     Ok(Json(json!(rows.iter().map(row_json).collect::<Vec<_>>())))
 }
-pub async fn create(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<NewAnnouncement>,
-) -> Result<Json<Value>> {
+pub async fn create(State(a): State<App>, h: HeaderMap, Json(b): Json<NewAnnouncement>) -> Result<Json<Value>> {
     let u = admin(&a, &h).await?;
     let title = clean(&b.title, 120, "Title")?;
     let body = clean(&b.body, 2000, "Message")?;
@@ -59,21 +55,11 @@ pub async fn create(
         .await?;
     Ok(Json(json!({"id": id})))
 }
-pub async fn remove(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Result<Json<Value>> {
+pub async fn remove(State(a): State<App>, h: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
     admin(&a, &h).await?;
-    let done = sqlx::query("DELETE FROM core.akm_announcements WHERE id=$1")
-        .bind(id)
-        .execute(&a.db)
-        .await?;
+    let done = sqlx::query("DELETE FROM core.akm_announcements WHERE id=$1").bind(id).execute(&a.db).await?;
     if done.rows_affected() == 0 {
-        return Err(Error(
-            StatusCode::NOT_FOUND,
-            "Announcement not found".into(),
-        ));
+        return Err(Error(StatusCode::NOT_FOUND, "Announcement not found".into()));
     }
     Ok(Json(json!({"ok": true})))
 }

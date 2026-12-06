@@ -93,7 +93,12 @@ pub async fn target(chat: &Chat, account: Uuid) -> Result<Target> {
                 Some(key) => key,
                 None => tara_auth::builtin_key(&chat.auth, account).await?,
             };
-            Target { base: format!("{}/v1", tara_gateway()), key, model: None, ours: true }
+            Target {
+                base: format!("{}/v1", tara_gateway()),
+                key,
+                model: None,
+                ours: true,
+            }
         }
     };
     let mut cached = targets().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -142,17 +147,35 @@ async fn pinned(base: &str) -> Result<reqwest::Client> {
     let port = url.port_or_known_default().unwrap_or(443);
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port)).await.map_err(|_| refused())?.collect();
     let public = |ip: std::net::IpAddr| match ip {
-        std::net::IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast()
-            || ip.is_documentation() || ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]) || ip.octets()[0] == 0),
-        std::net::IpAddr::V6(ip) => !(ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00
-            || (ip.segments()[0] & 0xffc0) == 0xfe80 || ip.to_ipv4_mapped().is_some()),
+        std::net::IpAddr::V4(ip) => {
+            !(ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_unspecified()
+                || ip.is_broadcast()
+                || ip.is_documentation()
+                || ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1])
+                || ip.octets()[0] == 0)
+        }
+        std::net::IpAddr::V6(ip) => {
+            !(ip.is_loopback()
+                || ip.is_unspecified()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+                || ip.to_ipv4_mapped().is_some())
+        }
     };
     let addr = *addrs.first().ok_or_else(refused)?;
     if addrs.iter().any(|addr| !public(addr.ip())) {
         return Err(refused());
     }
     // No redirects: one could lead to an internal address.
-    reqwest::Client::builder().user_agent("Taraspace").redirect(reqwest::redirect::Policy::none()).resolve(&host, addr).build().map_err(|_| refused())
+    reqwest::Client::builder()
+        .user_agent("Taraspace")
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve(&host, addr)
+        .build()
+        .map_err(|_| refused())
 }
 
 // ---------- the person's choice ----------
@@ -167,7 +190,10 @@ pub struct Choice {
 }
 
 fn presets() -> Vec<Value> {
-    PRESETS.iter().map(|(id, name, base)| json!({"id": id, "name": name, "baseUrl": base})).collect()
+    PRESETS
+        .iter()
+        .map(|(id, name, base)| json!({"id": id, "name": name, "baseUrl": base}))
+        .collect()
 }
 
 pub async fn read(chat: &Chat, account: Uuid) -> Result<Choice> {
@@ -176,8 +202,18 @@ pub async fn read(chat: &Chat, account: Uuid) -> Result<Choice> {
         .fetch_optional(&chat.db)
         .await?;
     Ok(match row {
-        Some(row) => Choice { preset: row.get("preset"), base_url: Some(row.get("base_url")), model: Some(row.get("model")), presets: presets() },
-        None => Choice { preset: "tara".into(), base_url: None, model: None, presets: presets() },
+        Some(row) => Choice {
+            preset: row.get("preset"),
+            base_url: Some(row.get("base_url")),
+            model: Some(row.get("model")),
+            presets: presets(),
+        },
+        None => Choice {
+            preset: "tara".into(),
+            base_url: None,
+            model: None,
+            presets: presets(),
+        },
     })
 }
 
@@ -233,7 +269,10 @@ pub async fn save(chat: &Chat, account: Uuid, choice: NewChoice) -> Result<()> {
 }
 
 pub async fn reset(chat: &Chat, account: Uuid) -> Result<()> {
-    sqlx::query("DELETE FROM core.model_gateway WHERE account_id = $1").bind(account).execute(&chat.db).await?;
+    sqlx::query("DELETE FROM core.model_gateway WHERE account_id = $1")
+        .bind(account)
+        .execute(&chat.db)
+        .await?;
     forget(account);
     tracing::info!(%account, "chat gateway back to Tara");
     Ok(())

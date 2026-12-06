@@ -297,7 +297,13 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "open_code_project" => ("code", result["project"]["id"].as_str()),
         "archive_code_project" => ("code", Some("")),
         // The paste form, filled in: `new:NAME:kind`. The value goes from there to the core, never into the chat.
-        "ask_for_secret" => return Some(Show { app: "secrets", id: format!("new:{}:{}", result["name"].as_str()?, result["kind"].as_str()?), action: None }),
+        "ask_for_secret" => {
+            return Some(Show {
+                app: "secrets",
+                id: format!("new:{}:{}", result["name"].as_str()?, result["kind"].as_str()?),
+                action: None,
+            });
+        }
         "make_ssh_key" | "archive_secret" => ("secrets", Some("")),
         "write_note" => ("notes", result["noteId"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),

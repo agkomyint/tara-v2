@@ -195,13 +195,7 @@ async fn charge(tx: &mut Transaction<'_, Postgres>, account: Uuid, price: i64, k
     tara_wallet::charge_in(tx, account, price, key, "server_term")
         .await
         .map_err(|error| match error.0 {
-            StatusCode::PAYMENT_REQUIRED => Error(
-                StatusCode::PAYMENT_REQUIRED,
-                format!(
-                    "A term costs ${:.2} of credit.",
-                    usd(price)
-                ),
-            ),
+            StatusCode::PAYMENT_REQUIRED => Error(StatusCode::PAYMENT_REQUIRED, format!("A term costs ${:.2} of credit.", usd(price))),
             _ => error,
         })
 }
@@ -417,7 +411,11 @@ impl Servers {
             return Err(bad("Give a command of at most 64,000 characters"));
         }
         let access = aws
-            .call(&self.client, "GetInstanceAccessDetails", &serde_json::json!({"instanceName": instance, "protocol": "ssh"}))
+            .call(
+                &self.client,
+                "GetInstanceAccessDetails",
+                &serde_json::json!({"instanceName": instance, "protocol": "ssh"}),
+            )
             .await
             .map_err(upstream)?;
         tracing::info!(server = %id, %account, "command run on server");

@@ -226,11 +226,10 @@ impl Gather {
     pub async fn tick(&self) -> Result<Option<Round>> {
         let mut tx = self.db.begin().await?;
         round_lock(&mut tx).await?;
-        let first: Option<bool> = sqlx::query_scalar(
-            "INSERT INTO core.gather_round (day) VALUES ((now() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING RETURNING true",
-        )
-        .fetch_optional(&mut *tx)
-        .await?;
+        let first: Option<bool> =
+            sqlx::query_scalar("INSERT INTO core.gather_round (day) VALUES ((now() AT TIME ZONE 'UTC')::date) ON CONFLICT DO NOTHING RETURNING true")
+                .fetch_optional(&mut *tx)
+                .await?;
         let round = if first.is_some() {
             Some(propose_round(&mut tx).await?)
         } else {

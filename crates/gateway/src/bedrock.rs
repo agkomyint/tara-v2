@@ -629,10 +629,18 @@ mod tests {
             claude["toolConfig"]["tools"].as_array().unwrap().last(),
             Some(&json!({"cachePoint": {"type": "default"}}))
         );
-        for model in ["global.moonshotai.kimi-k3", "moonshotai.kimi-k2.5", "global.amazon.nova-2-lite-v1:0", "zai.glm-5"] {
+        for model in [
+            "global.moonshotai.kimi-k3",
+            "moonshotai.kimi-k2.5",
+            "global.amazon.nova-2-lite-v1:0",
+            "zai.glm-5",
+        ] {
             let out = to_converse(&body(model)).unwrap();
             assert!(out["system"].as_array().unwrap().iter().all(|b| b.get("cachePoint").is_none()), "{model}");
-            assert!(out["toolConfig"]["tools"].as_array().unwrap().iter().all(|b| b.get("cachePoint").is_none()), "{model}");
+            assert!(
+                out["toolConfig"]["tools"].as_array().unwrap().iter().all(|b| b.get("cachePoint").is_none()),
+                "{model}"
+            );
         }
     }
 

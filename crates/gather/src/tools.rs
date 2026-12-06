@@ -104,7 +104,14 @@ impl Gather {
                 &["meetingId", "answer"],
                 true,
             ),
-            spec("my_circle", "circle", "People who, after a call, both said they would meet again.", json!({}), &[], false),
+            spec(
+                "my_circle",
+                "circle",
+                "People who, after a call, both said they would meet again.",
+                json!({}),
+                &[],
+                false,
+            ),
             spec(
                 "open_meetings",
                 "open",

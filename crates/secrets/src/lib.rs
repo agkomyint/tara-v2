@@ -87,11 +87,21 @@ pub fn check_name(name: &str) -> Result<()> {
     let ok = (1..=64).contains(&name.len())
         && name.starts_with(|c: char| c.is_ascii_uppercase())
         && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
-    if ok { Ok(()) } else { Err(bad("A secret's name is 1 to 64 capital letters, digits and _, starting with a letter, like GITHUB_TOKEN")) }
+    if ok {
+        Ok(())
+    } else {
+        Err(bad(
+            "A secret's name is 1 to 64 capital letters, digits and _, starting with a letter, like GITHUB_TOKEN",
+        ))
+    }
 }
 
 fn check_note(note: &str) -> Result<()> {
-    if note.chars().count() > 300 { Err(bad("A note is at most 300 characters")) } else { Ok(()) }
+    if note.chars().count() > 300 {
+        Err(bad("A note is at most 300 characters"))
+    } else {
+        Ok(())
+    }
 }
 
 /// The names written as `{{secret.NAME}}` anywhere in these arguments.
@@ -160,7 +170,8 @@ impl Secrets {
             return Err(internal("bad sealed secret"));
         }
         let (nonce, body) = sealed.split_at(12);
-        key.decrypt(Nonce::from_slice(nonce), Payload { msg: body, aad }).map_err(|_| internal("could not open a secret"))
+        key.decrypt(Nonce::from_slice(nonce), Payload { msg: body, aad })
+            .map_err(|_| internal("could not open a secret"))
     }
 
     /// (sealed data key, sealed value) for one version. Binding both to the secret and version stops a sealed value
@@ -266,7 +277,18 @@ impl Secrets {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn put(&self, account: Uuid, name: &str, kind: &str, value: &str, note: &str, public_key: Option<&str>, tara_may_use: bool, action: &str, by: By) -> Result<Uuid> {
+    async fn put(
+        &self,
+        account: Uuid,
+        name: &str,
+        kind: &str,
+        value: &str,
+        note: &str,
+        public_key: Option<&str>,
+        tara_may_use: bool,
+        action: &str,
+        by: By,
+    ) -> Result<Uuid> {
         if self.master.is_none() {
             return Err(off());
         }
@@ -414,7 +436,12 @@ impl Secrets {
         rows.iter()
             .map(|row| {
                 let id: Uuid = row.get("id");
-                Ok((id, row.get("name"), row.get("tara_may_use"), self.open(id, row.get("version"), row.get("data_key"), row.get("value"))?))
+                Ok((
+                    id,
+                    row.get("name"),
+                    row.get("tara_may_use"),
+                    self.open(id, row.get("version"), row.get("data_key"), row.get("value"))?,
+                ))
             })
             .collect()
     }
@@ -432,18 +459,25 @@ impl Secrets {
         let all = self.values(account).await?;
         let mut chosen = Vec::new();
         for name in &names {
-            let (id, _, may, value) = all
-                .iter()
-                .find(|(_, held, ..)| held == name)
-                .ok_or_else(|| bad(&format!("There is no secret named {name}. list_secrets shows them; ask_for_secret asks the person for one.")))?;
+            let (id, _, may, value) = all.iter().find(|(_, held, ..)| held == name).ok_or_else(|| {
+                bad(&format!(
+                    "There is no secret named {name}. list_secrets shows them; ask_for_secret asks the person for one."
+                ))
+            })?;
             if !may {
-                return Err(Error(StatusCode::FORBIDDEN, format!("The person keeps {name} for themselves; Tara may not use it")));
+                return Err(Error(
+                    StatusCode::FORBIDDEN,
+                    format!("The person keeps {name} for themselves; Tara may not use it"),
+                ));
             }
             chosen.push((*id, name.clone(), value.clone()));
         }
         for (id, ..) in &chosen {
             self.record(account, *id, "use", By::Tara, Some(tool)).await?;
-            sqlx::query("UPDATE core.secret SET used_at = now() WHERE id = $1").bind(id).execute(&self.db).await?;
+            sqlx::query("UPDATE core.secret SET used_at = now() WHERE id = $1")
+                .bind(id)
+                .execute(&self.db)
+                .await?;
         }
         Ok(map_strings(arguments, &|text| {
             let mut text = text;
@@ -494,7 +528,8 @@ mod test {
 
     #[test]
     fn finds_names() {
-        let args = json!({"command": "curl -H 'Authorization: Bearer {{secret.GITHUB_TOKEN}}' x {{secret. B }} {{secret.GITHUB_TOKEN}}", "n": [{"x": "{{secret.C"}]});
+        let args =
+            json!({"command": "curl -H 'Authorization: Bearer {{secret.GITHUB_TOKEN}}' x {{secret. B }} {{secret.GITHUB_TOKEN}}", "n": [{"x": "{{secret.C"}]});
         assert_eq!(names_in(&args), vec!["GITHUB_TOKEN", "B"]);
     }
 

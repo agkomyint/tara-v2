@@ -35,7 +35,15 @@ impl Code {
         let prices: Vec<String> = self
             .sizes()
             .iter()
-            .map(|size| format!("{} ({} vCPU, {} MB, ${}/hour)", size["name"].as_str().unwrap_or(""), size["cpuCount"], size["memoryMb"], size["usdPerHour"]))
+            .map(|size| {
+                format!(
+                    "{} ({} vCPU, {} MB, ${}/hour)",
+                    size["name"].as_str().unwrap_or(""),
+                    size["cpuCount"],
+                    size["memoryMb"],
+                    size["usdPerHour"]
+                )
+            })
             .collect();
         let sizes: Vec<Value> = self.sizes().iter().map(|size| size["name"].clone()).collect();
         vec![

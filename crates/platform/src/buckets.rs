@@ -54,25 +54,18 @@ pub const PLANS: [Plan; 3] = [
     },
 ];
 fn max_per_user() -> i64 {
-    std::env::var("BUCKET_MAX_PER_USER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(3)
+    std::env::var("BUCKET_MAX_PER_USER").ok().and_then(|v| v.parse().ok()).unwrap_or(3)
 }
 
 static LIGHTSAIL: OnceLock<Option<Lightsail>> = OnceLock::new();
 fn lightsail() -> Option<&'static Lightsail> {
-    LIGHTSAIL
-        .get_or_init(|| Lightsail::from_env(REGION))
-        .as_ref()
+    LIGHTSAIL.get_or_init(|| Lightsail::from_env(REGION)).as_ref()
 }
 
 /// Turns the feature on when the Lightsail credentials are set and starts the renewal job.
 pub fn init(a: &App) {
     if lightsail().is_none() {
-        tracing::info!(
-            "buckets disabled: LIGHTSAIL_ACCESS_KEY_ID / LIGHTSAIL_SECRET_ACCESS_KEY not set"
-        );
+        tracing::info!("buckets disabled: LIGHTSAIL_ACCESS_KEY_ID / LIGHTSAIL_SECRET_ACCESS_KEY not set");
         return;
     }
     let a = a.clone();
@@ -91,10 +84,7 @@ fn service() -> Result<&'static Lightsail> {
     lightsail().ok_or_else(unavailable)
 }
 fn unavailable() -> Error {
-    Error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Object storage is not available right now".into(),
-    )
+    Error(StatusCode::SERVICE_UNAVAILABLE, "Object storage is not available right now".into())
 }
 fn upstream(e: &AwsError) -> Error {
     tracing::warn!(code=%e.code, message=%e.message, "lightsail bucket call failed");
@@ -227,15 +217,7 @@ async fn create(a: App, u: User, b: CreateBody) -> Result<Json<Value>> {
         .bind(u.id)
         .execute(&mut *tx)
         .await?;
-    let (op, new) = crate::credits::spend(
-        &mut tx,
-        u.id,
-        &u.role,
-        &format!("bucket:create:{}:{key}", u.id),
-        "bucket_term",
-        -price,
-    )
-    .await?;
+    let (op, new) = crate::credits::spend(&mut tx, u.id, &u.role, &format!("bucket:create:{}:{key}", u.id), "bucket_term", -price).await?;
     if !new {
         let done = crate::credits::get_result(&mut tx, op).await?;
         tx.commit().await?;
@@ -246,15 +228,13 @@ async fn create(a: App, u: User, b: CreateBody) -> Result<Json<Value>> {
             .ok_or_else(|| bad("This purchase is still being processed"))?;
         return Ok(Json(row_json(&owned(&a, &u, prev).await?)));
     }
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_buckets WHERE user_id=$1 AND status IN ('provisioning','active','suspended','deleting')")
-        .bind(u.id)
-        .fetch_one(&mut *tx)
-        .await?;
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM core.akm_buckets WHERE user_id=$1 AND status IN ('provisioning','active','suspended','deleting')")
+            .bind(u.id)
+            .fetch_one(&mut *tx)
+            .await?;
     if count >= max_per_user() {
-        return Err(bad(&format!(
-            "You can have up to {} buckets. Delete one first.",
-            max_per_user()
-        )));
+        return Err(bad(&format!("You can have up to {} buckets. Delete one first.", max_per_user())));
     }
     sqlx::query("INSERT INTO core.akm_buckets(id,user_id,name,plan,bundle_id,region,bucket_name,status,price_millicredits,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,'provisioning',$8,now()+make_interval(days=>$9::int))")
         .bind(id).bind(u.id).bind(&name).bind(plan.id).bind(plan.bundle_id)
@@ -269,11 +249,7 @@ async fn create(a: App, u: User, b: CreateBody) -> Result<Json<Value>> {
             &a.client,
             &bucket,
             plan.bundle_id,
-            &[
-                ("tara-bucket", &id.to_string()),
-                ("tara-user", &u.id.to_string()),
-                ("tara-env", &env),
-            ],
+            &[("tara-bucket", &id.to_string()), ("tara-user", &u.id.to_string()), ("tara-env", &env)],
         )
         .await;
     match created {
@@ -314,12 +290,7 @@ async fn create(a: App, u: User, b: CreateBody) -> Result<Json<Value>> {
 }
 
 /// Creates a key for the bucket, records its id, and deletes every other key. Returns the credentials.
-async fn issue_key(
-    a: &App,
-    ls: &Lightsail,
-    id: Uuid,
-    bucket: &str,
-) -> std::result::Result<Value, AwsError> {
+async fn issue_key(a: &App, ls: &Lightsail, id: Uuid, bucket: &str) -> std::result::Result<Value, AwsError> {
     let mut existing = ls.bucket_keys(&a.client, bucket).await?;
     // Lightsail allows two keys per bucket: make room first if needed.
     if existing.len() >= 2 {
@@ -374,9 +345,7 @@ async fn fail_and_refund(a: &App, id: Uuid, reason: &str) -> Result<()> {
     .await?;
     sqlx::query("UPDATE core.akm_buckets SET status='failed',error=$2 WHERE id=$1")
         .bind(id)
-        .bind(format!(
-            "Not created ({reason}); your credits were refunded"
-        ))
+        .bind(format!("Not created ({reason}); your credits were refunded"))
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -388,15 +357,10 @@ async fn new_key(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     let ls = service()?;
     let row = owned(a, u, id).await?;
     if row.get::<String, _>("status") != "active" {
-        return Err(Error(
-            StatusCode::CONFLICT,
-            "Only an active bucket can get a new key".into(),
-        ));
+        return Err(Error(StatusCode::CONFLICT, "Only an active bucket can get a new key".into()));
     }
     let bucket: String = row.get("bucket_name");
-    let c = issue_key(a, ls, id, &bucket)
-        .await
-        .map_err(|e| upstream(&e))?;
+    let c = issue_key(a, ls, id, &bucket).await.map_err(|e| upstream(&e))?;
     let mut out = row_json(&owned(a, u, id).await?);
     out["credentials"] = c;
     Ok(Json(out))
@@ -425,9 +389,7 @@ async fn renew(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     let reactivated = match charge_term(a, id, true).await? {
         Charged::Renewed { reactivated } => reactivated,
         Charged::NotDue => {
-            return Err(bad(
-                "You can renew during the last 7 days of a term or while the bucket is suspended",
-            ));
+            return Err(bad("You can renew during the last 7 days of a term or while the bucket is suspended"));
         }
     };
     let row = owned(a, u, id).await?;
@@ -480,9 +442,7 @@ async fn charge_term(a: &App, id: Uuid, manual: bool) -> Result<Charged> {
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(Charged::Renewed {
-        reactivated: suspended,
-    })
+    Ok(Charged::Renewed { reactivated: suspended })
 }
 
 async fn remove(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
@@ -490,18 +450,13 @@ async fn remove(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     let row = owned(a, u, id).await?;
     match row.get::<String, _>("status").as_str() {
         "failed" => {
-            sqlx::query(
-                "UPDATE core.akm_buckets SET status='deleted',deleted_at=now() WHERE id=$1",
-            )
-            .bind(id)
-            .execute(&a.db)
-            .await?;
+            sqlx::query("UPDATE core.akm_buckets SET status='deleted',deleted_at=now() WHERE id=$1")
+                .bind(id)
+                .execute(&a.db)
+                .await?;
         }
         "provisioning" => {
-            return Err(Error(
-                StatusCode::CONFLICT,
-                "The bucket is still being created. Try again shortly.".into(),
-            ));
+            return Err(Error(StatusCode::CONFLICT, "The bucket is still being created. Try again shortly.".into()));
         }
         _ => destroy(a, ls, id, &row.get::<String, _>("bucket_name")).await?,
     }
@@ -542,10 +497,7 @@ async fn maintain(a: &App) -> Result<()> {
     if !pending.is_empty() {
         match ls.buckets(&a.client).await {
             Ok(all) => {
-                let by_name: HashMap<&str, &Value> = all
-                    .iter()
-                    .filter_map(|b| Some((b.get("name")?.as_str()?, b)))
-                    .collect();
+                let by_name: HashMap<&str, &Value> = all.iter().filter_map(|b| Some((b.get("name")?.as_str()?, b))).collect();
                 for r in pending {
                     let id: Uuid = r.get("id");
                     match by_name.get(r.get::<String, _>("bucket_name").as_str()) {
@@ -556,9 +508,7 @@ async fn maintain(a: &App) -> Result<()> {
                                 .execute(&a.db)
                                 .await?;
                         }
-                        None if r.get::<bool, _>("stale") => {
-                            fail_and_refund(a, id, "bucket not created").await?
-                        }
+                        None if r.get::<bool, _>("stale") => fail_and_refund(a, id, "bucket not created").await?,
                         None => {}
                     }
                 }
@@ -567,9 +517,11 @@ async fn maintain(a: &App) -> Result<()> {
         }
     }
     // Terms that ended, and suspended buckets whose owner has auto-renew on (they may have topped up).
-    let due = sqlx::query("SELECT id,bucket_name,status,auto_renew FROM core.akm_buckets WHERE (status='active' AND expires_at<=now()) OR (status='suspended' AND auto_renew)")
-        .fetch_all(&a.db)
-        .await?;
+    let due = sqlx::query(
+        "SELECT id,bucket_name,status,auto_renew FROM core.akm_buckets WHERE (status='active' AND expires_at<=now()) OR (status='suspended' AND auto_renew)",
+    )
+    .fetch_all(&a.db)
+    .await?;
     for r in due {
         let id: Uuid = r.get("id");
         let status: String = r.get("status");
@@ -611,10 +563,12 @@ async fn maintain(a: &App) -> Result<()> {
             tracing::info!(bucket=%id, "bucket suspended: term ended without payment");
         }
     }
-    let expired = sqlx::query("SELECT id,bucket_name FROM core.akm_buckets WHERE (status='suspended' AND suspended_at <= now()-make_interval(days=>$1::int)) OR status='deleting'")
-        .bind(GRACE_DAYS)
-        .fetch_all(&a.db)
-        .await?;
+    let expired = sqlx::query(
+        "SELECT id,bucket_name FROM core.akm_buckets WHERE (status='suspended' AND suspended_at <= now()-make_interval(days=>$1::int)) OR status='deleting'",
+    )
+    .bind(GRACE_DAYS)
+    .fetch_all(&a.db)
+    .await?;
     for r in expired {
         let id: Uuid = r.get("id");
         if let Err(e) = destroy(a, ls, id, &r.get::<String, _>("bucket_name")).await {
@@ -634,11 +588,7 @@ fn parse_id(id: &str) -> Result<Uuid> {
 /// Handlers for both surfaces: `/v1/buckets` (API key) and `/api/buckets` (session).
 macro_rules! surface {
     ($api:expr, $create:ident, $list:ident, $get:ident, $remove:ident, $key:ident, $renew:ident, $auto:ident) => {
-        pub async fn $create(
-            State(a): State<App>,
-            h: HeaderMap,
-            Json(b): Json<CreateBody>,
-        ) -> Result<Json<Value>> {
+        pub async fn $create(State(a): State<App>, h: HeaderMap, Json(b): Json<CreateBody>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             create(a, u, b).await
         }
@@ -646,67 +596,27 @@ macro_rules! surface {
             let u = auth(&a, &h, $api).await?;
             list(&a, &u).await
         }
-        pub async fn $get(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $get(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             Ok(Json(row_json(&owned(&a, &u, parse_id(&id)?).await?)))
         }
-        pub async fn $remove(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $remove(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             remove(&a, &u, parse_id(&id)?).await
         }
-        pub async fn $key(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $key(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             new_key(&a, &u, parse_id(&id)?).await
         }
-        pub async fn $renew(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $renew(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             renew(&a, &u, parse_id(&id)?).await
         }
-        pub async fn $auto(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-            Json(b): Json<AutoRenew>,
-        ) -> Result<Json<Value>> {
+        pub async fn $auto(State(a): State<App>, h: HeaderMap, Path(id): Path<String>, Json(b): Json<AutoRenew>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             auto_renew(&a, &u, parse_id(&id)?, b.enabled).await
         }
     };
 }
-surface!(
-    true,
-    api_create,
-    api_list,
-    api_get,
-    api_remove,
-    api_key,
-    api_renew,
-    api_auto_renew
-);
-surface!(
-    false,
-    dash_create,
-    dash_list,
-    dash_get,
-    dash_remove,
-    dash_key,
-    dash_renew,
-    dash_auto_renew
-);
-
+surface!(true, api_create, api_list, api_get, api_remove, api_key, api_renew, api_auto_renew);
+surface!(false, dash_create, dash_list, dash_get, dash_remove, dash_key, dash_renew, dash_auto_renew);

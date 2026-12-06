@@ -12,8 +12,8 @@ use tara_gather::{Gather, Video};
 use tara_leaderboard::Leaderboard;
 use tara_messages::Messages;
 use tara_notes::Notes;
-use tara_platform::Platform;
 use tara_people::People;
+use tara_platform::Platform;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_sandboxes::{Config as SandboxConfig, Sandboxes};
@@ -206,9 +206,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let notes = Notes::new(db.clone());
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
     platform.start();
-    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |name| var(name));
+    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
     let leaderboard = Leaderboard::new(db.clone());
-    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |name| var(name));
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), var);
     // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
     let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage, connectors.clone());
     let chat = Chat::new(

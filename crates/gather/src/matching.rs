@@ -11,8 +11,8 @@ pub const MEETING_MINUTES: i64 = 30;
 pub const REMATCH_DAYS: i32 = 60;
 
 const STOP: [&str; 25] = [
-    "and", "the", "for", "with", "that", "this", "from", "into", "your", "you", "our", "who", "want", "need", "help", "looking", "people",
-    "some", "more", "like", "can", "will", "about", "have", "make",
+    "and", "the", "for", "with", "that", "this", "from", "into", "your", "you", "our", "who", "want", "need", "help", "looking", "people", "some", "more",
+    "like", "can", "will", "about", "have", "make",
 ];
 const STOP_TOO: [&str; 3] = ["work", "working", "new"];
 
@@ -49,7 +49,11 @@ pub struct About {
 }
 
 fn tags(values: &[String]) -> BTreeSet<String> {
-    values.iter().map(|value| value.trim().to_lowercase()).filter(|value| !value.is_empty()).collect()
+    values
+        .iter()
+        .map(|value| value.trim().to_lowercase())
+        .filter(|value| !value.is_empty())
+        .collect()
 }
 
 fn both(a: &BTreeSet<String>, b: &BTreeSet<String>) -> Vec<String> {
@@ -58,7 +62,13 @@ fn both(a: &BTreeSet<String>, b: &BTreeSet<String>) -> Vec<String> {
 
 fn unique(groups: &[&[String]]) -> Vec<String> {
     let mut seen = HashSet::new();
-    groups.iter().flat_map(|group| group.iter()).filter(|word| seen.insert(word.as_str())).take(6).cloned().collect()
+    groups
+        .iter()
+        .flat_map(|group| group.iter())
+        .filter(|word| seen.insert(word.as_str()))
+        .take(6)
+        .cloned()
+        .collect()
 }
 
 /// How well two people fit, and why. What one looks for and the other can help with counts most, both ways; working
@@ -97,9 +107,8 @@ pub fn next_bar_drop(waited_seconds: i64) -> Option<i64> {
 /// Fit, plus a bonus when what they want to talk about right now overlaps.
 pub fn live_fit(a: &About, a_topic: &str, b: &About, b_topic: &str) -> (usize, Vec<String>) {
     let (score, shared) = fit(a, b);
-    let words = |about: &About, topic: &str| -> BTreeSet<String> {
-        terms(topic).into_iter().chain(terms(&about.working_on)).chain(terms(&about.can_help)).collect()
-    };
+    let words =
+        |about: &About, topic: &str| -> BTreeSet<String> { terms(topic).into_iter().chain(terms(&about.working_on)).chain(terms(&about.can_help)).collect() };
     let topical: Vec<String> = both(&terms(a_topic), &words(b, b_topic))
         .into_iter()
         .chain(both(&terms(b_topic), &words(a, a_topic)))
@@ -134,7 +143,10 @@ pub fn verdict(avoided: bool, shared_language: bool, score: usize, bar: usize) -
 /// The first of the first person's languages that everyone has.
 pub fn shared_language<'a>(people: &[&'a [String]]) -> Option<&'a String> {
     let (first, rest) = people.split_first()?;
-    first.iter().find(|language| rest.iter().all(|theirs| theirs.iter().any(|other| other.to_lowercase() == language.to_lowercase())))
+    first.iter().find(|language| {
+        rest.iter()
+            .all(|theirs| theirs.iter().any(|other| other.to_lowercase() == language.to_lowercase()))
+    })
 }
 
 /// One line on why, with no model call.
@@ -218,7 +230,10 @@ pub struct Planned {
 /// The earliest start when everyone is free for the whole meeting. `times` holds, for each time zone, the same starts
 /// in the same order.
 fn find_slot(people: &[&Candidate], times: &HashMap<String, Vec<Local>>) -> Option<i64> {
-    let lists: Vec<(&Candidate, &Vec<Local>)> = people.iter().map(|person| Some((*person, times.get(&person.timezone)?))).collect::<Option<_>>()?;
+    let lists: Vec<(&Candidate, &Vec<Local>)> = people
+        .iter()
+        .map(|person| Some((*person, times.get(&person.timezone)?)))
+        .collect::<Option<_>>()?;
     let count = lists.iter().map(|(_, list)| list.len()).min()?;
     (0..count)
         .find(|index| {
@@ -280,7 +295,11 @@ pub fn propose(people: &[Candidate], times: &HashMap<String, Vec<Local>>) -> Vec
                 if taken.contains(&extra.id) || extra.group == Group::Pair || !group.iter().all(|member| can_meet(member, extra)) {
                     continue;
                 }
-                let best = group.iter().map(|member| fit(&member.about, &extra.about)).max_by_key(|(score, _)| *score).unwrap_or_default();
+                let best = group
+                    .iter()
+                    .map(|member| fit(&member.about, &extra.about))
+                    .max_by_key(|(score, _)| *score)
+                    .unwrap_or_default();
                 let mut next = group.clone();
                 next.push(extra);
                 if best.0 == 0 || language_of(&next).is_none() {
@@ -436,6 +455,9 @@ mod tests {
         assert_eq!(settle(["accepted", "pending"]), "proposed");
         assert_eq!(settle(["accepted", "accepted", "declined"]), "confirmed");
         assert_eq!(settle(["accepted", "declined"]), "cancelled");
-        assert_eq!((clock("09:30"), clock("24:00"), clock("24:30"), clock("9:30")), (Some(570), Some(1440), None, None));
+        assert_eq!(
+            (clock("09:30"), clock("24:00"), clock("24:30"), clock("9:30")),
+            (Some(570), Some(1440), None, None)
+        );
     }
 }

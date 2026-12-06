@@ -15,7 +15,13 @@ pub struct Session<'a> {
 
 impl<'a> Session<'a> {
     pub async fn open(client: &'a reqwest::Client, url: &'a str, token: &'a str) -> Result<Session<'a>, String> {
-        let mut session = Session { client, url, token, id: None, next: AtomicU64::new(1) };
+        let mut session = Session {
+            client,
+            url,
+            token,
+            id: None,
+            next: AtomicU64::new(1),
+        };
         let (_, id) = session
             .send(json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
                 "protocolVersion": VERSION,
@@ -42,7 +48,11 @@ impl<'a> Session<'a> {
         let response = request.send().await.map_err(|e| format!("could not reach the service: {e}"))?;
         let status = response.status();
         let session = response.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_owned);
-        let stream = response.headers().get("content-type").and_then(|v| v.to_str().ok()).is_some_and(|t| t.contains("event-stream"));
+        let stream = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|t| t.contains("event-stream"));
         if status == 401 || status == 403 {
             return Err("the sign-in was refused; connect it again".into());
         }
@@ -78,7 +88,10 @@ impl<'a> Session<'a> {
         let mut all = Vec::new();
         let mut cursor: Option<String> = None;
         for _ in 0..20 {
-            let params = match &cursor { Some(c) => json!({"cursor": c}), None => json!({}) };
+            let params = match &cursor {
+                Some(c) => json!({"cursor": c}),
+                None => json!({}),
+            };
             let page = self.request("tools/list", params).await?;
             all.extend(page["tools"].as_array().cloned().unwrap_or_default());
             cursor = page["nextCursor"].as_str().map(str::to_owned);

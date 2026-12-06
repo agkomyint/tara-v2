@@ -68,7 +68,10 @@ pub(crate) async fn save(db: &PgPool, turn: Uuid, source: &str, body: &Value) {
 /// What an app measured while it showed the person's own turn.
 pub(crate) async fn save_client(db: &PgPool, account: Uuid, turn: Uuid, body: Value) -> Result<()> {
     store::status(db, account, turn).await?;
-    let source = body["source"].as_str().filter(|source| CLIENTS.contains(source)).ok_or_else(|| bad("Name the app: web, cli or desktop"))?;
+    let source = body["source"]
+        .as_str()
+        .filter(|source| CLIENTS.contains(source))
+        .ok_or_else(|| bad("Name the app: web, cli or desktop"))?;
     if !body.is_object() || serde_json::to_string(&body).map_or(true, |text| text.len() > MAX_CLIENT_BYTES || text.contains("\\u0000")) {
         return Err(bad("A profile is an object of up to 16 KiB"));
     }
@@ -126,7 +129,10 @@ pub async fn report(db: &PgPool, of: Option<Uuid>, last: i64) -> Result<String> 
     }
     for turn in turns.iter().rev() {
         let id: Uuid = turn.get("id");
-        let subagent = turn.get::<Option<Uuid>, _>("parent_id").map(|p| format!("  subagent of {p}")).unwrap_or_default();
+        let subagent = turn
+            .get::<Option<Uuid>, _>("parent_id")
+            .map(|p| format!("  subagent of {p}"))
+            .unwrap_or_default();
         let effort = turn.get::<Option<String>, _>("effort").map(|e| format!("(effort {e})")).unwrap_or_default();
         let sent = format!("{} UTC", turn.get::<String, _>("sent"));
         let error = turn.get::<Option<String>, _>("error").map(|e| format!("  error: {e}")).unwrap_or_default();
@@ -156,7 +162,11 @@ pub async fn report(db: &PgPool, of: Option<Uuid>, last: i64) -> Result<String> 
 }
 
 fn ms(value: u64) -> String {
-    if value >= 10_000 { format!("{:.1}s", value as f64 / 1000.0) } else { format!("{value}ms") }
+    if value >= 10_000 {
+        format!("{:.1}s", value as f64 / 1000.0)
+    } else {
+        format!("{value}ms")
+    }
 }
 
 /// The fields of an object that are not already shown, as `name=value`.
@@ -180,7 +190,12 @@ fn describe(out: &mut String, source: &str, body: &Value, calls: &[sqlx::postgre
         let Some(mark) = mark.as_object() else { continue };
         let at = mark.get("ms").and_then(Value::as_u64).unwrap_or(0);
         let what = mark.get("what").and_then(Value::as_str).unwrap_or("?");
-        let mut line = format!("   │ {:>8}  (+{:>6})  {what:<16} {}", ms(at), ms(at.saturating_sub(previous)), rest(mark, &["ms", "what"]));
+        let mut line = format!(
+            "   │ {:>8}  (+{:>6})  {what:<16} {}",
+            ms(at),
+            ms(at.saturating_sub(previous)),
+            rest(mark, &["ms", "what"])
+        );
         // The gateway's own record of the call: which provider, and when its first byte came.
         if let Some(call) = mark
             .get("request_id")

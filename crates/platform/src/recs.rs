@@ -30,11 +30,7 @@ pub struct Prices {
     pub event: i64,
     pub query: i64,
 }
-pub const PRICES: Prices = Prices {
-    item: 5,
-    event: 1,
-    query: 25,
-};
+pub const PRICES: Prices = Prices { item: 5, event: 1, query: 25 };
 
 // ---------- pure parts ----------
 
@@ -45,11 +41,7 @@ fn decode(b: &[u8]) -> Option<Vec<f32>> {
     if b.len() != DIMS * 4 {
         return None;
     }
-    Some(
-        b.chunks_exact(4)
-            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect(),
-    )
+    Some(b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
 }
 fn normalize(mut v: Vec<f32>) -> Option<Vec<f32>> {
     let n = v.iter().map(|x| x * x).sum::<f32>().sqrt();
@@ -80,10 +72,7 @@ fn cmc_text(c: i64) -> String {
 }
 
 /// The user's recent interactions (kind, age in days, item) averaged into one unit vector.
-fn taste_vector(
-    events: &[(String, f64, String)],
-    vectors: &HashMap<&str, &[f32]>,
-) -> Option<Vec<f32>> {
+fn taste_vector(events: &[(String, f64, String)], vectors: &HashMap<&str, &[f32]>) -> Option<Vec<f32>> {
     let mut sum = vec![0f32; DIMS];
     let mut used = false;
     for (kind, age, item) in events {
@@ -194,12 +183,8 @@ fn blend<'a>(
 /// Same meaning as Postgres `metadata @> filter`: objects contain recursively, arrays contain each element.
 fn contains(meta: &Value, filter: &Value) -> bool {
     match (meta, filter) {
-        (Value::Object(m), Value::Object(f)) => f
-            .iter()
-            .all(|(k, fv)| m.get(k).is_some_and(|mv| contains(mv, fv))),
-        (Value::Array(m), Value::Array(f)) => {
-            f.iter().all(|fv| m.iter().any(|mv| contains(mv, fv)))
-        }
+        (Value::Object(m), Value::Object(f)) => f.iter().all(|(k, fv)| m.get(k).is_some_and(|mv| contains(mv, fv))),
+        (Value::Array(m), Value::Array(f)) => f.iter().all(|fv| m.iter().any(|mv| contains(mv, fv))),
         (m, f) => m == f,
     }
 }
@@ -232,10 +217,7 @@ async fn allowed(a: &App, u: &User) -> Result<()> {
     if a.prices.contains_key(MODEL) && (u.role == "admin" || enabled(a).await) {
         Ok(())
     } else {
-        Err(Error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Recommendations are not available right now".into(),
-        ))
+        Err(Error(StatusCode::SERVICE_UNAVAILABLE, "Recommendations are not available right now".into()))
     }
 }
 fn unprocessable(m: impl Into<String>) -> Error {
@@ -249,48 +231,30 @@ fn balance_column(role: &str) -> &'static str {
     }
 }
 async fn has_balance(a: &App, u: &User) -> Result<()> {
-    let left: Option<i64> = sqlx::query_scalar(&format!(
-        "SELECT {} FROM core.akm_wallets WHERE user_id=$1",
-        balance_column(&u.role)
-    ))
-    .bind(u.id)
-    .fetch_optional(&a.db)
-    .await?;
+    let left: Option<i64> = sqlx::query_scalar(&format!("SELECT {} FROM core.akm_wallets WHERE user_id=$1", balance_column(&u.role)))
+        .bind(u.id)
+        .fetch_optional(&a.db)
+        .await?;
     if left.unwrap_or(0) >= 1 {
         Ok(())
     } else {
-        Err(Error(
-            StatusCode::PAYMENT_REQUIRED,
-            "Not enough credits".into(),
-        ))
+        Err(Error(StatusCode::PAYMENT_REQUIRED, "Not enough credits".into()))
     }
 }
 /// Adds `delta` hundredths of a millicredit to the account and charges the whole millicredits it adds up to.
 async fn bill(tx: &mut Transaction<'_, Postgres>, u: &User, delta: i64) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO core.akm_recs_accounts(user_id) VALUES($1) ON CONFLICT (user_id) DO NOTHING",
-    )
-    .bind(u.id)
-    .execute(&mut **tx)
-    .await?;
-    let (usage, billed): (i64, i64) = sqlx::query_as(
-        "SELECT usage_cmc, billed_millicredits FROM core.akm_recs_accounts WHERE user_id=$1 FOR UPDATE",
-    )
-    .bind(u.id)
-    .fetch_one(&mut **tx)
-    .await?;
+    sqlx::query("INSERT INTO core.akm_recs_accounts(user_id) VALUES($1) ON CONFLICT (user_id) DO NOTHING")
+        .bind(u.id)
+        .execute(&mut **tx)
+        .await?;
+    let (usage, billed): (i64, i64) = sqlx::query_as("SELECT usage_cmc, billed_millicredits FROM core.akm_recs_accounts WHERE user_id=$1 FOR UPDATE")
+        .bind(u.id)
+        .fetch_one(&mut **tx)
+        .await?;
     let (usage, target) = accumulate(usage, delta);
     let diff = target - billed;
     if diff != 0 {
-        credits::spend(
-            tx,
-            u.id,
-            &u.role,
-            &format!("recs:{}", Uuid::new_v4()),
-            "recs",
-            -diff,
-        )
-        .await?;
+        credits::spend(tx, u.id, &u.role, &format!("recs:{}", Uuid::new_v4()), "recs", -diff).await?;
     }
     sqlx::query("UPDATE core.akm_recs_accounts SET usage_cmc=$2, billed_millicredits=$3, updated_at=now() WHERE user_id=$1")
         .bind(u.id)
@@ -309,16 +273,21 @@ async fn charge(a: &App, u: &User, delta: i64) -> Result<()> {
 
 /// Embeds texts through the normal embeddings route (billed there) and returns unit vectors.
 async fn embed(a: &App, u: &User, texts: &[String], input_type: &str) -> Result<Vec<Vec<f32>>> {
-    let body =
-        json!({"model": MODEL, "input": texts, "dimensions": DIMS, "input_type": input_type});
-    let gateway = a.gateway.clone().ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Embeddings are not set up".into()))?;
-    let caller = tara_auth::User { id: u.id, role: u.role.clone(), via: tara_auth::Via::Session };
+    let body = json!({"model": MODEL, "input": texts, "dimensions": DIMS, "input_type": input_type});
+    let gateway = a
+        .gateway
+        .clone()
+        .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Embeddings are not set up".into()))?;
+    let caller = tara_auth::User {
+        id: u.id,
+        role: u.role.clone(),
+        via: tara_auth::Via::Session,
+    };
     let resp = tara_gateway::embed::embeddings(gateway, caller, body).await?;
     let bytes = axum::body::to_bytes(resp.into_body(), 64 << 20)
         .await
         .map_err(|_| Error(StatusCode::BAD_GATEWAY, "Embedding failed".into()))?;
-    let v: Value = serde_json::from_slice(&bytes)
-        .map_err(|_| Error(StatusCode::BAD_GATEWAY, "Embedding failed".into()))?;
+    let v: Value = serde_json::from_slice(&bytes).map_err(|_| Error(StatusCode::BAD_GATEWAY, "Embedding failed".into()))?;
     let out: Option<Vec<Vec<f32>>> = v.get("data").and_then(Value::as_array).and_then(|d| {
         d.iter()
             .map(|e| {
@@ -328,20 +297,13 @@ async fn embed(a: &App, u: &User, texts: &[String], input_type: &str) -> Result<
                     .iter()
                     .map(|x| x.as_f64().map(|f| f as f32))
                     .collect::<Option<_>>()?;
-                if raw.len() == DIMS {
-                    normalize(raw)
-                } else {
-                    None
-                }
+                if raw.len() == DIMS { normalize(raw) } else { None }
             })
             .collect()
     });
     match out {
         Some(o) if o.len() == texts.len() => Ok(o),
-        _ => Err(Error(
-            StatusCode::BAD_GATEWAY,
-            "Unexpected embedding response".into(),
-        )),
+        _ => Err(Error(StatusCode::BAD_GATEWAY, "Unexpected embedding response".into())),
     }
 }
 
@@ -349,17 +311,13 @@ async fn embed(a: &App, u: &User, texts: &[String], input_type: &str) -> Result<
 
 fn check_id(s: &str, what: &str) -> Result<()> {
     if s.is_empty() || s.chars().count() > 128 || s.chars().any(char::is_control) {
-        return Err(unprocessable(format!(
-            "{what} must be 1-128 characters without control characters"
-        )));
+        return Err(unprocessable(format!("{what} must be 1-128 characters without control characters")));
     }
     Ok(())
 }
 fn check_object(v: &Value, max: usize, what: &str) -> Result<()> {
     if !v.is_object() || v.to_string().len() > max {
-        return Err(unprocessable(format!(
-            "{what} must be a JSON object of at most {max} bytes"
-        )));
+        return Err(unprocessable(format!("{what} must be a JSON object of at most {max} bytes")));
     }
     Ok(())
 }
@@ -373,22 +331,19 @@ async fn store_items(a: &App, u: &User, items: Vec<(String, Vec<f32>, Value)>) -
             .execute(&mut *tx).await?;
     }
     bill(&mut tx, u, PRICES.item * items.len() as i64).await?;
-    let total: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_items WHERE user_id=$1")
-            .bind(u.id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let total: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_items WHERE user_id=$1")
+        .bind(u.id)
+        .fetch_one(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(total)
 }
 
 async fn item_count(a: &App, u: &User) -> Result<i64> {
-    Ok(
-        sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_items WHERE user_id=$1")
-            .bind(u.id)
-            .fetch_one(&a.db)
-            .await?,
-    )
+    Ok(sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_items WHERE user_id=$1")
+        .bind(u.id)
+        .fetch_one(&a.db)
+        .await?)
 }
 
 async fn load_items(a: &App, u: &User, filter: &Option<Value>) -> Result<Vec<Item>> {
@@ -441,17 +396,11 @@ pub struct ItemIn {
 pub struct ItemsBody {
     items: Vec<ItemIn>,
 }
-pub async fn items_add<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<ItemsBody>,
-) -> Result<Json<Value>> {
+pub async fn items_add<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<ItemsBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     allowed(&a, &u).await?;
     if b.items.is_empty() || b.items.len() > MAX_BATCH_ITEMS {
-        return Err(unprocessable(format!(
-            "Send 1-{MAX_BATCH_ITEMS} items per request"
-        )));
+        return Err(unprocessable(format!("Send 1-{MAX_BATCH_ITEMS} items per request")));
     }
     let mut seen = HashSet::new();
     for i in &b.items {
@@ -460,17 +409,20 @@ pub async fn items_add<const API: bool>(
             return Err(unprocessable("Item ids in one request must be unique"));
         }
         if i.text.trim().is_empty() || i.text.len() > MAX_TEXT {
-            return Err(unprocessable(format!(
-                "Item text must be 1-{MAX_TEXT} bytes"
-            )));
+            return Err(unprocessable(format!("Item text must be 1-{MAX_TEXT} bytes")));
         }
         if let Some(m) = &i.metadata {
             check_object(m, MAX_METADATA, "metadata")?;
         }
     }
     let ids: Vec<&str> = b.items.iter().map(|i| i.id.as_str()).collect();
-    let fresh: i64 = sqlx::query_scalar("SELECT count(*) FROM unnest($2::text[]) AS n(id) WHERE NOT EXISTS (SELECT 1 FROM core.akm_recs_items WHERE user_id=$1 AND item_id=n.id)")
-        .bind(u.id).bind(&ids).fetch_one(&a.db).await?;
+    let fresh: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM unnest($2::text[]) AS n(id) WHERE NOT EXISTS (SELECT 1 FROM core.akm_recs_items WHERE user_id=$1 AND item_id=n.id)",
+    )
+    .bind(u.id)
+    .bind(&ids)
+    .fetch_one(&a.db)
+    .await?;
     if item_count(&a, &u).await? + fresh > MAX_ITEMS {
         return Err(Error(
             StatusCode::CONFLICT,
@@ -495,11 +447,7 @@ pub async fn items_add<const API: bool>(
 pub struct ListQuery {
     limit: Option<i64>,
 }
-pub async fn items_list<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Query(q): Query<ListQuery>,
-) -> Result<Json<Value>> {
+pub async fn items_list<const API: bool>(State(a): State<App>, h: HeaderMap, Query(q): Query<ListQuery>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let rows = sqlx::query("SELECT item_id, metadata, (updated_at at time zone 'utc')::text AS updated_at FROM core.akm_recs_items WHERE user_id=$1 ORDER BY updated_at DESC, item_id LIMIT $2")
         .bind(u.id)
@@ -519,11 +467,7 @@ pub async fn items_list<const API: bool>(
     })))
 }
 
-pub async fn item_delete<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn item_delete<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let n = sqlx::query("DELETE FROM core.akm_recs_items WHERE user_id=$1 AND item_id=$2")
         .bind(u.id)
@@ -542,11 +486,7 @@ pub async fn item_delete<const API: bool>(
     Ok(Json(json!({"deleted": true})))
 }
 
-pub async fn user_delete<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(user): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn user_delete<const API: bool>(State(a): State<App>, h: HeaderMap, Path(user): Path<String>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let n = sqlx::query("DELETE FROM core.akm_recs_events WHERE user_id=$1 AND end_user=$2")
         .bind(u.id)
@@ -557,10 +497,7 @@ pub async fn user_delete<const API: bool>(
     Ok(Json(json!({"deleted_events": n})))
 }
 
-pub async fn delete_all<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-) -> Result<Json<Value>> {
+pub async fn delete_all<const API: bool>(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let e = sqlx::query("DELETE FROM core.akm_recs_events WHERE user_id=$1")
         .bind(u.id)
@@ -588,17 +525,11 @@ pub struct EventIn {
 pub struct EventsBody {
     events: Vec<EventIn>,
 }
-pub async fn events_add<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<EventsBody>,
-) -> Result<Json<Value>> {
+pub async fn events_add<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<EventsBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     allowed(&a, &u).await?;
     if b.events.is_empty() || b.events.len() > MAX_BATCH_EVENTS {
-        return Err(unprocessable(format!(
-            "Send 1-{MAX_BATCH_EVENTS} events per request"
-        )));
+        return Err(unprocessable(format!("Send 1-{MAX_BATCH_EVENTS} events per request")));
     }
     for e in &b.events {
         check_id(&e.user, "user")?;
@@ -612,11 +543,20 @@ pub async fn events_add<const API: bool>(
     let items: Vec<&str> = b.events.iter().map(|e| e.item.as_str()).collect();
     let kinds: Vec<&str> = b.events.iter().map(|e| e.kind.as_str()).collect();
     let mut tx = a.db.begin().await?;
-    sqlx::query("INSERT INTO core.akm_recs_events(user_id,end_user,item_id,kind) SELECT $1, e.u, e.i, e.k FROM unnest($2::text[],$3::text[],$4::text[]) AS e(u,i,k)")
-        .bind(u.id).bind(&users).bind(&items).bind(&kinds)
-        .execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO core.akm_recs_events(user_id,end_user,item_id,kind) SELECT $1, e.u, e.i, e.k FROM unnest($2::text[],$3::text[],$4::text[]) AS e(u,i,k)",
+    )
+    .bind(u.id)
+    .bind(&users)
+    .bind(&items)
+    .bind(&kinds)
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM core.akm_recs_events WHERE id IN (SELECT id FROM core.akm_recs_events WHERE user_id=$1 ORDER BY id DESC OFFSET $2)")
-        .bind(u.id).bind(MAX_EVENTS).execute(&mut *tx).await?;
+        .bind(u.id)
+        .bind(MAX_EVENTS)
+        .execute(&mut *tx)
+        .await?;
     bill(&mut tx, &u, PRICES.event * b.events.len() as i64).await?;
     tx.commit().await?;
     Ok(Json(json!({"recorded": b.events.len()})))
@@ -629,23 +569,17 @@ pub struct SimilarBody {
     limit: Option<usize>,
     filter: Option<Value>,
 }
-pub async fn similar<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<SimilarBody>,
-) -> Result<Json<Value>> {
+pub async fn similar<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<SimilarBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     allowed(&a, &u).await?;
     let limit = limit_of(b.limit)?;
     let filter = filter_of(b.filter)?;
     has_balance(&a, &u).await?;
-    let own: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT vector FROM core.akm_recs_items WHERE user_id=$1 AND item_id=$2",
-    )
-    .bind(u.id)
-    .bind(&b.item_id)
-    .fetch_optional(&a.db)
-    .await?;
+    let own: Option<Vec<u8>> = sqlx::query_scalar("SELECT vector FROM core.akm_recs_items WHERE user_id=$1 AND item_id=$2")
+        .bind(u.id)
+        .bind(&b.item_id)
+        .fetch_optional(&a.db)
+        .await?;
     let to = own
         .as_deref()
         .and_then(decode)
@@ -653,9 +587,7 @@ pub async fn similar<const API: bool>(
     let items = load_items(&a, &u, &filter).await?;
     let data = result_json(&nearest(&items, &to, Some(&b.item_id), limit));
     charge(&a, &u, PRICES.query).await?;
-    Ok(Json(
-        json!({"object": "list", "strategy": "similar", "data": data}),
-    ))
+    Ok(Json(json!({"object": "list", "strategy": "similar", "data": data})))
 }
 
 #[derive(Deserialize)]
@@ -665,11 +597,7 @@ pub struct SearchBody {
     limit: Option<usize>,
     filter: Option<Value>,
 }
-pub async fn search<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<SearchBody>,
-) -> Result<Json<Value>> {
+pub async fn search<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<SearchBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     allowed(&a, &u).await?;
     let limit = limit_of(b.limit)?;
@@ -678,15 +606,11 @@ pub async fn search<const API: bool>(
         return Err(unprocessable("query must be 1-2000 bytes"));
     }
     has_balance(&a, &u).await?;
-    let to = embed(&a, &u, std::slice::from_ref(&b.query), "search_query")
-        .await?
-        .remove(0);
+    let to = embed(&a, &u, std::slice::from_ref(&b.query), "search_query").await?.remove(0);
     let items = load_items(&a, &u, &filter).await?;
     let data = result_json(&nearest(&items, &to, None, limit));
     charge(&a, &u, PRICES.query).await?;
-    Ok(Json(
-        json!({"object": "list", "strategy": "search", "data": data}),
-    ))
+    Ok(Json(json!({"object": "list", "strategy": "search", "data": data})))
 }
 
 #[derive(Deserialize)]
@@ -697,11 +621,7 @@ pub struct ForUserBody {
     filter: Option<Value>,
     exclude_seen: Option<bool>,
 }
-pub async fn for_user<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<ForUserBody>,
-) -> Result<Json<Value>> {
+pub async fn for_user<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<ForUserBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     allowed(&a, &u).await?;
     check_id(&b.user, "user")?;
@@ -729,15 +649,13 @@ pub async fn for_user<const API: bool>(
         .bind(u.id).bind(&b.user).fetch_all(&a.db).await?
         .iter().map(|r| (r.get("kind"), r.get("age"), r.get("item_id"))).collect();
     let seen: HashSet<String> = if b.exclude_seen.unwrap_or(true) {
-        sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT item_id FROM core.akm_recs_events WHERE user_id=$1 AND end_user=$2",
-        )
-        .bind(u.id)
-        .bind(&b.user)
-        .fetch_all(&a.db)
-        .await?
-        .into_iter()
-        .collect()
+        sqlx::query_scalar::<_, String>("SELECT DISTINCT item_id FROM core.akm_recs_events WHERE user_id=$1 AND end_user=$2")
+            .bind(u.id)
+            .bind(&b.user)
+            .fetch_all(&a.db)
+            .await?
+            .into_iter()
+            .collect()
     } else {
         HashSet::new()
     };
@@ -747,33 +665,20 @@ pub async fn for_user<const API: bool>(
     let pop: HashMap<String, f64> = sqlx::query("SELECT item_id, count(DISTINCT end_user)::float8 AS n FROM core.akm_recs_events WHERE user_id=$1 AND created_at > now()-interval '30 days' GROUP BY item_id")
         .bind(u.id).fetch_all(&a.db).await?
         .iter().map(|r| (r.get("item_id"), r.get("n"))).collect();
-    let vectors: HashMap<&str, &[f32]> = all
-        .iter()
-        .map(|i| (i.id.as_str(), i.vector.as_slice()))
-        .collect();
+    let vectors: HashMap<&str, &[f32]> = all.iter().map(|i| (i.id.as_str(), i.vector.as_slice())).collect();
     let taste = taste_vector(&recent, &vectors);
     let strategy = if taste.is_some() { "hybrid" } else { "popular" };
-    let data = result_json(&blend(
-        &items,
-        taste.as_deref(),
-        &collab,
-        &pop,
-        &seen,
-        limit,
-    ));
+    let data = result_json(&blend(&items, taste.as_deref(), &collab, &pop, &seen, limit));
     charge(&a, &u, PRICES.query).await?;
-    Ok(Json(
-        json!({"object": "list", "strategy": strategy, "data": data}),
-    ))
+    Ok(Json(json!({"object": "list", "strategy": strategy, "data": data})))
 }
 
 pub async fn info(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
-    let events: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_events WHERE user_id=$1")
-            .bind(u.id)
-            .fetch_one(&a.db)
-            .await?;
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_recs_events WHERE user_id=$1")
+        .bind(u.id)
+        .fetch_one(&a.db)
+        .await?;
     Ok(Json(json!({
         "available": a.prices.contains_key(MODEL),
         "enabled": enabled(&a).await,
@@ -792,11 +697,7 @@ pub async fn info(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
 pub struct Toggle {
     enabled: bool,
 }
-pub async fn toggle(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(t): Json<Toggle>,
-) -> Result<Json<Value>> {
+pub async fn toggle(State(a): State<App>, h: HeaderMap, Json(t): Json<Toggle>) -> Result<Json<Value>> {
     let u = admin(&a, &h).await?;
     sqlx::query("INSERT INTO core.akm_feature_flags(name,enabled,updated_by) VALUES('recs',$1,$2) ON CONFLICT (name) DO UPDATE SET enabled=EXCLUDED.enabled, updated_by=EXCLUDED.updated_by, updated_at=now()")
         .bind(t.enabled)
@@ -815,4 +716,3 @@ pub async fn toggle(
     .await;
     Ok(Json(json!({"enabled": t.enabled})))
 }
-

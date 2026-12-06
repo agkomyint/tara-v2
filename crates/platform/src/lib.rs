@@ -70,7 +70,15 @@ pub struct Platform {
 impl Platform {
     pub fn new(db: PgPool, client: reqwest::Client, auth: tara_auth::Auth, gateway: Arc<tara_gateway::Gateway>) -> Self {
         let prices = Arc::new(HashMap::from([(recs::MODEL.to_owned(), ())]));
-        Self { app: App { db, client, auth, gateway: Some(gateway), prices } }
+        Self {
+            app: App {
+                db,
+                client,
+                auth,
+                gateway: Some(gateway),
+                prices,
+            },
+        }
     }
 
     /// Runs an action for `account`, as Tara does in their chat.
@@ -80,7 +88,14 @@ impl Platform {
 
     /// What Tara is offered in chat: everything but staff switches and the GitHub install step, which needs a browser.
     pub fn chat_specs(&self) -> Vec<Spec> {
-        const NOT_IN_CHAT: [&str; 6] = ["announcements_create", "announcements_remove", "email_admin_domains", "email_unsuspend", "runners_link", "recs_toggle"];
+        const NOT_IN_CHAT: [&str; 6] = [
+            "announcements_create",
+            "announcements_remove",
+            "email_admin_domains",
+            "email_unsuspend",
+            "runners_link",
+            "recs_toggle",
+        ];
         actions::APPS
             .iter()
             .flat_map(|app| self.specs(app))
@@ -114,14 +129,25 @@ tokio::task_local! {
 async fn auth(app: &App, headers: &HeaderMap, api: bool) -> Result<User> {
     let id = match ACTING_FOR.try_with(|id| *id) {
         Ok(id) => id,
-        Err(_) => if api { app.auth.caller(headers).await? } else { app.auth.session(headers).await? }.id,
+        Err(_) => {
+            if api {
+                app.auth.caller(headers).await?
+            } else {
+                app.auth.session(headers).await?
+            }
+            .id
+        }
     };
     let row = sqlx::query("SELECT id, email, role FROM core.akm_users WHERE id = $1")
         .bind(id)
         .fetch_optional(&app.db)
         .await?
         .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "Invalid or expired token".into()))?;
-    Ok(User { id: row.get("id"), email: row.get("email"), role: row.get("role") })
+    Ok(User {
+        id: row.get("id"),
+        email: row.get("email"),
+        role: row.get("role"),
+    })
 }
 
 async fn admin(app: &App, h: &HeaderMap) -> Result<User> {
@@ -141,11 +167,13 @@ mod credits {
     use super::*;
 
     async fn operation_id(tx: &mut Transaction<'_, Postgres>, user: Uuid, key: &str) -> Result<Uuid> {
-        Ok(sqlx::query_scalar("SELECT id FROM core.operation WHERE account_id = $1 AND idempotency_key = $2")
-            .bind(user)
-            .bind(key)
-            .fetch_one(&mut **tx)
-            .await?)
+        Ok(
+            sqlx::query_scalar("SELECT id FROM core.operation WHERE account_id = $1 AND idempotency_key = $2")
+                .bind(user)
+                .bind(key)
+                .fetch_one(&mut **tx)
+                .await?,
+        )
     }
 
     /// A negative `delta` charges added credit; a positive one gives it back. Returns the operation and whether it
@@ -160,20 +188,24 @@ mod credits {
     }
 
     pub async fn set_result(tx: &mut Transaction<'_, Postgres>, op: Uuid, v: &Value) -> Result<()> {
-        sqlx::query("INSERT INTO core.akm_operation_result (operation_id, result) VALUES ($1, $2) ON CONFLICT (operation_id) DO UPDATE SET result = EXCLUDED.result")
-            .bind(op)
-            .bind(v)
-            .execute(&mut **tx)
-            .await?;
+        sqlx::query(
+            "INSERT INTO core.akm_operation_result (operation_id, result) VALUES ($1, $2) ON CONFLICT (operation_id) DO UPDATE SET result = EXCLUDED.result",
+        )
+        .bind(op)
+        .bind(v)
+        .execute(&mut **tx)
+        .await?;
         Ok(())
     }
 
     pub async fn get_result(tx: &mut Transaction<'_, Postgres>, op: Uuid) -> Result<Value> {
-        Ok(sqlx::query_scalar::<_, Value>("SELECT result FROM core.akm_operation_result WHERE operation_id = $1")
-            .bind(op)
-            .fetch_optional(&mut **tx)
-            .await?
-            .unwrap_or(Value::Null))
+        Ok(
+            sqlx::query_scalar::<_, Value>("SELECT result FROM core.akm_operation_result WHERE operation_id = $1")
+                .bind(op)
+                .fetch_optional(&mut **tx)
+                .await?
+                .unwrap_or(Value::Null),
+        )
     }
 
     pub async fn reserve_credits(a: &App, u: &User, id: Uuid, reserve: i64) -> Result<Uuid> {

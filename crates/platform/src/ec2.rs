@@ -26,9 +26,7 @@ pub fn encode(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(b as char)
-            }
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
             _ => out.push_str(&format!("%{b:02X}")),
         }
     }
@@ -36,11 +34,7 @@ pub fn encode(s: &str) -> String {
 }
 
 pub fn form(params: &[(String, String)]) -> String {
-    params
-        .iter()
-        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
-        .collect::<Vec<_>>()
-        .join("&")
+    params.iter().map(|(k, v)| format!("{}={}", encode(k), encode(v))).collect::<Vec<_>>().join("&")
 }
 
 /// Text of the first `<tag>...</tag>` in `xml`.
@@ -61,9 +55,7 @@ pub fn parse_instances(xml: &str) -> Vec<Instance> {
         let Some(id) = first(block, "instanceId") else {
             continue;
         };
-        let state = first(block, "instanceState")
-            .and_then(|st| first(st, "name"))
-            .unwrap_or("unknown");
+        let state = first(block, "instanceState").and_then(|st| first(st, "name")).unwrap_or("unknown");
         let job = first(block, "tagSet").and_then(|tags| {
             tags.split("<item>")
                 .find(|item| first(item, "key") == Some("tara:job"))
@@ -83,9 +75,7 @@ pub fn parse_instances(xml: &str) -> Vec<Instance> {
 fn error_of(xml: &str) -> AwsError {
     AwsError {
         code: first(xml, "Code").unwrap_or("UnknownError").to_owned(),
-        message: first(xml, "Message")
-            .unwrap_or("EC2 request failed")
-            .to_owned(),
+        message: first(xml, "Message").unwrap_or("EC2 request failed").to_owned(),
     }
 }
 
@@ -104,22 +94,12 @@ impl Ec2 {
         })
     }
 
-    pub async fn call(
-        &self,
-        client: &reqwest::Client,
-        action: &str,
-        params: &[(String, String)],
-    ) -> Result<String, AwsError> {
+    pub async fn call(&self, client: &reqwest::Client, action: &str, params: &[(String, String)]) -> Result<String, AwsError> {
         let host = format!("ec2.{}.amazonaws.com", self.region);
-        let mut all = vec![
-            ("Action".to_owned(), action.to_owned()),
-            ("Version".to_owned(), "2016-11-15".to_owned()),
-        ];
+        let mut all = vec![("Action".to_owned(), action.to_owned()), ("Version".to_owned(), "2016-11-15".to_owned())];
         all.extend_from_slice(params);
         let payload = form(&all);
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let date = amz_date(secs);
         let content_type = "application/x-www-form-urlencoded; charset=utf-8";
         let auth = authorization(
@@ -129,11 +109,7 @@ impl Ec2 {
             "ec2",
             "POST",
             "/",
-            &[
-                ("content-type", content_type),
-                ("host", &host),
-                ("x-amz-date", &date),
-            ],
+            &[("content-type", content_type), ("host", &host), ("x-amz-date", &date)],
             payload.as_bytes(),
             &date,
         );
@@ -178,14 +154,8 @@ impl Ec2 {
         .collect();
         for (n, resource) in ["instance", "volume"].iter().enumerate() {
             let s = n + 1;
-            p.push((
-                format!("TagSpecification.{s}.ResourceType"),
-                (*resource).into(),
-            ));
-            p.push((
-                format!("TagSpecification.{s}.Tag.1.Key"),
-                "tara:runner".into(),
-            ));
+            p.push((format!("TagSpecification.{s}.ResourceType"), (*resource).into()));
+            p.push((format!("TagSpecification.{s}.Tag.1.Key"), "tara:runner".into()));
             p.push((format!("TagSpecification.{s}.Tag.1.Value"), "true".into()));
             p.push((format!("TagSpecification.{s}.Tag.2.Key"), "tara:job".into()));
             p.push((format!("TagSpecification.{s}.Tag.2.Value"), job.into()));
@@ -198,14 +168,7 @@ impl Ec2 {
     }
 
     pub async fn terminate(&self, client: &reqwest::Client, id: &str) -> Result<(), AwsError> {
-        match self
-            .call(
-                client,
-                "TerminateInstances",
-                &[("InstanceId.1".into(), id.into())],
-            )
-            .await
-        {
+        match self.call(client, "TerminateInstances", &[("InstanceId.1".into(), id.into())]).await {
             Err(e) if e.code == "InvalidInstanceID.NotFound" => Ok(()),
             other => other.map(|_| ()),
         }
@@ -219,14 +182,10 @@ impl Ec2 {
             ("Filter.2.Name".into(), "instance-state-name".into()),
             ("MaxResults".into(), "1000".into()),
         ];
-        for (n, s) in ["pending", "running", "shutting-down", "stopping", "stopped"]
-            .iter()
-            .enumerate()
-        {
+        for (n, s) in ["pending", "running", "shutting-down", "stopping", "stopped"].iter().enumerate() {
             params.push((format!("Filter.2.Value.{}", n + 1), (*s).into()));
         }
         let xml = self.call(client, "DescribeInstances", &params).await?;
         Ok(parse_instances(&xml))
     }
 }
-

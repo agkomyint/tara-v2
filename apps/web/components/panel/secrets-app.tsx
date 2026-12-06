@@ -43,11 +43,20 @@ export function SecretsApp() {
       setError(errorText(problem));
     }
   }, [archived]);
-  useEffect(() => void load(), [load, changed]);
+  useEffect(() => {
+    let stale = false;
+    secrets.list(archived).then(
+      (found) => { if (!stale) setList(found); },
+      (problem) => { if (!stale) setError(errorText(problem)); },
+    );
+    return () => { stale = true; };
+  }, [archived, changed]);
 
   // Tara asked for a secret: open the form with its name.
   useEffect(() => {
     if (!ask) return;
+    // A one-time request from Tara (the panel store), taken and cleared here; not state derived from props.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setAdding({ name: ask.name, kind: (KINDS.some(([value]) => value === ask.kind) ? ask.kind : "api_key") as SecretKind, asked: true });
     setMaking(false);
     setArchived(false);

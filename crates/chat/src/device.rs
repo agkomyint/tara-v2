@@ -13,7 +13,14 @@ pub fn is_device(name: &str) -> bool {
     name.starts_with(PREFIX) && NAMES.contains(&name)
 }
 
-const NAMES: [&str; 6] = ["local_list_files", "local_read_file", "local_write_file", "local_edit_file", "local_search", "local_run"];
+const NAMES: [&str; 6] = [
+    "local_list_files",
+    "local_read_file",
+    "local_write_file",
+    "local_edit_file",
+    "local_search",
+    "local_run",
+];
 
 /// What the sending app says about the computer, checked and kept to what is needed.
 pub fn checked(device: &Value) -> Result<Value, &'static str> {
@@ -60,7 +67,9 @@ pub fn tools(device: &Value) -> Vec<Value> {
         ),
         tool(
             "local_edit_file",
-            format!("Change part of a text file {on}: oldText is replaced by newText. oldText must be found exactly once, so include enough lines around it; read the file first."),
+            format!(
+                "Change part of a text file {on}: oldText is replaced by newText. oldText must be found exactly once, so include enough lines around it; read the file first."
+            ),
             json!({"path": path, "oldText": {"type": "string", "minLength": 1}, "newText": {"type": "string"}}),
             &["path", "oldText", "newText"],
         ),
@@ -72,7 +81,9 @@ pub fn tools(device: &Value) -> Vec<Value> {
         ),
         tool(
             "local_run",
-            format!("Run a command {on}, in {shell}, and get its output. It waits up to `seconds` (at most 600). Use it to build, test and run the project. Do not start servers that never end: they are stopped when the time is up."),
+            format!(
+                "Run a command {on}, in {shell}, and get its output. It waits up to `seconds` (at most 600). Use it to build, test and run the project. Do not start servers that never end: they are stopped when the time is up."
+            ),
             json!({"command": {"type": "string", "minLength": 1}, "seconds": {"type": "integer", "minimum": 1, "maximum": 600}}),
             &["command"],
         ),
@@ -99,6 +110,9 @@ mod tests {
         assert!(checked(&json!({"folder": "", "os": "linux", "shell": "bash"})).is_err());
         assert!(checked(&json!({"folder": "a\nb", "os": "linux", "shell": "bash"})).is_err());
         assert!(checked(&json!({"folder": "app", "os": "beos", "shell": "bash"})).is_err());
-        assert_eq!(checked(&json!({"folder": " app ", "os": "macos", "shell": "zsh", "extra": 1})).unwrap(), json!({"folder": "app", "os": "macos", "shell": "zsh"}));
+        assert_eq!(
+            checked(&json!({"folder": " app ", "os": "macos", "shell": "zsh", "extra": 1})).unwrap(),
+            json!({"folder": "app", "os": "macos", "shell": "zsh"})
+        );
     }
 }

@@ -42,10 +42,7 @@ const NEW_ACCOUNT_DAILY: i64 = 100;
 const SUSPEND_MIN_SAMPLE: i64 = 100;
 
 fn env_num(name: &str, default: i64) -> i64 {
-    std::env::var(name)
-        .ok()
-        .and_then(|v| v.trim().parse().ok())
-        .unwrap_or(default)
+    std::env::var(name).ok().and_then(|v| v.trim().parse().ok()).unwrap_or(default)
 }
 fn config_set() -> String {
     std::env::var("EMAIL_CONFIG_SET")
@@ -93,19 +90,12 @@ async fn enabled(a: &App) -> bool {
         .unwrap_or(false)
 }
 fn unavailable() -> Error {
-    Error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Email is not available right now".into(),
-    )
+    Error(StatusCode::SERVICE_UNAVAILABLE, "Email is not available right now".into())
 }
 /// Usable when configured and switched on; administrators may use it while it is off, to test.
 async fn allowed(a: &App, u: &User) -> Result<&'static Aws> {
     let aws = aws().ok_or_else(unavailable)?;
-    if u.role == "admin" || enabled(a).await {
-        Ok(aws)
-    } else {
-        Err(unavailable())
-    }
+    if u.role == "admin" || enabled(a).await { Ok(aws) } else { Err(unavailable()) }
 }
 fn upstream(e: &AwsError) -> Error {
     tracing::warn!(code=%e.code, message=%e.message, "ses call failed");
@@ -127,8 +117,7 @@ fn unprocessable(m: impl Into<String>) -> Error {
 // ---------- prices ----------
 
 pub fn send_cost_cmc(recipients: usize, attachment_bytes: usize) -> i64 {
-    recipients as i64 * SEND_CMC_PER_RECIPIENT
-        + (attachment_bytes as i64 + MB - 1) / MB * ATTACH_CMC_PER_MB
+    recipients as i64 * SEND_CMC_PER_RECIPIENT + (attachment_bytes as i64 + MB - 1) / MB * ATTACH_CMC_PER_MB
 }
 pub fn receive_cost_cmc(size: i64) -> i64 {
     RECEIVE_CMC_PER_MESSAGE + (size.max(1) + CHUNK - 1) / CHUNK * RECEIVE_CMC_PER_CHUNK
@@ -139,9 +128,7 @@ pub fn credits_str(cmc: i64) -> String {
     if frac == 0 {
         whole.to_string()
     } else {
-        format!("{whole}.{frac:05}")
-            .trim_end_matches('0')
-            .to_owned()
+        format!("{whole}.{frac:05}").trim_end_matches('0').to_owned()
     }
 }
 
@@ -151,16 +138,10 @@ fn valid_hostname(d: &str) -> bool {
     let labels: Vec<&str> = d.split('.').collect();
     d.len() <= 253
         && labels.len() >= 2
-        && labels.iter().all(|l| {
-            !l.is_empty()
-                && l.len() <= 63
-                && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                && !l.starts_with('-')
-                && !l.ends_with('-')
-        })
-        && !labels
-            .last()
-            .is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit()))
+        && labels
+            .iter()
+            .all(|l| !l.is_empty() && l.len() <= 63 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && !l.starts_with('-') && !l.ends_with('-'))
+        && !labels.last().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit()))
 }
 /// A customer's sending domain: lowercase ASCII (punycode for IDNs), not ours or Amazon's.
 pub fn clean_domain(s: &str) -> Result<String> {
@@ -168,12 +149,7 @@ pub fn clean_domain(s: &str) -> Result<String> {
     if !valid_hostname(&d) {
         return Err(bad("Enter a domain such as example.com"));
     }
-    for blocked in [
-        "taraspace.space",
-        "amazonses.com",
-        "amazonaws.com",
-        "amazon.com",
-    ] {
+    for blocked in ["taraspace.space", "amazonses.com", "amazonaws.com", "amazon.com"] {
         if d == blocked || d.ends_with(&format!(".{blocked}")) {
             return Err(bad("This domain cannot be used"));
         }
@@ -181,20 +157,13 @@ pub fn clean_domain(s: &str) -> Result<String> {
     Ok(d)
 }
 fn clean_address(a: &str) -> Result<String> {
-    let invalid = || {
-        bad(&format!(
-            "Invalid email address: {}",
-            a.chars().take(100).collect::<String>()
-        ))
-    };
+    let invalid = || bad(&format!("Invalid email address: {}", a.chars().take(100).collect::<String>()));
     let (local, domain) = a.trim().rsplit_once('@').ok_or_else(invalid)?;
     if local.is_empty()
         || local.len() > 64
         || local.starts_with('.')
         || local.ends_with('.')
-        || !local
-            .bytes()
-            .all(|b| b.is_ascii_graphic() && !b"<>()[],;:\"\\@".contains(&b))
+        || !local.bytes().all(|b| b.is_ascii_graphic() && !b"<>()[],;:\"\\@".contains(&b))
     {
         return Err(invalid());
     }
@@ -213,10 +182,7 @@ pub fn parse_mailbox(s: &str) -> Result<(Option<String>, String)> {
     let (name, addr) = match s.rfind('<') {
         Some(open) if s.ends_with('>') => {
             let name = s[..open].trim().trim_matches('"').trim();
-            (
-                (!name.is_empty()).then(|| name.to_owned()),
-                &s[open + 1..s.len() - 1],
-            )
+            ((!name.is_empty()).then(|| name.to_owned()), &s[open + 1..s.len() - 1])
         }
         Some(_) => return Err(bad(&format!("Invalid email address: {s}"))),
         None => (None, s),
@@ -259,11 +225,7 @@ fn encoded_word(s: &str) -> String {
     parts.join("\r\n ")
 }
 fn display_name(n: &str) -> String {
-    if n.is_ascii()
-        && !n
-            .chars()
-            .any(|c| c.is_ascii_control() || c == '"' || c == '\\')
-    {
+    if n.is_ascii() && !n.chars().any(|c| c.is_ascii_control() || c == '"' || c == '\\') {
         format!("\"{n}\"")
     } else {
         encoded_word(n)
@@ -279,38 +241,19 @@ fn mailbox(m: &Mailbox) -> String {
 fn mailbox_list(l: &[Mailbox]) -> String {
     l.iter().map(mailbox).collect::<Vec<_>>().join(",\r\n ")
 }
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 pub fn rfc2822(secs: u64) -> String {
     let d = amz_date(secs);
     let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][((secs / 86_400) % 7) as usize];
     let month = MONTHS[d[4..6].parse::<usize>().unwrap_or(1).clamp(1, 12) - 1];
-    format!(
-        "{weekday}, {} {month} {} {}:{}:{} +0000",
-        &d[6..8],
-        &d[0..4],
-        &d[9..11],
-        &d[11..13],
-        &d[13..15]
-    )
+    format!("{weekday}, {} {month} {} {}:{}:{} +0000", &d[6..8], &d[0..4], &d[9..11], &d[11..13], &d[13..15])
 }
 fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 fn iso(secs: u64) -> String {
     let d = amz_date(secs);
-    format!(
-        "{}-{}-{}T{}:{}:{}Z",
-        &d[0..4],
-        &d[4..6],
-        &d[6..8],
-        &d[9..11],
-        &d[11..13],
-        &d[13..15]
-    )
+    format!("{}-{}-{}T{}:{}:{}Z", &d[0..4], &d[4..6], &d[6..8], &d[9..11], &d[11..13], &d[13..15])
 }
 
 pub struct Attachment {
@@ -333,12 +276,7 @@ pub struct Mail {
 }
 impl Mail {
     fn recipients(&self) -> Vec<&str> {
-        self.to
-            .iter()
-            .chain(&self.cc)
-            .chain(&self.bcc)
-            .map(|m| m.1.as_str())
-            .collect()
+        self.to.iter().chain(&self.cc).chain(&self.bcc).map(|m| m.1.as_str()).collect()
     }
     fn attachment_bytes(&self) -> usize {
         self.attachments.iter().map(|a| a.data.len()).sum()
@@ -359,23 +297,12 @@ fn multipart(kind: &str, boundary: &str, parts: &[String]) -> String {
     s
 }
 fn disposition(name: &str) -> String {
-    let safe: String = name
-        .chars()
-        .filter(|c| !c.is_control() && !matches!(c, '"' | '\\' | '/'))
-        .take(200)
-        .collect();
-    let safe = if safe.trim().is_empty() {
-        "attachment".to_owned()
-    } else {
-        safe
-    };
+    let safe: String = name.chars().filter(|c| !c.is_control() && !matches!(c, '"' | '\\' | '/')).take(200).collect();
+    let safe = if safe.trim().is_empty() { "attachment".to_owned() } else { safe };
     if safe.is_ascii() {
         format!("Content-Disposition: attachment; filename=\"{safe}\"\r\n")
     } else {
-        let ascii: String = safe
-            .chars()
-            .map(|c| if c.is_ascii() { c } else { '_' })
-            .collect();
+        let ascii: String = safe.chars().map(|c| if c.is_ascii() { c } else { '_' }).collect();
         format!(
             "Content-Disposition: attachment; filename=\"{ascii}\"; filename*=UTF-8''{}\r\n",
             encode_segment(&safe)
@@ -394,21 +321,12 @@ pub fn build_mime(m: &Mail, date: &str, seed: &str) -> Vec<u8> {
     if !m.reply_to.is_empty() {
         out.push_str(&format!("Reply-To: {}\r\n", mailbox_list(&m.reply_to)));
     }
-    out.push_str(&format!(
-        "Subject: {}\r\nDate: {date}\r\nMIME-Version: 1.0\r\n",
-        encoded_word(&m.subject)
-    ));
+    out.push_str(&format!("Subject: {}\r\nDate: {date}\r\nMIME-Version: 1.0\r\n", encoded_word(&m.subject)));
     for (k, v) in &m.headers {
         out.push_str(&format!("{k}: {v}\r\n"));
     }
-    let text = m
-        .text
-        .as_ref()
-        .map(|t| leaf("text/plain; charset=UTF-8", t.as_bytes(), ""));
-    let html = m
-        .html
-        .as_ref()
-        .map(|h| leaf("text/html; charset=UTF-8", h.as_bytes(), ""));
+    let text = m.text.as_ref().map(|t| leaf("text/plain; charset=UTF-8", t.as_bytes(), ""));
+    let html = m.html.as_ref().map(|h| leaf("text/html; charset=UTF-8", h.as_bytes(), ""));
     let body = match (text, html) {
         (Some(t), Some(h)) => multipart("alternative", &format!("alt-{seed}"), &[t, h]),
         (Some(p), None) | (None, Some(p)) => p,
@@ -488,10 +406,7 @@ const RESERVED_HEADERS: [&str; 13] = [
     "message-id",
 ];
 fn guess_type(filename: &str) -> &'static str {
-    let ext = filename
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
+    let ext = filename.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "pdf" => "application/pdf",
         "png" => "image/png",
@@ -514,15 +429,10 @@ fn guess_type(filename: &str) -> &'static str {
     }
 }
 fn tag_part(s: &str) -> bool {
-    !s.is_empty()
-        && s.len() <= 256
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    !s.is_empty() && s.len() <= 256 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 fn mailboxes(v: Option<&OneOrMany>) -> Result<Vec<Mailbox>> {
-    v.map_or(Ok(Vec::new()), |v| {
-        v.list().into_iter().map(parse_mailbox).collect()
-    })
+    v.map_or(Ok(Vec::new()), |v| v.list().into_iter().map(parse_mailbox).collect())
 }
 pub fn prepare(b: SendBody) -> Result<Mail> {
     let from = parse_mailbox(&b.from)?;
@@ -535,13 +445,10 @@ pub fn prepare(b: SendBody) -> Result<Mail> {
         return Err(bad("to needs at least one address"));
     }
     if total > MAX_RECIPIENTS {
-        return Err(bad(&format!(
-            "At most {MAX_RECIPIENTS} recipients per email (to, cc and bcc together)"
-        )));
+        return Err(bad(&format!("At most {MAX_RECIPIENTS} recipients per email (to, cc and bcc together)")));
     }
     let subject = b.subject.trim().to_owned();
-    if subject.is_empty() || subject.chars().count() > 500 || subject.chars().any(char::is_control)
-    {
+    if subject.is_empty() || subject.chars().count() > 500 || subject.chars().any(char::is_control) {
         return Err(bad("subject must be 1-500 characters on one line"));
     }
     let html = b.html.filter(|s| !s.is_empty());
@@ -563,9 +470,7 @@ pub fn prepare(b: SendBody) -> Result<Mail> {
                 return Err(bad(&format!("Header {k} cannot be set")));
             }
             if v.len() > 900 || !v.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b)) {
-                return Err(bad(&format!(
-                    "Header {k} must be printable ASCII on one line, at most 900 characters"
-                )));
+                return Err(bad(&format!("Header {k} must be printable ASCII on one line, at most 900 characters")));
             }
             headers.push((k, v));
         }
@@ -574,9 +479,7 @@ pub fn prepare(b: SendBody) -> Result<Mail> {
     let mut attachments = Vec::new();
     for a in b.attachments.unwrap_or_default() {
         if a.path.is_some() {
-            return Err(bad(
-                "attachments[].path is not supported; send the file as base64 in content",
-            ));
+            return Err(bad("attachments[].path is not supported; send the file as base64 in content"));
         }
         let data = base64::engine::general_purpose::STANDARD
             .decode(a.content.as_deref().unwrap_or("").trim())
@@ -584,15 +487,8 @@ pub fn prepare(b: SendBody) -> Result<Mail> {
         let content_type = match a.content_type {
             Some(t) => {
                 let t = t.trim().to_ascii_lowercase();
-                if t.len() > 100
-                    || t.split('/').count() != 2
-                    || !t
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&b))
-                {
-                    return Err(bad(
-                        "attachments[].content_type must look like type/subtype",
-                    ));
+                if t.len() > 100 || t.split('/').count() != 2 || !t.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-/".contains(&b)) {
+                    return Err(bad("attachments[].content_type must look like type/subtype"));
                 }
                 t
             }
@@ -610,9 +506,7 @@ pub fn prepare(b: SendBody) -> Result<Mail> {
     let mut tags = Vec::new();
     for t in b.tags.unwrap_or_default() {
         if !tag_part(&t.name) || !tag_part(&t.value) {
-            return Err(bad(
-                "Tag names and values use only letters, numbers, _ and -, up to 256 characters",
-            ));
+            return Err(bad("Tag names and values use only letters, numbers, _ and -, up to 256 characters"));
         }
         if t.name.starts_with("tara_") || t.name.starts_with("ses") {
             return Err(bad("Tag names cannot start with tara_ or ses"));
@@ -703,58 +597,37 @@ async fn create_domain(a: &App, u: &User, name: &str) -> Result<Json<Value>> {
         .bind(u.id)
         .execute(&mut *tx)
         .await?;
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core.akm_email_domains WHERE user_id=$1 AND status<>'deleted'",
-    )
-    .bind(u.id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_email_domains WHERE user_id=$1 AND status<>'deleted'")
+        .bind(u.id)
+        .fetch_one(&mut *tx)
+        .await?;
     if count >= max_domains() {
-        return Err(bad(&format!(
-            "You can have up to {} domains. Remove one first.",
-            max_domains()
-        )));
+        return Err(bad(&format!("You can have up to {} domains. Remove one first.", max_domains())));
     }
-    let inserted = sqlx::query(
-        "INSERT INTO core.akm_email_domains(id,user_id,name,status) VALUES($1,$2,$3,'pending')",
-    )
-    .bind(id)
-    .bind(u.id)
-    .bind(&name)
-    .execute(&mut *tx)
-    .await;
+    let inserted = sqlx::query("INSERT INTO core.akm_email_domains(id,user_id,name,status) VALUES($1,$2,$3,'pending')")
+        .bind(id)
+        .bind(u.id)
+        .bind(&name)
+        .execute(&mut *tx)
+        .await;
     match inserted {
         Err(sqlx::Error::Database(d)) if d.code().as_deref() == Some("23505") => {
-            return Err(Error(
-                StatusCode::CONFLICT,
-                "This domain is already added to an account.".into(),
-            ));
+            return Err(Error(StatusCode::CONFLICT, "This domain is already added to an account.".into()));
         }
         r => {
             r?;
         }
     }
     tx.commit().await?;
-    let created = aws
-        .ses(
-            &a.client,
-            "POST",
-            "/v2/email/identities",
-            Some(&json!({"EmailIdentity": name})),
-        )
-        .await;
+    let created = aws.ses(&a.client, "POST", "/v2/email/identities", Some(&json!({"EmailIdentity": name}))).await;
     let v = match created {
         Ok(v) => v,
         Err(e) => {
-            sqlx::query("DELETE FROM core.akm_email_domains WHERE id=$1")
-                .bind(id)
-                .execute(&a.db)
-                .await?;
+            sqlx::query("DELETE FROM core.akm_email_domains WHERE id=$1").bind(id).execute(&a.db).await?;
             if e.code == "AlreadyExistsException" {
                 return Err(Error(
                     StatusCode::CONFLICT,
-                    "This domain is already set up elsewhere. Contact support if it is yours."
-                        .into(),
+                    "This domain is already set up elsewhere. Contact support if it is yours.".into(),
                 ));
             }
             return Err(upstream(&e));
@@ -762,16 +635,9 @@ async fn create_domain(a: &App, u: &User, name: &str) -> Result<Json<Value>> {
     };
     let tokens: Vec<String> = v["DkimAttributes"]["Tokens"]
         .as_array()
-        .map(|t| {
-            t.iter()
-                .filter_map(|x| x.as_str().map(str::to_owned))
-                .collect()
-        })
+        .map(|t| t.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
         .unwrap_or_default();
-    let dkim = v["DkimAttributes"]["Status"]
-        .as_str()
-        .unwrap_or("PENDING")
-        .to_owned();
+    let dkim = v["DkimAttributes"]["Status"].as_str().unwrap_or("PENDING").to_owned();
     if let Err(e) = aws
         .ses(
             &a.client,
@@ -797,9 +663,7 @@ async fn refresh(a: &App, aws: &Aws, id: Uuid, name: &str) -> Result<()> {
     match aws.ses(&a.client, "GET", &identity_path(name), None).await {
         Ok(v) => {
             let dkim = v["DkimAttributes"]["Status"].as_str().unwrap_or("PENDING");
-            let mf = v["MailFromAttributes"]["MailFromDomainStatus"]
-                .as_str()
-                .unwrap_or("PENDING");
+            let mf = v["MailFromAttributes"]["MailFromDomainStatus"].as_str().unwrap_or("PENDING");
             let verified = v["VerifiedForSendingStatus"].as_bool().unwrap_or(false);
             let status = if verified && dkim == "SUCCESS" {
                 "verified"
@@ -827,20 +691,15 @@ async fn delete_domain(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     let aws = aws().ok_or_else(unavailable)?;
     let r = owned_domain(a, u, id).await?;
     let name: String = r.get("name");
-    match aws
-        .ses(&a.client, "DELETE", &identity_path(&name), None)
-        .await
-    {
+    match aws.ses(&a.client, "DELETE", &identity_path(&name), None).await {
         Ok(_) => {}
         Err(e) if e.not_found() => {}
         Err(e) => return Err(upstream(&e)),
     }
-    sqlx::query(
-        "UPDATE core.akm_email_domains SET status='deleted', deleted_at=now() WHERE id=$1",
-    )
-    .bind(id)
-    .execute(&a.db)
-    .await?;
+    sqlx::query("UPDATE core.akm_email_domains SET status='deleted', deleted_at=now() WHERE id=$1")
+        .bind(id)
+        .execute(&a.db)
+        .await?;
     Ok(Json(json!({"id": id, "deleted": true})))
 }
 
@@ -854,37 +713,23 @@ fn balance_column(role: &str) -> &'static str {
     }
 }
 async fn has_balance(tx: &mut Transaction<'_, Postgres>, user: Uuid, role: &str) -> Result<bool> {
-    let left: Option<i64> = sqlx::query_scalar(&format!(
-        "SELECT {} FROM core.akm_wallets WHERE user_id=$1",
-        balance_column(role)
-    ))
-    .bind(user)
-    .fetch_optional(&mut **tx)
-    .await?;
+    let left: Option<i64> = sqlx::query_scalar(&format!("SELECT {} FROM core.akm_wallets WHERE user_id=$1", balance_column(role)))
+        .bind(user)
+        .fetch_optional(&mut **tx)
+        .await?;
     Ok(left.unwrap_or(0) >= 1)
 }
 /// Adds `delta_cmc` (negative pays back) to the account's usage and moves whole millicredits as they add
 /// up. The caller makes it idempotent (a new email or inbound row in the same transaction).
-async fn bill(
-    tx: &mut Transaction<'_, Postgres>,
-    user: Uuid,
-    role: &str,
-    key: &str,
-    kind: &str,
-    delta_cmc: i64,
-) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO core.akm_email_accounts(user_id) VALUES($1) ON CONFLICT (user_id) DO NOTHING",
-    )
-    .bind(user)
-    .execute(&mut **tx)
-    .await?;
-    let (usage, billed): (i64, i64) = sqlx::query_as(
-        "SELECT usage_cmc, billed_millicredits FROM core.akm_email_accounts WHERE user_id=$1 FOR UPDATE",
-    )
-    .bind(user)
-    .fetch_one(&mut **tx)
-    .await?;
+async fn bill(tx: &mut Transaction<'_, Postgres>, user: Uuid, role: &str, key: &str, kind: &str, delta_cmc: i64) -> Result<()> {
+    sqlx::query("INSERT INTO core.akm_email_accounts(user_id) VALUES($1) ON CONFLICT (user_id) DO NOTHING")
+        .bind(user)
+        .execute(&mut **tx)
+        .await?;
+    let (usage, billed): (i64, i64) = sqlx::query_as("SELECT usage_cmc, billed_millicredits FROM core.akm_email_accounts WHERE user_id=$1 FOR UPDATE")
+        .bind(user)
+        .fetch_one(&mut **tx)
+        .await?;
     let (usage, target) = accumulate(usage, delta_cmc);
     let diff = target - billed;
     if diff != 0 {
@@ -905,19 +750,19 @@ pub fn accumulate(usage: i64, delta: i64) -> (i64, i64) {
 }
 
 async fn daily_limit(tx: &mut Transaction<'_, Postgres>, user: Uuid) -> Result<i64> {
-    let custom: Option<i32> =
-        sqlx::query_scalar("SELECT daily_limit FROM core.akm_email_accounts WHERE user_id=$1")
-            .bind(user)
-            .fetch_optional(&mut **tx)
-            .await?
-            .flatten();
+    let custom: Option<i32> = sqlx::query_scalar("SELECT daily_limit FROM core.akm_email_accounts WHERE user_id=$1")
+        .bind(user)
+        .fetch_optional(&mut **tx)
+        .await?
+        .flatten();
     if let Some(n) = custom {
         return Ok(i64::from(n));
     }
-    let seasoned: Option<bool> = sqlx::query_scalar("SELECT min(created_at) < now()-interval '7 days' FROM core.akm_emails WHERE user_id=$1 AND status<>'failed'")
-        .bind(user)
-        .fetch_one(&mut **tx)
-        .await?;
+    let seasoned: Option<bool> =
+        sqlx::query_scalar("SELECT min(created_at) < now()-interval '7 days' FROM core.akm_emails WHERE user_id=$1 AND status<>'failed'")
+            .bind(user)
+            .fetch_one(&mut **tx)
+            .await?;
     Ok(if seasoned == Some(true) {
         daily_default()
     } else {
@@ -925,10 +770,12 @@ async fn daily_limit(tx: &mut Transaction<'_, Postgres>, user: Uuid) -> Result<i
     })
 }
 async fn sent_today(db: impl sqlx::PgExecutor<'_>, user: Uuid) -> Result<i64> {
-    Ok(sqlx::query_scalar("SELECT coalesce(sum(recipients),0)::bigint FROM core.akm_emails WHERE user_id=$1 AND status<>'failed' AND created_at>now()-interval '24 hours'")
-        .bind(user)
-        .fetch_one(db)
-        .await?)
+    Ok(sqlx::query_scalar(
+        "SELECT coalesce(sum(recipients),0)::bigint FROM core.akm_emails WHERE user_id=$1 AND status<>'failed' AND created_at>now()-interval '24 hours'",
+    )
+    .bind(user)
+    .fetch_one(db)
+    .await?)
 }
 
 pub enum Charged {
@@ -953,13 +800,11 @@ pub async fn charge_send(
         .execute(&mut *tx)
         .await?;
     if let Some(k) = idempotency_key {
-        let prev: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM core.akm_emails WHERE user_id=$1 AND idempotency_key=$2",
-        )
-        .bind(u.id)
-        .bind(k)
-        .fetch_optional(&mut *tx)
-        .await?;
+        let prev: Option<Uuid> = sqlx::query_scalar("SELECT id FROM core.akm_emails WHERE user_id=$1 AND idempotency_key=$2")
+            .bind(u.id)
+            .bind(k)
+            .fetch_optional(&mut *tx)
+            .await?;
         if let Some(id) = prev {
             tx.commit().await?;
             return Ok(Charged::Replay(id));
@@ -976,25 +821,14 @@ pub async fn charge_send(
         ));
     }
     if !has_balance(&mut tx, u.id, &u.role).await? {
-        return Err(Error(
-            StatusCode::PAYMENT_REQUIRED,
-            "Not enough credits".into(),
-        ));
+        return Err(Error(StatusCode::PAYMENT_REQUIRED, "Not enough credits".into()));
     }
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO core.akm_emails(id,user_id,domain_id,from_address,recipients,size_bytes,cost_cmc,idempotency_key,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'queued')")
         .bind(id).bind(u.id).bind(domain).bind(from)
         .bind(recipients as i32).bind(size as i32).bind(cost).bind(idempotency_key)
         .execute(&mut *tx).await?;
-    bill(
-        &mut tx,
-        u.id,
-        &u.role,
-        &format!("email:{id}"),
-        "email_send",
-        cost,
-    )
-    .await?;
+    bill(&mut tx, u.id, &u.role, &format!("email:{id}"), "email_send", cost).await?;
     tx.commit().await?;
     Ok(Charged::New(id))
 }
@@ -1007,15 +841,7 @@ pub async fn refund_send(a: &App, id: Uuid, reason: &str) -> Result<()> {
         .fetch_optional(&mut *tx)
         .await?;
     if let Some((user, cost, role)) = row {
-        bill(
-            &mut tx,
-            user,
-            &role,
-            &format!("email-refund:{id}"),
-            "email_refund",
-            -cost,
-        )
-        .await?;
+        bill(&mut tx, user, &role, &format!("email-refund:{id}"), "email_refund", -cost).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -1033,17 +859,10 @@ async fn sending_domain(a: &App, u: &User, addr: &str) -> Result<Uuid> {
         .await?;
     let forbidden = |m: String| Error(StatusCode::FORBIDDEN, m);
     match row {
-        None => Err(forbidden(format!(
-            "{domain} is not one of your domains. Add and verify it under Email first."
-        ))),
+        None => Err(forbidden(format!("{domain} is not one of your domains. Add and verify it under Email first."))),
         Some((id, _, s, _)) if s == "verified" => Ok(id),
-        Some((_, name, s, reason)) if s == "suspended" => Err(forbidden(format!(
-            "Sending from {name} is suspended: {}",
-            reason.unwrap_or_default()
-        ))),
-        Some((_, name, _, _)) => Err(forbidden(format!(
-            "{name} is not verified yet. Add its DNS records, then check again."
-        ))),
+        Some((_, name, s, reason)) if s == "suspended" => Err(forbidden(format!("Sending from {name} is suspended: {}", reason.unwrap_or_default()))),
+        Some((_, name, _, _)) => Err(forbidden(format!("{name} is not verified yet. Add its DNS records, then check again."))),
     }
 }
 fn address_hash(addr: &str) -> String {
@@ -1066,28 +885,16 @@ async fn check_suppressed(a: &App, u: &User, recipients: &[&str]) -> Result<()> 
 }
 fn send_error(e: &AwsError) -> Error {
     match e.code.as_str() {
-        "MessageRejected"
-        | "MailFromDomainNotVerifiedException"
-        | "BadRequestException"
-        | "AccountSuspendedException"
-        | "SendingPausedException" => {
+        "MessageRejected" | "MailFromDomainNotVerifiedException" | "BadRequestException" | "AccountSuspendedException" | "SendingPausedException" => {
             tracing::warn!(code=%e.code, message=%e.message, "ses refused an email");
             unprocessable(format!("The email was refused: {}", e.message))
         }
-        "TooManyRequestsException" | "LimitExceededException" => Error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Sending rate limit reached. Try again shortly.".into(),
-        ),
+        "TooManyRequestsException" | "LimitExceededException" => Error(StatusCode::TOO_MANY_REQUESTS, "Sending rate limit reached. Try again shortly.".into()),
         _ => upstream(e),
     }
 }
 
-pub async fn send(
-    a: &App,
-    u: &User,
-    idempotency_key: Option<&str>,
-    b: SendBody,
-) -> Result<Json<Value>> {
+pub async fn send(a: &App, u: &User, idempotency_key: Option<&str>, b: SendBody) -> Result<Json<Value>> {
     let started = Instant::now();
     let aws = allowed(a, u).await?;
     if let Some(k) = idempotency_key
@@ -1096,43 +903,21 @@ pub async fn send(
         return Err(bad("Idempotency-Key must be 1-256 characters"));
     }
     let mail = prepare(b)?;
-    let mime = build_mime(
-        &mail,
-        &rfc2822(now_secs()),
-        &Uuid::new_v4().simple().to_string(),
-    );
+    let mime = build_mime(&mail, &rfc2822(now_secs()), &Uuid::new_v4().simple().to_string());
     if mime.len() > MAX_MESSAGE_BYTES {
-        return Err(Error(
-            StatusCode::PAYLOAD_TOO_LARGE,
-            "The email is larger than 10 MB".into(),
-        ));
+        return Err(Error(StatusCode::PAYLOAD_TOO_LARGE, "The email is larger than 10 MB".into()));
     }
     let domain = sending_domain(a, u, &mail.from.1).await?;
     let recipients = mail.recipients();
     check_suppressed(a, u, &recipients).await?;
     let cost = send_cost_cmc(recipients.len(), mail.attachment_bytes());
-    let id = match charge_send(
-        a,
-        u,
-        domain,
-        &mail.from.1,
-        recipients.len(),
-        mime.len(),
-        cost,
-        idempotency_key,
-    )
-    .await?
-    {
+    let id = match charge_send(a, u, domain, &mail.from.1, recipients.len(), mime.len(), cost, idempotency_key).await? {
         Charged::New(id) => id,
         Charged::Replay(id) => return Ok(Json(json!({"id": id}))),
     };
     let only = |l: &[Mailbox]| l.iter().map(|m| m.1.clone()).collect::<Vec<_>>();
     let mut tags = vec![json!({"Name": "tara_email_id", "Value": id.to_string()})];
-    tags.extend(
-        mail.tags
-            .iter()
-            .map(|(k, v)| json!({"Name": k, "Value": v})),
-    );
+    tags.extend(mail.tags.iter().map(|(k, v)| json!({"Name": k, "Value": v})));
     let body = json!({
         "FromEmailAddress": mail.from.1,
         "Destination": {"ToAddresses": only(&mail.to), "CcAddresses": only(&mail.cc), "BccAddresses": only(&mail.bcc)},
@@ -1140,9 +925,7 @@ pub async fn send(
         "ConfigurationSetName": config_set(),
         "EmailTags": tags,
     });
-    let result = aws
-        .ses(&a.client, "POST", "/v2/email/outbound-emails", Some(&body))
-        .await;
+    let result = aws.ses(&a.client, "POST", "/v2/email/outbound-emails", Some(&body)).await;
     let elapsed = started.elapsed().as_millis() as i64;
     let (status, out) = match result {
         Ok(v) => {
@@ -1201,11 +984,7 @@ fn addresses(v: &Value) -> Vec<String> {
     v.as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|r| {
-                    r.get("emailAddress")
-                        .and_then(Value::as_str)
-                        .or_else(|| r.as_str())
-                })
+                .filter_map(|r| r.get("emailAddress").and_then(Value::as_str).or_else(|| r.as_str()))
                 .filter_map(|s| parse_mailbox(s).ok().map(|m| m.1))
                 .collect()
         })
@@ -1229,14 +1008,10 @@ pub fn suspend_reason(sent: i64, bounced: i64, complained: i64) -> Option<String
         return None;
     }
     if bounced * 100 > sent * 5 {
-        return Some(format!(
-            "{bounced} of {sent} recipients hard-bounced in the last 7 days (limit 5%)"
-        ));
+        return Some(format!("{bounced} of {sent} recipients hard-bounced in the last 7 days (limit 5%)"));
     }
     if complained * 1000 > sent {
-        return Some(format!(
-            "{complained} of {sent} recipients complained in the last 7 days (limit 0.1%)"
-        ));
+        return Some(format!("{complained} of {sent} recipients complained in the last 7 days (limit 0.1%)"));
     }
     None
 }
@@ -1274,18 +1049,13 @@ pub async fn handle_event(a: &App, body: &str) -> Result<()> {
     let v = unwrap_sns(v);
     let kind = v["eventType"].as_str().unwrap_or("");
     let mail = &v["mail"];
-    let Some(id) = mail["tags"]["tara_email_id"][0]
-        .as_str()
-        .and_then(|s| Uuid::parse_str(s).ok())
-    else {
+    let Some(id) = mail["tags"]["tara_email_id"][0].as_str().and_then(|s| Uuid::parse_str(s).ok()) else {
         return Ok(());
     };
-    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as(
-        "SELECT user_id, domain_id, from_address FROM core.akm_emails WHERE id=$1",
-    )
-    .bind(id)
-    .fetch_optional(&a.db)
-    .await?;
+    let row: Option<(Uuid, Uuid, String)> = sqlx::query_as("SELECT user_id, domain_id, from_address FROM core.akm_emails WHERE id=$1")
+        .bind(id)
+        .fetch_optional(&a.db)
+        .await?;
     let Some((user, domain, from)) = row else {
         return Ok(());
     };
@@ -1296,9 +1066,7 @@ pub async fn handle_event(a: &App, body: &str) -> Result<()> {
         "subject": mail["commonHeaders"]["subject"],
         "tags": customer_tags(mail),
     });
-    let set = |status_sql: &'static str| async move {
-        sqlx::query(status_sql).bind(id).execute(&a.db).await
-    };
+    let set = |status_sql: &'static str| async move { sqlx::query(status_sql).bind(id).execute(&a.db).await };
     let event = match kind {
         "Send" => "email.sent",
         "Delivery" => {
@@ -1312,7 +1080,10 @@ pub async fn handle_event(a: &App, body: &str) -> Result<()> {
             let addrs = addresses(&b["bouncedRecipients"]);
             if b["bounceType"].as_str() == Some("Permanent") {
                 sqlx::query("UPDATE core.akm_emails SET bounced=bounced+$2, status='bounced', last_event_at=now() WHERE id=$1")
-                    .bind(id).bind(addrs.len().max(1) as i32).execute(&a.db).await?;
+                    .bind(id)
+                    .bind(addrs.len().max(1) as i32)
+                    .execute(&a.db)
+                    .await?;
                 suppress(a, user, &addrs, "bounce").await?;
                 check_reputation(a, domain).await?;
             }
@@ -1322,7 +1093,10 @@ pub async fn handle_event(a: &App, body: &str) -> Result<()> {
         "Complaint" => {
             let addrs = addresses(&v["complaint"]["complainedRecipients"]);
             sqlx::query("UPDATE core.akm_emails SET complained=complained+$2, status='complained', last_event_at=now() WHERE id=$1")
-                .bind(id).bind(addrs.len().max(1) as i32).execute(&a.db).await?;
+                .bind(id)
+                .bind(addrs.len().max(1) as i32)
+                .execute(&a.db)
+                .await?;
             suppress(a, user, &addrs, "complaint").await?;
             check_reputation(a, domain).await?;
             data["complaint"] = json!({"recipients": addrs});
@@ -1352,10 +1126,7 @@ pub async fn process_inbound(a: &App, n: &Value, size: i64) -> Result<()> {
     }
     let receipt = &n["receipt"];
     let mail = &n["mail"];
-    let (Some(message_id), Some(key)) = (
-        mail["messageId"].as_str(),
-        receipt["action"]["objectKey"].as_str(),
-    ) else {
+    let (Some(message_id), Some(key)) = (mail["messageId"].as_str(), receipt["action"]["objectKey"].as_str()) else {
         return Ok(());
     };
     if receipt["action"]["bucketName"].as_str() != Some(INBOUND_BUCKET) {
@@ -1405,16 +1176,7 @@ pub async fn process_inbound(a: &App, n: &Value, size: i64) -> Result<()> {
         if !fresh || !has_balance(&mut tx, user, &role).await? {
             continue;
         }
-        match bill(
-            &mut tx,
-            user,
-            &role,
-            &format!("inbound:{id}"),
-            "email_receive",
-            cost,
-        )
-        .await
-        {
+        match bill(&mut tx, user, &role, &format!("inbound:{id}"), "email_receive", cost).await {
             Ok(()) => tx.commit().await?,
             Err(e) if e.0 == StatusCode::PAYMENT_REQUIRED => continue,
             Err(e) => return Err(e),
@@ -1473,21 +1235,13 @@ fn public_ip(ip: IpAddr) -> bool {
 pub fn clean_webhook_url(s: &str) -> Result<String> {
     let s = s.trim();
     let u = reqwest::Url::parse(s).map_err(|_| bad("Enter a full https:// URL"))?;
-    if u.scheme() != "https" || s.len() > 500 || !u.username().is_empty() || u.password().is_some()
-    {
-        return Err(bad(
-            "The webhook URL must be https://, without a user name or password",
-        ));
+    if u.scheme() != "https" || s.len() > 500 || !u.username().is_empty() || u.password().is_some() {
+        return Err(bad("The webhook URL must be https://, without a user name or password"));
     }
     let host = u.host_str().unwrap_or("").trim_matches(['[', ']']);
     let ok = match host.parse::<IpAddr>() {
         Ok(ip) => public_ip(ip),
-        Err(_) => {
-            host.contains('.')
-                && !host.ends_with(".localhost")
-                && !host.ends_with(".internal")
-                && !host.ends_with(".local")
-        }
+        Err(_) => host.contains('.') && !host.ends_with(".localhost") && !host.ends_with(".internal") && !host.ends_with(".local"),
     };
     if !ok {
         return Err(bad("The webhook URL must point at a public address"));
@@ -1498,19 +1252,11 @@ pub fn signature(secret: &str, ts: u64, body: &str) -> String {
     use hmac::{Hmac, Mac};
     let mut m = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("any key");
     m.update(format!("{ts}.{body}").as_bytes());
-    m.finalize()
-        .into_bytes()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    m.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect()
 }
 /// One POST, after checking every address the host resolves to is public (and pinning it, so a second
 /// lookup cannot point elsewhere). Redirects are not followed.
-pub(crate) async fn post_once(
-    url: &str,
-    secret: &str,
-    body: &str,
-) -> std::result::Result<u16, String> {
+pub(crate) async fn post_once(url: &str, secret: &str, body: &str) -> std::result::Result<u16, String> {
     let u = reqwest::Url::parse(url).map_err(|_| "bad url".to_string())?;
     let host = u.host_str().ok_or("no host")?.to_owned();
     let port = u.port_or_known_default().unwrap_or(443);
@@ -1532,10 +1278,7 @@ pub(crate) async fn post_once(
         .post(u)
         .header("content-type", "application/json")
         .header("user-agent", "Tara-Webhooks/1")
-        .header(
-            "tara-signature",
-            format!("t={ts},v1={}", signature(secret, ts, body)),
-        )
+        .header("tara-signature", format!("t={ts},v1={}", signature(secret, ts, body)))
         .body(body.to_owned())
         .send()
         .await
@@ -1562,14 +1305,12 @@ fn notify(a: &App, user: Uuid, kind: &str, data: Value) {
     let db = a.db.clone();
     let body = event_body(kind, data);
     tokio::spawn(async move {
-        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1",
-        )
-        .bind(user)
-        .fetch_optional(&db)
-        .await
-        .ok()
-        .flatten();
+        let row: Option<(Option<String>, Option<String>)> = sqlx::query_as("SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1")
+            .bind(user)
+            .fetch_optional(&db)
+            .await
+            .ok()
+            .flatten();
         let Some((Some(url), Some(secret))) = row else {
             return;
         };
@@ -1595,9 +1336,7 @@ pub(crate) async fn deliver(url: &str, secret: &str, body: &str) -> bool {
 
 pub fn init(a: &App) {
     let Some(aws) = aws() else {
-        tracing::info!(
-            "email disabled: EMAIL_AWS_ACCESS_KEY_ID / EMAIL_AWS_SECRET_ACCESS_KEY not set"
-        );
+        tracing::info!("email disabled: EMAIL_AWS_ACCESS_KEY_ID / EMAIL_AWS_SECRET_ACCESS_KEY not set");
         return;
     };
     if let Some(q) = events_queue() {
@@ -1630,13 +1369,9 @@ pub fn init(a: &App) {
                 match aws.receive(&a.client, &q).await {
                     Ok(msgs) => {
                         for (handle, body) in msgs {
-                            let n = serde_json::from_str::<Value>(&body)
-                                .map(unwrap_sns)
-                                .unwrap_or(Value::Null);
+                            let n = serde_json::from_str::<Value>(&body).map(unwrap_sns).unwrap_or(Value::Null);
                             let size = match n["receipt"]["action"]["objectKey"].as_str() {
-                                Some(k) => {
-                                    aws.s3_size(&a.client, INBOUND_BUCKET, k).await.unwrap_or(0)
-                                }
+                                Some(k) => aws.s3_size(&a.client, INBOUND_BUCKET, k).await.unwrap_or(0),
                                 None => 0,
                             };
                             match process_inbound(&a, &n, size).await {
@@ -1676,10 +1411,7 @@ pub fn init(a: &App) {
 
 static SES_ACCOUNT: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
 async fn ses_account(a: &App, aws: &Aws) -> Value {
-    if let Some((at, v)) = SES_ACCOUNT
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
+    if let Some((at, v)) = SES_ACCOUNT.lock().unwrap_or_else(|e| e.into_inner()).clone()
         && at.elapsed() < Duration::from_secs(600)
     {
         return v;
@@ -1724,46 +1456,29 @@ pub async fn info(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     })))
 }
 
-pub async fn domains_list<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-) -> Result<Json<Value>> {
+pub async fn domains_list<const API: bool>(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
-    let rows = sqlx::query(&format!("SELECT {DOMAIN_COLUMNS} FROM core.akm_email_domains WHERE user_id=$1 AND status<>'deleted' ORDER BY created_at DESC"))
-        .bind(u.id)
-        .fetch_all(&a.db)
-        .await?;
-    Ok(Json(
-        json!({"data": rows.iter().map(domain_json).collect::<Vec<_>>()}),
+    let rows = sqlx::query(&format!(
+        "SELECT {DOMAIN_COLUMNS} FROM core.akm_email_domains WHERE user_id=$1 AND status<>'deleted' ORDER BY created_at DESC"
     ))
+    .bind(u.id)
+    .fetch_all(&a.db)
+    .await?;
+    Ok(Json(json!({"data": rows.iter().map(domain_json).collect::<Vec<_>>()})))
 }
 #[derive(Deserialize)]
 pub struct DomainBody {
     name: String,
 }
-pub async fn domains_create<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<DomainBody>,
-) -> Result<Json<Value>> {
+pub async fn domains_create<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<DomainBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     create_domain(&a, &u, &b.name).await
 }
-pub async fn domains_get<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn domains_get<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
-    Ok(Json(domain_json(
-        &owned_domain(&a, &u, parse_id(&id, "Domain")?).await?,
-    )))
+    Ok(Json(domain_json(&owned_domain(&a, &u, parse_id(&id, "Domain")?).await?)))
 }
-pub async fn domains_verify<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn domains_verify<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let aws = aws().ok_or_else(unavailable)?;
     let id = parse_id(&id, "Domain")?;
@@ -1771,28 +1486,18 @@ pub async fn domains_verify<const API: bool>(
     refresh(&a, aws, id, &r.get::<String, _>("name")).await?;
     Ok(Json(domain_json(&owned_domain(&a, &u, id).await?)))
 }
-pub async fn domains_delete<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn domains_delete<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     delete_domain(&a, &u, parse_id(&id, "Domain")?).await
 }
 
-pub async fn emails_send<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<SendBody>,
-) -> Result<Json<Value>> {
+pub async fn emails_send<const API: bool>(State(a): State<App>, h: HeaderMap, Json(b): Json<SendBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
-    let key = h
-        .get("idempotency-key")
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim);
+    let key = h.get("idempotency-key").and_then(|v| v.to_str().ok()).map(str::trim);
     send(&a, &u, key, b).await
 }
-const EMAIL_COLUMNS: &str = "id,from_address,recipients,size_bytes,cost_cmc,status,delivered,bounced,complained,error,created_at::text AS created,last_event_at::text AS last_event";
+const EMAIL_COLUMNS: &str =
+    "id,from_address,recipients,size_bytes,cost_cmc,status,delivered,bounced,complained,error,created_at::text AS created,last_event_at::text AS last_event";
 fn email_json(r: &sqlx::postgres::PgRow) -> Value {
     json!({
         "id": r.get::<Uuid,_>("id"),
@@ -1809,89 +1514,57 @@ fn email_json(r: &sqlx::postgres::PgRow) -> Value {
         "last_event_at": r.get::<Option<String>,_>("last_event"),
     })
 }
-pub async fn emails_list<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-) -> Result<Json<Value>> {
+pub async fn emails_list<const API: bool>(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
-    let rows = sqlx::query(&format!("SELECT {EMAIL_COLUMNS} FROM core.akm_emails WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50"))
-        .bind(u.id)
-        .fetch_all(&a.db)
-        .await?;
-    Ok(Json(
-        json!({"data": rows.iter().map(email_json).collect::<Vec<_>>()}),
+    let rows = sqlx::query(&format!(
+        "SELECT {EMAIL_COLUMNS} FROM core.akm_emails WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50"
     ))
-}
-pub async fn emails_get<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
-    let u = auth(&a, &h, API).await?;
-    let r = sqlx::query(&format!(
-        "SELECT {EMAIL_COLUMNS} FROM core.akm_emails WHERE id=$1 AND user_id=$2"
-    ))
-    .bind(parse_id(&id, "Email")?)
     .bind(u.id)
-    .fetch_optional(&a.db)
-    .await?
-    .ok_or_else(|| not_found("Email"))?;
+    .fetch_all(&a.db)
+    .await?;
+    Ok(Json(json!({"data": rows.iter().map(email_json).collect::<Vec<_>>()})))
+}
+pub async fn emails_get<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
+    let u = auth(&a, &h, API).await?;
+    let r = sqlx::query(&format!("SELECT {EMAIL_COLUMNS} FROM core.akm_emails WHERE id=$1 AND user_id=$2"))
+        .bind(parse_id(&id, "Email")?)
+        .bind(u.id)
+        .fetch_optional(&a.db)
+        .await?
+        .ok_or_else(|| not_found("Email"))?;
     Ok(Json(email_json(&r)))
 }
-pub async fn inbound_list<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-) -> Result<Json<Value>> {
+pub async fn inbound_list<const API: bool>(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, API).await?;
     let rows: Vec<(Uuid, String, Vec<String>, i64, Option<String>, String, bool)> = sqlx::query_as("SELECT id,from_address,recipients,size_bytes,spam,created_at::text,created_at>now()-interval '7 days' FROM core.akm_inbound_emails WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50")
         .bind(u.id)
         .fetch_all(&a.db)
         .await?;
-    Ok(Json(
-        json!({"data": rows.into_iter().map(|(id, from, to, size, spam, created, kept)| json!({
+    Ok(Json(json!({"data": rows.into_iter().map(|(id, from, to, size, spam, created, kept)| json!({
         "id": id, "from": from, "to": to, "size_bytes": size, "spam": spam, "created_at": created, "downloadable": kept,
-    })).collect::<Vec<_>>()}),
-    ))
+    })).collect::<Vec<_>>()})))
 }
-pub async fn inbound_raw<const API: bool>(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<axum::response::Response> {
+pub async fn inbound_raw<const API: bool>(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<axum::response::Response> {
     let u = auth(&a, &h, API).await?;
     let aws = aws().ok_or_else(unavailable)?;
     let id = parse_id(&id, "Message")?;
-    let key: String = sqlx::query_scalar(
-        "SELECT object_key FROM core.akm_inbound_emails WHERE id=$1 AND user_id=$2",
-    )
-    .bind(id)
-    .bind(u.id)
-    .fetch_optional(&a.db)
-    .await?
-    .ok_or_else(|| not_found("Message"))?;
-    let bytes = aws
-        .s3_get(&a.client, INBOUND_BUCKET, &key)
-        .await
-        .map_err(|e| {
-            if e.code == "NoSuchKey" {
-                Error(
-                    StatusCode::GONE,
-                    "Received messages are kept for 7 days; this one was deleted.".into(),
-                )
-            } else {
-                upstream(&e)
-            }
-        })?;
+    let key: String = sqlx::query_scalar("SELECT object_key FROM core.akm_inbound_emails WHERE id=$1 AND user_id=$2")
+        .bind(id)
+        .bind(u.id)
+        .fetch_optional(&a.db)
+        .await?
+        .ok_or_else(|| not_found("Message"))?;
+    let bytes = aws.s3_get(&a.client, INBOUND_BUCKET, &key).await.map_err(|e| {
+        if e.code == "NoSuchKey" {
+            Error(StatusCode::GONE, "Received messages are kept for 7 days; this one was deleted.".into())
+        } else {
+            upstream(&e)
+        }
+    })?;
     Ok((
         [
-            (
-                axum::http::header::CONTENT_TYPE,
-                "message/rfc822".to_owned(),
-            ),
-            (
-                axum::http::header::CONTENT_DISPOSITION,
-                format!("attachment; filename=\"{id}.eml\""),
-            ),
+            (axum::http::header::CONTENT_TYPE, "message/rfc822".to_owned()),
+            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{id}.eml\"")),
         ],
         bytes,
     )
@@ -1901,19 +1574,13 @@ pub async fn inbound_raw<const API: bool>(
 // ---------- dashboard-only ----------
 
 pub(crate) fn webhook_secret() -> String {
-    format!(
-        "whsec_{}{}",
-        Uuid::new_v4().simple(),
-        Uuid::new_v4().simple()
-    )
+    format!("whsec_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple())
 }
 async fn webhook_json(a: &App, user: Uuid) -> Result<Value> {
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1",
-    )
-    .bind(user)
-    .fetch_optional(&a.db)
-    .await?;
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as("SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1")
+        .bind(user)
+        .fetch_optional(&a.db)
+        .await?;
     let (url, secret) = row.unwrap_or((None, None));
     Ok(json!({"url": url, "secret": url.as_ref().and(secret)}))
 }
@@ -1925,11 +1592,7 @@ pub async fn webhook_get(State(a): State<App>, h: HeaderMap) -> Result<Json<Valu
 pub struct WebhookBody {
     url: Option<String>,
 }
-pub async fn webhook_set(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<WebhookBody>,
-) -> Result<Json<Value>> {
+pub async fn webhook_set(State(a): State<App>, h: HeaderMap, Json(b): Json<WebhookBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let url = match b.url.as_deref().map(str::trim) {
         Some(s) if !s.is_empty() => Some(clean_webhook_url(s)?),
@@ -1945,23 +1608,19 @@ pub async fn webhook_set(
 }
 pub async fn webhook_rotate(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
-    sqlx::query(
-        "UPDATE core.akm_email_accounts SET webhook_secret=$2, updated_at=now() WHERE user_id=$1",
-    )
-    .bind(u.id)
-    .bind(webhook_secret())
-    .execute(&a.db)
-    .await?;
+    sqlx::query("UPDATE core.akm_email_accounts SET webhook_secret=$2, updated_at=now() WHERE user_id=$1")
+        .bind(u.id)
+        .bind(webhook_secret())
+        .execute(&a.db)
+        .await?;
     Ok(Json(webhook_json(&a, u.id).await?))
 }
 pub async fn webhook_test(State(a): State<App>, h: HeaderMap) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1",
-    )
-    .bind(u.id)
-    .fetch_optional(&a.db)
-    .await?;
+    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as("SELECT webhook_url, webhook_secret FROM core.akm_email_accounts WHERE user_id=$1")
+        .bind(u.id)
+        .fetch_optional(&a.db)
+        .await?;
     let Some((Some(url), Some(secret))) = row else {
         return Err(bad("Save a webhook URL first"));
     };
@@ -1975,32 +1634,22 @@ pub async fn webhook_test(State(a): State<App>, h: HeaderMap) -> Result<Json<Val
 pub struct SuppressionBody {
     email: String,
 }
-pub async fn suppression_remove(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(b): Json<SuppressionBody>,
-) -> Result<Json<Value>> {
+pub async fn suppression_remove(State(a): State<App>, h: HeaderMap, Json(b): Json<SuppressionBody>) -> Result<Json<Value>> {
     let u = auth(&a, &h, false).await?;
     let (_, addr) = parse_mailbox(&b.email)?;
-    let n = sqlx::query(
-        "DELETE FROM core.akm_email_suppressions WHERE user_id=$1 AND address_hash=$2",
-    )
-    .bind(u.id)
-    .bind(address_hash(&addr))
-    .execute(&a.db)
-    .await?
-    .rows_affected();
+    let n = sqlx::query("DELETE FROM core.akm_email_suppressions WHERE user_id=$1 AND address_hash=$2")
+        .bind(u.id)
+        .bind(address_hash(&addr))
+        .execute(&a.db)
+        .await?
+        .rows_affected();
     Ok(Json(json!({"removed": n > 0})))
 }
 #[derive(Deserialize)]
 pub struct Toggle {
     enabled: bool,
 }
-pub async fn toggle(
-    State(a): State<App>,
-    h: HeaderMap,
-    Json(t): Json<Toggle>,
-) -> Result<Json<Value>> {
+pub async fn toggle(State(a): State<App>, h: HeaderMap, Json(t): Json<Toggle>) -> Result<Json<Value>> {
     let u = admin(&a, &h).await?;
     sqlx::query("INSERT INTO core.akm_feature_flags(name,enabled,updated_by) VALUES('email',$1,$2) ON CONFLICT (name) DO UPDATE SET enabled=EXCLUDED.enabled, updated_by=EXCLUDED.updated_by, updated_at=now()")
         .bind(t.enabled)
@@ -2010,11 +1659,7 @@ pub async fn toggle(
     Ok(Json(json!({"enabled": t.enabled})))
 }
 /// Admin: lift a reputation suspension after talking to the customer.
-pub async fn unsuspend(
-    State(a): State<App>,
-    h: HeaderMap,
-    Path(id): Path<String>,
-) -> Result<Json<Value>> {
+pub async fn unsuspend(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
     let u = admin(&a, &h).await?;
     let id = parse_id(&id, "Domain")?;
     let n = sqlx::query("UPDATE core.akm_email_domains SET status='verified', suspended_reason=NULL WHERE id=$1 AND status='suspended'")
@@ -2044,4 +1689,3 @@ pub async fn admin_domains(State(a): State<App>, h: HeaderMap) -> Result<Json<Va
         json!({"data": rows.into_iter().map(|(id, name, email, reason, status)| json!({"id": id, "name": name, "owner": email, "reason": reason, "status": status})).collect::<Vec<_>>()}),
     ))
 }
-

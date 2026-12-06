@@ -65,9 +65,24 @@ fn key_specs() -> Vec<ToolSpec> {
         ask_first,
     };
     vec![
-        spec("list_api_keys", "The person's API keys: name, prefix and when each was made. The secrets are never shown again.", serde_json::json!({"type": "object", "properties": {}}), false),
-        spec("create_api_key", "Make an API key for the person, to call Tara's API from a program, server or CI. The secret is in the answer once: put it where it is needed (an env file on a server with run_on_server) and do not repeat it in your reply unless asked. API keys spend added credit only.", serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}}, "required": ["name"]}), true),
-        spec("revoke_api_key", "Revoke one of the person's API keys, for good.", serde_json::json!({"type": "object", "properties": {"keyId": {"type": "string", "format": "uuid"}}, "required": ["keyId"]}), true),
+        spec(
+            "list_api_keys",
+            "The person's API keys: name, prefix and when each was made. The secrets are never shown again.",
+            serde_json::json!({"type": "object", "properties": {}}),
+            false,
+        ),
+        spec(
+            "create_api_key",
+            "Make an API key for the person, to call Tara's API from a program, server or CI. The secret is in the answer once: put it where it is needed (an env file on a server with run_on_server) and do not repeat it in your reply unless asked. API keys spend added credit only.",
+            serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}}, "required": ["name"]}),
+            true,
+        ),
+        spec(
+            "revoke_api_key",
+            "Revoke one of the person's API keys, for good.",
+            serde_json::json!({"type": "object", "properties": {"keyId": {"type": "string", "format": "uuid"}}, "required": ["keyId"]}),
+            true,
+        ),
     ]
 }
 
@@ -192,7 +207,9 @@ impl ChatTools {
                         tara_auth::add_key(&self.auth, account, name).await.map(|key| serde_json::json!(key))
                     }
                     _ => match arguments["keyId"].as_str().and_then(|id| id.parse::<Uuid>().ok()) {
-                        Some(id) => tara_auth::revoke_key(&self.auth, account, id).await.map(|()| serde_json::json!({"revoked": id})),
+                        Some(id) => tara_auth::revoke_key(&self.auth, account, id)
+                            .await
+                            .map(|()| serde_json::json!({"revoked": id})),
                         None => Err(tara_db::Error(tara_db::StatusCode::BAD_REQUEST, "keyId must be a uuid".into())),
                     },
                 }
@@ -387,9 +404,17 @@ impl Tools for ChatTools {
     fn call<'a>(&'a self, account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a> {
         Box::pin(async move {
             let own = self.secrets.specs().iter().any(|tool| tool.name == name);
-            let arguments = if own { arguments } else { self.secrets.fill(account, name, arguments).await.map_err(|error| error.1)? };
+            let arguments = if own {
+                arguments
+            } else {
+                self.secrets.fill(account, name, arguments).await.map_err(|error| error.1)?
+            };
             let result = self.dispatch(account, name, arguments, once).await?;
-            if own { Ok(result) } else { self.secrets.redact(account, result).await.map_err(|error| error.1) }
+            if own {
+                Ok(result)
+            } else {
+                self.secrets.redact(account, result).await.map_err(|error| error.1)
+            }
         })
     }
 }

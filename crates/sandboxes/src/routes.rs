@@ -61,7 +61,10 @@ struct Start {
 
 async fn start(State(app): State<Sandboxes>, headers: HeaderMap, Json(input): Json<Start>) -> Result<(StatusCode, Json<Sandbox>)> {
     let user = app.auth.caller(&headers).await?;
-    Ok((StatusCode::CREATED, Json(app.start(user.id, user.via.into(), input.timeout_seconds, input.size.as_deref()).await?)))
+    Ok((
+        StatusCode::CREATED,
+        Json(app.start(user.id, user.via.into(), input.timeout_seconds, input.size.as_deref()).await?),
+    ))
 }
 
 async fn one(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Sandbox>> {

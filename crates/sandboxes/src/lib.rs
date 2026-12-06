@@ -38,9 +38,21 @@ pub struct Size {
 }
 
 pub const SIZES: [Size; 3] = [
-    Size { name: "small", cpu_count: CPU_COUNT, memory_mb: MEMORY_MB },
-    Size { name: "medium", cpu_count: 4, memory_mb: 4096 },
-    Size { name: "large", cpu_count: 8, memory_mb: 8192 },
+    Size {
+        name: "small",
+        cpu_count: CPU_COUNT,
+        memory_mb: MEMORY_MB,
+    },
+    Size {
+        name: "medium",
+        cpu_count: 4,
+        memory_mb: 4096,
+    },
+    Size {
+        name: "large",
+        cpu_count: 8,
+        memory_mb: 8192,
+    },
 ];
 pub const MIN_SECONDS: i64 = 60;
 pub const MAX_SECONDS: i64 = 3600;
@@ -232,7 +244,10 @@ impl Sandboxes {
     /// A size and its template, or why it cannot be had.
     fn size(&self, name: Option<&str>) -> Result<(Size, String)> {
         let name = name.unwrap_or("small");
-        let at = SIZES.iter().position(|size| size.name == name).ok_or_else(|| bad("size is small, medium or large"))?;
+        let at = SIZES
+            .iter()
+            .position(|size| size.name == name)
+            .ok_or_else(|| bad("size is small, medium or large"))?;
         let template = self.config.templates[at]
             .clone()
             .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, format!("The {name} size is not offered yet")))?;
@@ -467,13 +482,12 @@ impl Sandboxes {
 
     /// Lets a paused one go for good, files and all.
     pub async fn discard(&self, account: Uuid, id: Uuid) -> Result<()> {
-        let machine: Option<Option<String>> = sqlx::query_scalar(
-            "UPDATE core.sandbox SET status = 'stopped' WHERE id = $1 AND account_id = $2 AND status = 'paused' RETURNING provider_id",
-        )
-        .bind(id)
-        .bind(account)
-        .fetch_optional(&self.db)
-        .await?;
+        let machine: Option<Option<String>> =
+            sqlx::query_scalar("UPDATE core.sandbox SET status = 'stopped' WHERE id = $1 AND account_id = $2 AND status = 'paused' RETURNING provider_id")
+                .bind(id)
+                .bind(account)
+                .fetch_optional(&self.db)
+                .await?;
         if let Some(Some(machine)) = machine {
             e2b::kill(&self.client, &self.config, &machine).await;
         }
@@ -537,9 +551,10 @@ impl Sandboxes {
         for id in stuck {
             self.give_up(id).await?;
         }
-        let unsettled: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status IN ('stopped', 'paused', 'resumed', 'failed') LIMIT 100")
-            .fetch_all(&self.db)
-            .await?;
+        let unsettled: Vec<Uuid> =
+            sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status IN ('stopped', 'paused', 'resumed', 'failed') LIMIT 100")
+                .fetch_all(&self.db)
+                .await?;
         for id in unsettled {
             self.settle(id).await?;
         }

@@ -13,11 +13,7 @@ pub struct Aws {
 }
 
 fn now_date() -> String {
-    amz_date(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs()),
-    )
+    amz_date(SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs()))
 }
 fn sha_hex(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
@@ -38,11 +34,7 @@ fn error(status: u16, kind: Option<&str>, body: &[u8]) -> AwsError {
     let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
     let code = kind
         .map(|k| k.split(':').next().unwrap_or(k).to_owned())
-        .or_else(|| {
-            v.get("__type")
-                .and_then(Value::as_str)
-                .map(|t| t.rsplit('#').next().unwrap_or(t).to_owned())
-        })
+        .or_else(|| v.get("__type").and_then(Value::as_str).map(|t| t.rsplit('#').next().unwrap_or(t).to_owned()))
         .unwrap_or_else(|| format!("Http{status}"));
     let message = v
         .get("message")
@@ -117,53 +109,24 @@ impl Aws {
         }
         let res = req.body(payload).send().await.map_err(transport)?;
         let status = res.status().as_u16();
-        let kind = res
-            .headers()
-            .get("x-amzn-errortype")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
+        let kind = res.headers().get("x-amzn-errortype").and_then(|v| v.to_str().ok()).map(str::to_owned);
         let body = res.bytes().await.map_err(transport)?;
         Ok((status, kind, body))
     }
 
     /// SES v2 REST call; `path` starts with `/v2/email/`.
-    pub async fn ses(
-        &self,
-        client: &reqwest::Client,
-        method: &str,
-        path: &str,
-        body: Option<&Value>,
-    ) -> Result<Value, AwsError> {
+    pub async fn ses(&self, client: &reqwest::Client, method: &str, path: &str, body: Option<&Value>) -> Result<Value, AwsError> {
         let host = format!("email.{}.amazonaws.com", self.region);
         let payload = body.map(|b| serde_json::to_vec(b).unwrap_or_default());
-        let extra: &[(&str, &str)] = if payload.is_some() {
-            &[("content-type", "application/json")]
-        } else {
-            &[]
-        };
-        let (status, kind, bytes) = self
-            .send(
-                client,
-                "ses",
-                &host,
-                method,
-                path,
-                extra,
-                payload.unwrap_or_default(),
-            )
-            .await?;
+        let extra: &[(&str, &str)] = if payload.is_some() { &[("content-type", "application/json")] } else { &[] };
+        let (status, kind, bytes) = self.send(client, "ses", &host, method, path, extra, payload.unwrap_or_default()).await?;
         if !(200..300).contains(&status) {
             return Err(error(status, kind.as_deref(), &bytes));
         }
         Ok(serde_json::from_slice(&bytes).unwrap_or(Value::Null))
     }
 
-    async fn sqs(
-        &self,
-        client: &reqwest::Client,
-        action: &str,
-        body: &Value,
-    ) -> Result<Value, AwsError> {
+    async fn sqs(&self, client: &reqwest::Client, action: &str, body: &Value) -> Result<Value, AwsError> {
         let host = format!("sqs.{}.amazonaws.com", self.region);
         let target = format!("AmazonSQS.{action}");
         let (status, kind, bytes) = self
@@ -173,10 +136,7 @@ impl Aws {
                 &host,
                 "POST",
                 "/",
-                &[
-                    ("content-type", "application/x-amz-json-1.0"),
-                    ("x-amz-target", &target),
-                ],
+                &[("content-type", "application/x-amz-json-1.0"), ("x-amz-target", &target)],
                 serde_json::to_vec(body).unwrap_or_default(),
             )
             .await?;
@@ -187,11 +147,7 @@ impl Aws {
     }
 
     /// Long-polls a queue (20 s). Returns `(receipt handle, body)` pairs.
-    pub async fn receive(
-        &self,
-        client: &reqwest::Client,
-        queue: &str,
-    ) -> Result<Vec<(String, String)>, AwsError> {
+    pub async fn receive(&self, client: &reqwest::Client, queue: &str) -> Result<Vec<(String, String)>, AwsError> {
         let v = self
             .sqs(
                 client,
@@ -203,64 +159,28 @@ impl Aws {
             .and_then(Value::as_array)
             .map(|a| {
                 a.iter()
-                    .filter_map(|m| {
-                        Some((
-                            m.get("ReceiptHandle")?.as_str()?.to_owned(),
-                            m.get("Body")?.as_str()?.to_owned(),
-                        ))
-                    })
+                    .filter_map(|m| Some((m.get("ReceiptHandle")?.as_str()?.to_owned(), m.get("Body")?.as_str()?.to_owned())))
                     .collect()
             })
             .unwrap_or_default())
     }
-    pub async fn delete_message(
-        &self,
-        client: &reqwest::Client,
-        queue: &str,
-        handle: &str,
-    ) -> Result<(), AwsError> {
-        self.sqs(
-            client,
-            "DeleteMessage",
-            &json!({"QueueUrl": queue, "ReceiptHandle": handle}),
-        )
-        .await
-        .map(|_| ())
+    pub async fn delete_message(&self, client: &reqwest::Client, queue: &str, handle: &str) -> Result<(), AwsError> {
+        self.sqs(client, "DeleteMessage", &json!({"QueueUrl": queue, "ReceiptHandle": handle}))
+            .await
+            .map(|_| ())
     }
 
     fn s3_path(key: &str) -> String {
-        key.split('/')
-            .map(encode_segment)
-            .collect::<Vec<_>>()
-            .join("/")
+        key.split('/').map(encode_segment).collect::<Vec<_>>().join("/")
     }
     /// Size of an S3 object in bytes.
-    pub async fn s3_size(
-        &self,
-        client: &reqwest::Client,
-        bucket: &str,
-        key: &str,
-    ) -> Result<i64, AwsError> {
+    pub async fn s3_size(&self, client: &reqwest::Client, bucket: &str, key: &str) -> Result<i64, AwsError> {
         let host = format!("{bucket}.s3.{}.amazonaws.com", self.region);
         let path = format!("/{}", Self::s3_path(key));
         let date = now_date();
         let hash = sha_hex(b"");
-        let headers = [
-            ("host", host.as_str()),
-            ("x-amz-content-sha256", hash.as_str()),
-            ("x-amz-date", date.as_str()),
-        ];
-        let auth = authorization(
-            &self.access_key,
-            &self.secret_key,
-            &self.region,
-            "s3",
-            "HEAD",
-            &path,
-            &headers,
-            b"",
-            &date,
-        );
+        let headers = [("host", host.as_str()), ("x-amz-content-sha256", hash.as_str()), ("x-amz-date", date.as_str())];
+        let auth = authorization(&self.access_key, &self.secret_key, &self.region, "s3", "HEAD", &path, &headers, b"", &date);
         let res = client
             .head(format!("https://{host}{path}"))
             .header("authorization", auth)
@@ -281,36 +201,15 @@ impl Aws {
             .unwrap_or(0))
     }
     /// Reads a whole S3 object (inbound mail, at most about 40 MB).
-    pub async fn s3_get(
-        &self,
-        client: &reqwest::Client,
-        bucket: &str,
-        key: &str,
-    ) -> Result<bytes::Bytes, AwsError> {
+    pub async fn s3_get(&self, client: &reqwest::Client, bucket: &str, key: &str) -> Result<bytes::Bytes, AwsError> {
         let host = format!("{bucket}.s3.{}.amazonaws.com", self.region);
         let (status, _, body) = self
-            .send(
-                client,
-                "s3",
-                &host,
-                "GET",
-                &format!("/{}", Self::s3_path(key)),
-                &[],
-                Vec::new(),
-            )
+            .send(client, "s3", &host, "GET", &format!("/{}", Self::s3_path(key)), &[], Vec::new())
             .await?;
         if !(200..300).contains(&status) {
-            let code = if status == 404 {
-                "NoSuchKey".to_owned()
-            } else {
-                format!("Http{status}")
-            };
-            return Err(AwsError {
-                code,
-                message: String::new(),
-            });
+            let code = if status == 404 { "NoSuchKey".to_owned() } else { format!("Http{status}") };
+            return Err(AwsError { code, message: String::new() });
         }
         Ok(body)
     }
 }
-

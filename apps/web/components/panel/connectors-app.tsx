@@ -37,18 +37,25 @@ export function ConnectorsApp() {
   }, []);
 
   useEffect(() => {
-    load();
+    let stale = false;
+    send("/v1/connectors").then(
+      (body: { connectors: Connector[] }) => { if (!stale) setList(body.connectors); },
+      (problem: Error) => { if (!stale) setError(problem.message); },
+    );
     // Back from a service's sign-in page.
     const query = new URLSearchParams(window.location.search);
     const outcome = query.get("connect");
     if (outcome) {
+      // The address is the browser's, read once after the first render (never on the server).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setNotice(outcome === "ok" ? "Connected." : "The sign-in did not finish. Try again.");
       query.delete("connect");
       query.delete("connector");
       const rest = query.toString();
       window.history.replaceState(null, "", window.location.pathname + (rest ? `?${rest}` : ""));
     }
-  }, [load]);
+    return () => { stale = true; };
+  }, []);
 
   return <ScrollArea className="min-h-0 flex-1">
     <div className="space-y-4 p-4">

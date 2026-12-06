@@ -113,7 +113,12 @@ impl Gateway {
     /// instead of paying for TCP and TLS before its first byte. Returns at once; carries no key and spends nothing.
     pub fn warm(&self, model: &str) {
         let table = self.table();
-        let Some(base) = table.routes_for(model, "chat").into_iter().find_map(|route| self.provider_for(route)).map(|provider| provider.base.clone()) else {
+        let Some(base) = table
+            .routes_for(model, "chat")
+            .into_iter()
+            .find_map(|route| self.provider_for(route))
+            .map(|provider| provider.base.clone())
+        else {
             return;
         };
         {
@@ -332,7 +337,11 @@ pub fn router(gateway: Arc<Gateway>) -> Router {
 /// The thinking levels every one of a model's routes takes, in the first route's order.
 fn shared_levels(routes: &[&'static [&'static str]]) -> Vec<&'static str> {
     let Some(first) = routes.first() else { return Vec::new() };
-    first.iter().copied().filter(|level| routes.iter().all(|levels| levels.contains(level))).collect()
+    first
+        .iter()
+        .copied()
+        .filter(|level| routes.iter().all(|levels| levels.contains(level)))
+        .collect()
 }
 
 #[cfg(test)]

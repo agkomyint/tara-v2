@@ -50,12 +50,7 @@ pub fn amz_date(secs: u64) -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
-    format!(
-        "{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
+    format!("{y:04}{m:02}{d:02}T{:02}{:02}{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
 }
 
 /// SigV4 `Authorization` header. `headers` are lowercase names with trimmed values, sorted by name,
@@ -73,21 +68,11 @@ pub fn authorization(
     date: &str,
 ) -> String {
     let canonical_headers: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
-    let signed = headers
-        .iter()
-        .map(|(k, _)| *k)
-        .collect::<Vec<_>>()
-        .join(";");
-    let request = format!(
-        "{method}\n{path}\n\n{canonical_headers}\n{signed}\n{}",
-        sha_hex(payload)
-    );
+    let signed = headers.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(";");
+    let request = format!("{method}\n{path}\n\n{canonical_headers}\n{signed}\n{}", sha_hex(payload));
     let day = &date[..8];
     let scope = format!("{day}/{region}/{service}/aws4_request");
-    let to_sign = format!(
-        "AWS4-HMAC-SHA256\n{date}\n{scope}\n{}",
-        sha_hex(request.as_bytes())
-    );
+    let to_sign = format!("AWS4-HMAC-SHA256\n{date}\n{scope}\n{}", sha_hex(request.as_bytes()));
     let mut key = hmac(format!("AWS4{secret_key}").as_bytes(), day.as_bytes());
     for part in [region, service, "aws4_request"] {
         key = hmac(&key, part.as_bytes());
@@ -114,17 +99,10 @@ impl Lightsail {
         })
     }
 
-    pub async fn call(
-        &self,
-        client: &reqwest::Client,
-        action: &str,
-        body: &Value,
-    ) -> Result<Value, AwsError> {
+    pub async fn call(&self, client: &reqwest::Client, action: &str, body: &Value) -> Result<Value, AwsError> {
         let host = format!("lightsail.{}.amazonaws.com", self.region);
         let payload = serde_json::to_vec(body).unwrap_or_default();
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
+        let secs = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let date = amz_date(secs);
         let target = format!("Lightsail_20161128.{action}");
         let content_type = "application/x-amz-json-1.1";
@@ -163,10 +141,7 @@ impl Lightsail {
         if ok {
             return Ok(value);
         }
-        let code = value
-            .get("__type")
-            .and_then(Value::as_str)
-            .unwrap_or("UnknownError");
+        let code = value.get("__type").and_then(Value::as_str).unwrap_or("UnknownError");
         Err(AwsError {
             code: code.rsplit('#').next().unwrap_or(code).to_owned(),
             message: value
@@ -187,10 +162,7 @@ impl Lightsail {
         user_data: &str,
         tags: &[(&str, &str)],
     ) -> Result<(), AwsError> {
-        let tags: Vec<Value> = tags
-            .iter()
-            .map(|(k, v)| json!({"key": k, "value": v}))
-            .collect();
+        let tags: Vec<Value> = tags.iter().map(|(k, v)| json!({"key": k, "value": v})).collect();
         self.call(
             client,
             "CreateInstances",
@@ -208,15 +180,8 @@ impl Lightsail {
         .map(|_| ())
     }
 
-    pub async fn instance_action(
-        &self,
-        client: &reqwest::Client,
-        action: &str,
-        name: &str,
-    ) -> Result<(), AwsError> {
-        self.call(client, action, &json!({"instanceName": name}))
-            .await
-            .map(|_| ())
+    pub async fn instance_action(&self, client: &reqwest::Client, action: &str, name: &str) -> Result<(), AwsError> {
+        self.call(client, action, &json!({"instanceName": name})).await.map(|_| ())
     }
 
     /// Every instance in the region (the pool is small; Lightsail pages at 50 per call).
@@ -232,84 +197,38 @@ impl Lightsail {
             if let Some(list) = page.get("instances").and_then(Value::as_array) {
                 out.extend(list.iter().cloned());
             }
-            token = page
-                .get("nextPageToken")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            token = page.get("nextPageToken").and_then(Value::as_str).map(str::to_owned);
             if token.is_none() {
                 return Ok(out);
             }
         }
     }
 
-    pub async fn port_states(
-        &self,
-        client: &reqwest::Client,
-        name: &str,
-    ) -> Result<Vec<Value>, AwsError> {
-        let v = self
-            .call(
-                client,
-                "GetInstancePortStates",
-                &json!({"instanceName": name}),
-            )
-            .await?;
-        Ok(v.get("portStates")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default())
+    pub async fn port_states(&self, client: &reqwest::Client, name: &str) -> Result<Vec<Value>, AwsError> {
+        let v = self.call(client, "GetInstancePortStates", &json!({"instanceName": name})).await?;
+        Ok(v.get("portStates").and_then(Value::as_array).cloned().unwrap_or_default())
     }
 
-    pub async fn put_ports(
-        &self,
-        client: &reqwest::Client,
-        name: &str,
-        ports: &[Value],
-    ) -> Result<(), AwsError> {
-        self.call(
-            client,
-            "PutInstancePublicPorts",
-            &json!({"instanceName": name, "portInfos": ports}),
-        )
-        .await
-        .map(|_| ())
+    pub async fn put_ports(&self, client: &reqwest::Client, name: &str, ports: &[Value]) -> Result<(), AwsError> {
+        self.call(client, "PutInstancePublicPorts", &json!({"instanceName": name, "portInfos": ports}))
+            .await
+            .map(|_| ())
     }
 
     /// Creates a private bucket and returns its `bucket` object (name, url, state).
-    pub async fn create_bucket(
-        &self,
-        client: &reqwest::Client,
-        name: &str,
-        bundle_id: &str,
-        tags: &[(&str, &str)],
-    ) -> Result<Value, AwsError> {
-        let tags: Vec<Value> = tags
-            .iter()
-            .map(|(k, v)| json!({"key": k, "value": v}))
-            .collect();
+    pub async fn create_bucket(&self, client: &reqwest::Client, name: &str, bundle_id: &str, tags: &[(&str, &str)]) -> Result<Value, AwsError> {
+        let tags: Vec<Value> = tags.iter().map(|(k, v)| json!({"key": k, "value": v})).collect();
         let v = self
-            .call(
-                client,
-                "CreateBucket",
-                &json!({"bucketName": name, "bundleId": bundle_id, "tags": tags}),
-            )
+            .call(client, "CreateBucket", &json!({"bucketName": name, "bundleId": bundle_id, "tags": tags}))
             .await?;
         Ok(v.get("bucket").cloned().unwrap_or(Value::Null))
     }
 
     /// Deletes a bucket and every object in it.
-    pub async fn delete_bucket(
-        &self,
-        client: &reqwest::Client,
-        name: &str,
-    ) -> Result<(), AwsError> {
-        self.call(
-            client,
-            "DeleteBucket",
-            &json!({"bucketName": name, "forceDelete": true}),
-        )
-        .await
-        .map(|_| ())
+    pub async fn delete_bucket(&self, client: &reqwest::Client, name: &str) -> Result<(), AwsError> {
+        self.call(client, "DeleteBucket", &json!({"bucketName": name, "forceDelete": true}))
+            .await
+            .map(|_| ())
     }
 
     /// Every bucket in the region.
@@ -325,10 +244,7 @@ impl Lightsail {
             if let Some(list) = page.get("buckets").and_then(Value::as_array) {
                 out.extend(list.iter().cloned());
             }
-            token = page
-                .get("nextPageToken")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
+            token = page.get("nextPageToken").and_then(Value::as_str).map(str::to_owned);
             if token.is_none() {
                 return Ok(out);
             }
@@ -337,18 +253,8 @@ impl Lightsail {
 
     /// A new access key for one bucket: `(access_key_id, secret_access_key)`. The secret is returned
     /// only here; never store or log it.
-    pub async fn create_bucket_key(
-        &self,
-        client: &reqwest::Client,
-        bucket: &str,
-    ) -> Result<(String, String), AwsError> {
-        let v = self
-            .call(
-                client,
-                "CreateBucketAccessKey",
-                &json!({"bucketName": bucket}),
-            )
-            .await?;
+    pub async fn create_bucket_key(&self, client: &reqwest::Client, bucket: &str) -> Result<(String, String), AwsError> {
+        let v = self.call(client, "CreateBucketAccessKey", &json!({"bucketName": bucket})).await?;
         let key = &v["accessKey"];
         match (key["accessKeyId"].as_str(), key["secretAccessKey"].as_str()) {
             (Some(id), Some(secret)) => Ok((id.to_owned(), secret.to_owned())),
@@ -360,41 +266,17 @@ impl Lightsail {
     }
 
     /// Ids of a bucket's access keys.
-    pub async fn bucket_keys(
-        &self,
-        client: &reqwest::Client,
-        bucket: &str,
-    ) -> Result<Vec<String>, AwsError> {
-        let v = self
-            .call(
-                client,
-                "GetBucketAccessKeys",
-                &json!({"bucketName": bucket}),
-            )
-            .await?;
+    pub async fn bucket_keys(&self, client: &reqwest::Client, bucket: &str) -> Result<Vec<String>, AwsError> {
+        let v = self.call(client, "GetBucketAccessKeys", &json!({"bucketName": bucket})).await?;
         Ok(v.get("accessKeys")
             .and_then(Value::as_array)
-            .map(|keys| {
-                keys.iter()
-                    .filter_map(|k| k["accessKeyId"].as_str().map(str::to_owned))
-                    .collect()
-            })
+            .map(|keys| keys.iter().filter_map(|k| k["accessKeyId"].as_str().map(str::to_owned)).collect())
             .unwrap_or_default())
     }
 
-    pub async fn delete_bucket_key(
-        &self,
-        client: &reqwest::Client,
-        bucket: &str,
-        key_id: &str,
-    ) -> Result<(), AwsError> {
-        self.call(
-            client,
-            "DeleteBucketAccessKey",
-            &json!({"bucketName": bucket, "accessKeyId": key_id}),
-        )
-        .await
-        .map(|_| ())
+    pub async fn delete_bucket_key(&self, client: &reqwest::Client, bucket: &str, key_id: &str) -> Result<(), AwsError> {
+        self.call(client, "DeleteBucketAccessKey", &json!({"bucketName": bucket, "accessKeyId": key_id}))
+            .await
+            .map(|_| ())
     }
 }
-

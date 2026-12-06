@@ -21,7 +21,7 @@ use redis::{
 };
 use serde_json::{Value, json};
 use tokio::{
-    sync::{broadcast, mpsc, Notify},
+    sync::{Notify, broadcast, mpsc},
     task::JoinHandle,
 };
 use uuid::Uuid;
@@ -230,11 +230,7 @@ async fn tail_loop(live: Live) {
     let mut cursors: HashMap<Uuid, String> = HashMap::new();
     let mut conn: Option<MultiplexedConnection> = None;
     loop {
-        let watched: Vec<(Uuid, String)> = live
-            .turns()
-            .iter()
-            .filter_map(|(turn, watched)| Some((*turn, watched.from.clone()?)))
-            .collect();
+        let watched: Vec<(Uuid, String)> = live.turns().iter().filter_map(|(turn, watched)| Some((*turn, watched.from.clone()?))).collect();
         cursors.retain(|turn, _| watched.iter().any(|(other, _)| other == turn));
         for (turn, from) in &watched {
             // XREAD reads after an id; "0" (from the start) is a valid one.

@@ -167,7 +167,11 @@ pub async fn list_keys(auth: &crate::Auth, account: Uuid) -> Result<Vec<ApiKey>>
             id: row.get("id"),
             name: row.get("name"),
             // Nothing of the built-in key's secret is shown, not even its start.
-            prefix: if row.get::<String, _>("kind") == "taraspace" { String::new() } else { row.get("prefix") },
+            prefix: if row.get::<String, _>("kind") == "taraspace" {
+                String::new()
+            } else {
+                row.get("prefix")
+            },
             created_at: row.get("created_at"),
             locked: row.get::<String, _>("kind") == "taraspace",
             kind: row.get("kind"),
@@ -207,7 +211,11 @@ pub fn seal(text: &str) -> Result<Vec<u8>> {
     let cipher = sealer()?;
     let nonce = aes_gcm::Aes256Gcm::generate_nonce(&mut OsRng);
     let mut out = nonce.to_vec();
-    out.extend(cipher.encrypt(&nonce, text.as_bytes()).map_err(|_| Error(StatusCode::INTERNAL_SERVER_ERROR, "could not seal".into()))?);
+    out.extend(
+        cipher
+            .encrypt(&nonce, text.as_bytes())
+            .map_err(|_| Error(StatusCode::INTERNAL_SERVER_ERROR, "could not seal".into()))?,
+    );
     Ok(out)
 }
 
@@ -233,7 +241,10 @@ pub async fn builtin_key(auth: &crate::Auth, account: Uuid) -> Result<String> {
             return Ok(secret);
         }
         // Sealed with an old CORE_API_KEY: replace it.
-        sqlx::query("UPDATE core.api_key SET revoked_at = now() WHERE id = $1").bind(row.get::<Uuid, _>("id")).execute(&auth.db).await?;
+        sqlx::query("UPDATE core.api_key SET revoked_at = now() WHERE id = $1")
+            .bind(row.get::<Uuid, _>("id"))
+            .execute(&auth.db)
+            .await?;
         auth.keys.forget();
     }
     let secret = format!("{KEY_PREFIX}{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());

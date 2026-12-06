@@ -50,7 +50,14 @@ export function CodeApp({ onText }: { onText: (text: string) => void }) {
       setError(errorText(problem));
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    let stale = false;
+    appsClient.run("code", "list", {}, { key: crypto.randomUUID() }).then(
+      (found) => { if (!stale) setListing(found.result as Listing); },
+      (problem) => { if (!stale) setError(errorText(problem)); },
+    );
+    return () => { stale = true; };
+  }, []);
 
   const act = async (project: Project, action: "open" | "save" | "close" | "archive", yes = false) => {
     setBusy(`${project.id}:${action}`);

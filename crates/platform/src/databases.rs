@@ -56,17 +56,11 @@ pub const SIZES: [Size; 3] = [
 ];
 
 /// Customer price in nanocredits (1 credit = 1 USD) for one window of usage.
-pub fn cost_nanocredits(
-    cu_seconds: f64,
-    storage_byte_months: f64,
-    restore_byte_months: f64,
-) -> i128 {
+pub fn cost_nanocredits(cu_seconds: f64, storage_byte_months: f64, restore_byte_months: f64) -> i128 {
     let up = |v: f64| v.max(0.0).ceil() as i128;
     let compute = up(cu_seconds) * CU_HOUR_NANOUSD * MARKUP_PERCENT / (100 * 3600);
-    let storage =
-        up(storage_byte_months) * STORAGE_GB_MONTH_NANOUSD * MARKUP_PERCENT / (100 * 1_000_000_000);
-    let restore =
-        up(restore_byte_months) * RESTORE_GB_MONTH_NANOUSD * MARKUP_PERCENT / (100 * 1_000_000_000);
+    let storage = up(storage_byte_months) * STORAGE_GB_MONTH_NANOUSD * MARKUP_PERCENT / (100 * 1_000_000_000);
+    let restore = up(restore_byte_months) * RESTORE_GB_MONTH_NANOUSD * MARKUP_PERCENT / (100 * 1_000_000_000);
     compute + storage + restore
 }
 /// Most a size can spend on compute in one hour, in millicredits (rounded up).
@@ -86,16 +80,10 @@ fn storage_gb_month_millicredits() -> i64 {
 /// Point-in-time restore history: one day by default. Neon's Free plan allows at most 6 hours, so a Free test
 /// org needs `NEON_HISTORY_SECONDS=21600`. (Computes sleep after Neon's default 5 idle minutes; Free cannot change it.)
 fn history_seconds() -> i64 {
-    std::env::var("NEON_HISTORY_SECONDS")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(86_400)
+    std::env::var("NEON_HISTORY_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(86_400)
 }
 fn max_per_user() -> i64 {
-    std::env::var("DATABASE_MAX_PER_USER")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(3)
+    std::env::var("DATABASE_MAX_PER_USER").ok().and_then(|v| v.parse().ok()).unwrap_or(3)
 }
 
 struct Neon {
@@ -105,12 +93,7 @@ struct Neon {
 }
 impl Neon {
     fn from_env() -> Option<Self> {
-        let get = |k: &str| {
-            std::env::var(k)
-                .ok()
-                .map(|v| v.trim().to_owned())
-                .filter(|v| !v.is_empty())
-        };
+        let get = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty());
         Some(Self {
             key: get("NEON_CUSTOMER_API_KEY")?,
             org: get("NEON_CUSTOMER_ORG_ID")?,
@@ -118,13 +101,7 @@ impl Neon {
         })
     }
     /// One Neon API call. Err(HTTP status, 0 = no answer).
-    async fn call(
-        &self,
-        c: &reqwest::Client,
-        method: reqwest::Method,
-        path: &str,
-        body: Option<Value>,
-    ) -> std::result::Result<Value, u16> {
+    async fn call(&self, c: &reqwest::Client, method: reqwest::Method, path: &str, body: Option<Value>) -> std::result::Result<Value, u16> {
         let mut r = c
             .request(method, format!("{}{path}", self.base.trim_end_matches('/')))
             .bearer_auth(&self.key)
@@ -143,10 +120,7 @@ impl Neon {
 }
 
 fn unavailable() -> Error {
-    Error(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "Databases are not available right now".into(),
-    )
+    Error(StatusCode::SERVICE_UNAVAILABLE, "Databases are not available right now".into())
 }
 fn not_found() -> Error {
     Error(StatusCode::NOT_FOUND, "Database not found".into())
@@ -190,25 +164,19 @@ fn owner(r: &sqlx::postgres::PgRow) -> User {
 /// Charges the usage Neon reported since each database's `billed_through`, up to the last complete hour
 /// that is at least 30 minutes old (Neon's data lags about 15 minutes).
 async fn bill(a: &App, neon: &Neon) -> Result<()> {
-    let until: String = sqlx::query_scalar("SELECT to_char(date_trunc('hour', now() - interval '30 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:00:00\"Z\"')")
-        .fetch_one(&a.db)
-        .await?;
+    let until: String =
+        sqlx::query_scalar("SELECT to_char(date_trunc('hour', now() - interval '30 minutes') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:00:00\"Z\"')")
+            .fetch_one(&a.db)
+            .await?;
     let rows = sqlx::query("SELECT d.id,d.user_id,d.provider_project_id,d.remainder_nanocredits,to_char(greatest(d.billed_through, date_trunc('hour', now()) - interval '160 hours') AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:00:00\"Z\"') AS since,u.email,u.role FROM core.akm_databases d JOIN core.akm_users u ON u.id=d.user_id WHERE d.provider='neon' AND d.provider_project_id IS NOT NULL AND (d.status IN ('active','suspended') OR (d.status='deleted' AND d.deleted_at > now() - interval '6 hours')) AND d.billed_through < date_trunc('hour', now() - interval '30 minutes') ORDER BY d.billed_through LIMIT 500")
         .fetch_all(&a.db)
         .await?;
     for chunk in rows.chunks(100) {
-        let since = chunk
-            .iter()
-            .map(|r| r.get::<String, _>("since"))
-            .min()
-            .unwrap_or_default();
+        let since = chunk.iter().map(|r| r.get::<String, _>("since")).min().unwrap_or_default();
         if since >= until {
             continue;
         }
-        let ids: Vec<String> = chunk
-            .iter()
-            .map(|r| r.get::<String, _>("provider_project_id"))
-            .collect();
+        let ids: Vec<String> = chunk.iter().map(|r| r.get::<String, _>("provider_project_id")).collect();
         let Some(usage) = consumption(a, neon, &since, &until, &ids).await else {
             continue;
         };
@@ -222,9 +190,7 @@ async fn bill(a: &App, neon: &Neon) -> Result<()> {
                     buckets
                         .iter()
                         .filter(|b| b.start >= row_since && b.end <= until)
-                        .fold((0.0, 0.0, 0.0), |t, b| {
-                            (t.0 + b.cu_seconds, t.1 + b.storage, t.2 + b.restore)
-                        })
+                        .fold((0.0, 0.0, 0.0), |t, b| (t.0 + b.cu_seconds, t.1 + b.storage, t.2 + b.restore))
                 })
                 .unwrap_or_default();
             let carried: i64 = r.get("remainder_nanocredits");
@@ -232,24 +198,19 @@ async fn bill(a: &App, neon: &Neon) -> Result<()> {
             let charge = (total / 1_000_000) as i64;
             let remainder = (total % 1_000_000) as i64;
             // Advance the window first: if the charge below fails, usage is under-billed, never billed twice.
-            let moved = sqlx::query("UPDATE core.akm_databases SET billed_through=$2::timestamptz, remainder_nanocredits=$3 WHERE id=$1 AND billed_through < $2::timestamptz")
-                .bind(id)
-                .bind(&until)
-                .bind(remainder)
-                .execute(&a.db)
-                .await?
-                .rows_affected();
+            let moved = sqlx::query(
+                "UPDATE core.akm_databases SET billed_through=$2::timestamptz, remainder_nanocredits=$3 WHERE id=$1 AND billed_through < $2::timestamptz",
+            )
+            .bind(id)
+            .bind(&until)
+            .bind(remainder)
+            .execute(&a.db)
+            .await?
+            .rows_affected();
             if moved != 1 || charge == 0 {
                 continue;
             }
-            let taken = credits::charge_usage(
-                a,
-                &owner(r),
-                &format!("db:{id}:{until}"),
-                "database_usage",
-                charge,
-            )
-            .await?;
+            let taken = credits::charge_usage(a, &owner(r), &format!("db:{id}:{until}"), "database_usage", charge).await?;
             sqlx::query("UPDATE core.akm_databases SET charged_millicredits=charged_millicredits+$2 WHERE id=$1")
                 .bind(id)
                 .bind(taken)
@@ -271,13 +232,7 @@ struct Bucket {
     restore: f64,
 }
 /// Hourly usage per Neon project id, or None if Neon did not answer (the window is retried next tick).
-async fn consumption(
-    a: &App,
-    neon: &Neon,
-    from: &str,
-    to: &str,
-    ids: &[String],
-) -> Option<HashMap<String, Vec<Bucket>>> {
+async fn consumption(a: &App, neon: &Neon, from: &str, to: &str, ids: &[String]) -> Option<HashMap<String, Vec<Bucket>>> {
     let mut out: HashMap<String, Vec<Bucket>> = HashMap::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -289,10 +244,7 @@ async fn consumption(
         if let Some(c) = &cursor {
             path.push_str(&format!("&cursor={c}"));
         }
-        let v = match neon
-            .call(&a.client, reqwest::Method::GET, &path, None)
-            .await
-        {
+        let v = match neon.call(&a.client, reqwest::Method::GET, &path, None).await {
             Ok(v) => v,
             Err(status) => {
                 tracing::warn!(status, "neon consumption query failed");
@@ -320,17 +272,14 @@ async fn consumption(
                         start: c["timeframe_start"].as_str().unwrap_or_default().to_owned(),
                         end: c["timeframe_end"].as_str().unwrap_or_default().to_owned(),
                         cu_seconds: metric("compute_unit_seconds"),
-                        storage: metric("root_branch_bytes_month")
-                            + metric("child_branch_bytes_month"),
+                        storage: metric("root_branch_bytes_month") + metric("child_branch_bytes_month"),
                         restore: metric("instant_restore_bytes_month"),
                     });
                 }
             }
         }
         match v["pagination"]["cursor"].as_str() {
-            Some(c) if !projects.is_empty() && cursor.as_deref() != Some(c) => {
-                cursor = Some(c.to_owned())
-            }
+            Some(c) if !projects.is_empty() && cursor.as_deref() != Some(c) => cursor = Some(c.to_owned()),
             _ => return Some(out),
         }
     }
@@ -348,8 +297,7 @@ async fn enforce_balance(a: &App, neon: &Neon) -> Result<()> {
         let status: String = r.get("status");
         let project: String = r.get("provider_project_id");
         let endpoint: Option<String> = r.get("provider_endpoint_id");
-        let enough = r.get::<i64, _>("spendable")
-            >= keep_running_millicredits(r.get::<i32, _>("max_cu_milli") as i64);
+        let enough = r.get::<i64, _>("spendable") >= keep_running_millicredits(r.get::<i32, _>("max_cu_milli") as i64);
         if status == "active" && !enough {
             if let Some(ep) = &endpoint
                 && set_disabled(a, neon, &project, ep, true).await
@@ -393,22 +341,11 @@ async fn set_disabled(a: &App, neon: &Neon, project: &str, endpoint: &str, disab
 /// Deletes the Neon project (Neon keeps it recoverable for 7 days) and marks the row deleted. Usage up to
 /// the deletion is still billed by the next runs of `bill`.
 async fn destroy(a: &App, neon: &Neon, id: Uuid, project: &str) -> Result<()> {
-    match neon
-        .call(
-            &a.client,
-            reqwest::Method::DELETE,
-            &format!("/projects/{project}"),
-            None,
-        )
-        .await
-    {
+    match neon.call(&a.client, reqwest::Method::DELETE, &format!("/projects/{project}"), None).await {
         Ok(_) | Err(404) => {}
         Err(status) => {
             tracing::warn!(status, "neon project delete failed");
-            return Err(Error(
-                StatusCode::BAD_GATEWAY,
-                "The provider did not delete the database. Try again.".into(),
-            ));
+            return Err(Error(StatusCode::BAD_GATEWAY, "The provider did not delete the database. Try again.".into()));
         }
     }
     sqlx::query("UPDATE core.akm_databases SET status='deleted', deleted_at=now() WHERE id=$1 AND status<>'deleted'")
@@ -455,20 +392,8 @@ fn encode(s: &str) -> String {
         })
         .collect()
 }
-pub fn connection_strings(
-    role: &str,
-    password: &str,
-    host: &str,
-    pooler: Option<&str>,
-    db: &str,
-) -> Value {
-    let uri = |h: &str| {
-        format!(
-            "postgresql://{}:{}@{h}/{db}?sslmode=require",
-            encode(role),
-            encode(password)
-        )
-    };
+pub fn connection_strings(role: &str, password: &str, host: &str, pooler: Option<&str>, db: &str) -> Value {
+    let uri = |h: &str| format!("postgresql://{}:{}@{h}/{db}?sslmode=require", encode(role), encode(password));
     json!({"direct": uri(host), "pooled": pooler.map(uri)})
 }
 
@@ -478,14 +403,14 @@ async fn spendable(a: &App, u: &User) -> Result<i64> {
     } else {
         "available"
     };
-    Ok(sqlx::query_scalar::<_, Option<i64>>(&format!(
-        "SELECT {column} FROM core.akm_wallets WHERE user_id=$1"
-    ))
-    .bind(u.id)
-    .fetch_optional(&a.db)
-    .await?
-    .flatten()
-    .unwrap_or(0))
+    Ok(
+        sqlx::query_scalar::<_, Option<i64>>(&format!("SELECT {column} FROM core.akm_wallets WHERE user_id=$1"))
+            .bind(u.id)
+            .fetch_optional(&a.db)
+            .await?
+            .flatten()
+            .unwrap_or(0),
+    )
 }
 
 #[derive(Deserialize)]
@@ -499,26 +424,15 @@ async fn create(a: App, u: User, body: CreateBody, source: &'static str) -> Resu
     if body.provider.as_deref().is_some_and(|p| p != "neon") {
         return Err(bad("Unknown database provider. Use: neon"));
     }
-    let name = body
-        .name
-        .unwrap_or_else(|| "my-database".into())
-        .trim()
-        .to_owned();
-    if name.is_empty()
-        || name.len() > 40
-        || !name
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-    {
+    let name = body.name.unwrap_or_else(|| "my-database".into()).trim().to_owned();
+    if name.is_empty() || name.len() > 40 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(bad("name must be 1-40 letters, digits, - or _"));
     }
     let size_id = body.size.as_deref().unwrap_or("small");
-    let size = SIZES.iter().find(|s| s.id == size_id).ok_or_else(|| {
-        bad(&format!(
-            "Unknown size. Use one of: {}",
-            SIZES.map(|s| s.id).join(", ")
-        ))
-    })?;
+    let size = SIZES
+        .iter()
+        .find(|s| s.id == size_id)
+        .ok_or_else(|| bad(&format!("Unknown size. Use one of: {}", SIZES.map(|s| s.id).join(", "))))?;
     let neon = Neon::from_env().ok_or_else(unavailable)?;
     let live: i64 = sqlx::query_scalar("SELECT count(*) FROM core.akm_databases WHERE user_id=$1 AND status IN ('creating','active','suspended')")
         .bind(u.id)
@@ -527,21 +441,14 @@ async fn create(a: App, u: User, body: CreateBody, source: &'static str) -> Resu
     if live >= max_per_user() {
         return Err(Error(
             StatusCode::TOO_MANY_REQUESTS,
-            format!(
-                "You can have {} databases. Delete one first.",
-                max_per_user()
-            ),
+            format!("You can have {} databases. Delete one first.", max_per_user()),
         ));
     }
     let need = keep_running_millicredits(size.max_cu_milli);
     if spendable(&a, &u).await? < need {
         return Err(Error(
             StatusCode::PAYMENT_REQUIRED,
-            format!(
-                "A {} database needs at least {:.3} credits in your balance.",
-                size.name,
-                need as f64 / 1000.0
-            ),
+            format!("A {} database needs at least {:.3} credits in your balance.", size.name, need as f64 / 1000.0),
         ));
     }
     let id = Uuid::new_v4();
@@ -580,15 +487,7 @@ async fn create(a: App, u: User, body: CreateBody, source: &'static str) -> Resu
                 .bind(id)
                 .execute(&a.db)
                 .await?;
-            record(
-                &a,
-                &u,
-                id,
-                if status == 0 { 502 } else { status },
-                started,
-                source,
-            )
-            .await;
+            record(&a, &u, id, if status == 0 { 502 } else { status }, started, source).await;
             return Err(Error(
                 StatusCode::BAD_GATEWAY,
                 "The database provider did not create the database. You were not charged.".into(),
@@ -601,28 +500,16 @@ async fn create(a: App, u: User, body: CreateBody, source: &'static str) -> Resu
         Some((
             v["branch"]["id"].as_str()?.to_owned(),
             v["endpoints"][0]["id"].as_str()?.to_owned(),
-            params["host"]
-                .as_str()
-                .or(v["endpoints"][0]["host"].as_str())?
-                .to_owned(),
+            params["host"].as_str().or(v["endpoints"][0]["host"].as_str())?.to_owned(),
             params["pooler_host"].as_str().map(str::to_owned),
             params["role"].as_str()?.to_owned(),
             params["password"].as_str()?.to_owned(),
             params["database"].as_str()?.to_owned(),
         ))
     })();
-    let (Some(project), Some((branch, endpoint, host, pooler, role, password, database))) =
-        (project.clone(), parsed)
-    else {
+    let (Some(project), Some((branch, endpoint, host, pooler, role, password, database))) = (project.clone(), parsed) else {
         if let Some(p) = &project {
-            let _ = neon
-                .call(
-                    &a.client,
-                    reqwest::Method::DELETE,
-                    &format!("/projects/{p}"),
-                    None,
-                )
-                .await;
+            let _ = neon.call(&a.client, reqwest::Method::DELETE, &format!("/projects/{p}"), None).await;
         }
         sqlx::query("UPDATE core.akm_databases SET status='failed', error='Unexpected answer from the provider' WHERE id=$1")
             .bind(id)
@@ -639,18 +526,8 @@ async fn create(a: App, u: User, body: CreateBody, source: &'static str) -> Resu
         .fetch_optional(&a.db)
         .await?;
     let Some(row) = row else {
-        let _ = neon
-            .call(
-                &a.client,
-                reqwest::Method::DELETE,
-                &format!("/projects/{project}"),
-                None,
-            )
-            .await;
-        return Err(Error(
-            StatusCode::BAD_GATEWAY,
-            "The database was not created. Try again.".into(),
-        ));
+        let _ = neon.call(&a.client, reqwest::Method::DELETE, &format!("/projects/{project}"), None).await;
+        return Err(Error(StatusCode::BAD_GATEWAY, "The database was not created. Try again.".into()));
     };
     record(&a, &u, id, 200, started, source).await;
     let mut out = row_json(&row);
@@ -691,12 +568,14 @@ async fn list(a: &App, u: &User) -> Result<Json<Value>> {
 }
 
 async fn owned(a: &App, u: &User, id: Uuid) -> Result<sqlx::postgres::PgRow> {
-    sqlx::query(&format!("SELECT {COLUMNS},provider_project_id,provider_branch_id FROM core.akm_databases WHERE id=$1 AND user_id=$2"))
-        .bind(id)
-        .bind(u.id)
-        .fetch_optional(&a.db)
-        .await?
-        .ok_or_else(not_found)
+    sqlx::query(&format!(
+        "SELECT {COLUMNS},provider_project_id,provider_branch_id FROM core.akm_databases WHERE id=$1 AND user_id=$2"
+    ))
+    .bind(id)
+    .bind(u.id)
+    .fetch_optional(&a.db)
+    .await?
+    .ok_or_else(not_found)
 }
 
 async fn get_one(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
@@ -713,10 +592,7 @@ async fn remove(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     match row.get::<Option<String>, _>("provider_project_id") {
         Some(project) => destroy(a, &neon, id, &project).await?,
         None => {
-            return Err(Error(
-                StatusCode::CONFLICT,
-                "The database is still being created. Try again shortly.".into(),
-            ));
+            return Err(Error(StatusCode::CONFLICT, "The database is still being created. Try again shortly.".into()));
         }
     }
     get_one(a, u, id).await
@@ -725,10 +601,7 @@ async fn remove(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
 async fn reset_password(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
     let row = owned(a, u, id).await?;
     if row.get::<String, _>("status") != "active" {
-        return Err(Error(
-            StatusCode::CONFLICT,
-            "Only an active database can reset its password".into(),
-        ));
+        return Err(Error(StatusCode::CONFLICT, "Only an active database can reset its password".into()));
     }
     let neon = Neon::from_env().ok_or_else(unavailable)?;
     let (Some(project), Some(branch), Some(role), Some(host), Some(db)) = (
@@ -738,10 +611,7 @@ async fn reset_password(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
         row.get::<Option<String>, _>("host"),
         row.get::<Option<String>, _>("database_name"),
     ) else {
-        return Err(Error(
-            StatusCode::CONFLICT,
-            "The database is not ready".into(),
-        ));
+        return Err(Error(StatusCode::CONFLICT, "The database is not ready".into()));
     };
     let v = neon
         .call(
@@ -751,26 +621,12 @@ async fn reset_password(a: &App, u: &User, id: Uuid) -> Result<Json<Value>> {
             None,
         )
         .await
-        .map_err(|_| {
-            Error(
-                StatusCode::BAD_GATEWAY,
-                "The provider did not reset the password. Try again.".into(),
-            )
-        })?;
-    let password = v["role"]["password"].as_str().ok_or_else(|| {
-        Error(
-            StatusCode::BAD_GATEWAY,
-            "The provider returned no password".into(),
-        )
-    })?;
+        .map_err(|_| Error(StatusCode::BAD_GATEWAY, "The provider did not reset the password. Try again.".into()))?;
+    let password = v["role"]["password"]
+        .as_str()
+        .ok_or_else(|| Error(StatusCode::BAD_GATEWAY, "The provider returned no password".into()))?;
     let mut out = row_json(&row);
-    out["connection"] = connection_strings(
-        &role,
-        password,
-        &host,
-        row.get::<Option<String>, _>("pooler_host").as_deref(),
-        &db,
-    );
+    out["connection"] = connection_strings(&role, password, &host, row.get::<Option<String>, _>("pooler_host").as_deref(), &db);
     Ok(Json(out))
 }
 
@@ -808,11 +664,7 @@ fn parse_id(id: &str) -> Result<Uuid> {
 /// source `playground`).
 macro_rules! surface {
     ($api:expr, $source:expr, $create:ident, $list:ident, $get:ident, $remove:ident, $reset:ident) => {
-        pub async fn $create(
-            State(a): State<App>,
-            h: HeaderMap,
-            Json(b): Json<CreateBody>,
-        ) -> Result<Json<Value>> {
+        pub async fn $create(State(a): State<App>, h: HeaderMap, Json(b): Json<CreateBody>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             create(a, u, b, $source).await
         }
@@ -820,42 +672,19 @@ macro_rules! surface {
             let u = auth(&a, &h, $api).await?;
             list(&a, &u).await
         }
-        pub async fn $get(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $get(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             get_one(&a, &u, parse_id(&id)?).await
         }
-        pub async fn $remove(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $remove(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             remove(&a, &u, parse_id(&id)?).await
         }
-        pub async fn $reset(
-            State(a): State<App>,
-            h: HeaderMap,
-            Path(id): Path<String>,
-        ) -> Result<Json<Value>> {
+        pub async fn $reset(State(a): State<App>, h: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
             let u = auth(&a, &h, $api).await?;
             reset_password(&a, &u, parse_id(&id)?).await
         }
     };
 }
-surface!(
-    true, "api", api_create, api_list, api_get, api_remove, api_reset
-);
-surface!(
-    false,
-    "playground",
-    dash_create,
-    dash_list,
-    dash_get,
-    dash_remove,
-    dash_reset
-);
-
+surface!(true, "api", api_create, api_list, api_get, api_remove, api_reset);
+surface!(false, "playground", dash_create, dash_list, dash_get, dash_remove, dash_reset);

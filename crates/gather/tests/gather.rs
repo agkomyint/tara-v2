@@ -126,7 +126,10 @@ async fn a_round_proposes_and_two_who_say_again_make_a_circle() {
 
     gather.round().await.unwrap();
     let mine = run(&gather, a, "my_meetings", json!({})).await.unwrap()["meetings"][0].clone();
-    assert_eq!((&mine["status"], &mine["code"], &mine["people"][0]["name"]), (&json!("proposed"), &Value::Null, &json!("Bo")));
+    assert_eq!(
+        (&mine["status"], &mine["code"], &mine["people"][0]["name"]),
+        (&json!("proposed"), &Value::Null, &json!("Bo"))
+    );
     assert!(!mine.to_string().contains(&b.to_string()), "nothing that says who");
     let id = mine["meetingId"].clone();
     let answer = |who, answer: &str| {
@@ -152,14 +155,21 @@ async fn a_round_proposes_and_two_who_say_again_make_a_circle() {
         .await
         .unwrap();
     answer(a, "again").await.unwrap();
-    assert_eq!(run(&gather, a, "my_circle", json!({})).await.unwrap()["people"], json!([]), "one yes is not enough");
+    assert_eq!(
+        run(&gather, a, "my_circle", json!({})).await.unwrap()["people"],
+        json!([]),
+        "one yes is not enough"
+    );
     answer(b, "again").await.unwrap();
     let circle = run(&gather, a, "my_circle", json!({})).await.unwrap();
     assert_eq!((&circle["people"][0]["name"], &circle["people"][0]["metTimes"]), (&json!("Bo"), &json!(1)));
 
     // Met lately: not proposed again, and not offered in the live queue.
     gather.round().await.unwrap();
-    assert_eq!(run(&gather, a, "my_meetings", json!({})).await.unwrap()["meetings"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        run(&gather, a, "my_meetings", json!({})).await.unwrap()["meetings"].as_array().unwrap().len(),
+        1
+    );
     meet(&gather, a, &language).await;
     let waiting = meet(&gather, b, &language).await;
     assert_eq!(waiting["status"], "waiting");
@@ -185,7 +195,10 @@ async fn the_bar_drops_for_someone_who_has_waited_and_a_live_call_can_be_met_aga
     };
     wait(a).await;
     let new = wait(b).await;
-    assert_eq!((&new["status"], &new["check"]["bar"], &new["check"]["belowBar"]), (&json!("waiting"), &json!(3), &json!(1)));
+    assert_eq!(
+        (&new["status"], &new["check"]["bar"], &new["check"]["belowBar"]),
+        (&json!("waiting"), &json!(3), &json!(1))
+    );
     sqlx::query("UPDATE core.gather_queue SET joined_at = now() - interval '4 minutes' WHERE account_id = $1")
         .bind(a)
         .execute(&db)
@@ -273,7 +286,10 @@ async fn a_profile_asks_for_enough_before_opting_in() {
     };
     assert_eq!(save(json!({"optedIn": true})).await, Err(StatusCode::BAD_REQUEST));
     assert_eq!(save(json!({"timezone": "Mars/Base"})).await, Err(StatusCode::BAD_REQUEST));
-    assert_eq!(save(json!({"availability": [{"day": 1, "start": "10:00", "end": "09:00"}]})).await, Err(StatusCode::BAD_REQUEST));
+    assert_eq!(
+        save(json!({"availability": [{"day": 1, "start": "10:00", "end": "09:00"}]})).await,
+        Err(StatusCode::BAD_REQUEST)
+    );
     let saved = save(json!({"workingOn": "games", "topics": ["Games", "games", " "]})).await.unwrap();
     assert_eq!(saved["profile"]["topics"], json!(["games"]));
     // New sentences without new tags drop the old ones.

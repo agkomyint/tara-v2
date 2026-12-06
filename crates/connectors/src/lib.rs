@@ -33,7 +33,12 @@ pub enum Auth {
     /// The MCP authorization spec: the server says where to sign in, and we register ourselves there.
     Discover,
     /// Our own OAuth app; its id and secret are `{env}_CLIENT_ID` and `{env}_CLIENT_SECRET`.
-    App { authorize: &'static str, token: &'static str, scope: &'static str, env: &'static str },
+    App {
+        authorize: &'static str,
+        token: &'static str,
+        scope: &'static str,
+        env: &'static str,
+    },
 }
 
 pub struct Connector {
@@ -71,7 +76,10 @@ pub const CATALOG: &[Connector] = &[
 ];
 
 fn find(id: &str) -> Result<&'static Connector> {
-    CATALOG.iter().find(|c| c.id == id).ok_or_else(|| Error(StatusCode::NOT_FOUND, "There is no such connector".into()))
+    CATALOG
+        .iter()
+        .find(|c| c.id == id)
+        .ok_or_else(|| Error(StatusCode::NOT_FOUND, "There is no such connector".into()))
 }
 
 #[derive(Clone)]
@@ -93,8 +101,15 @@ impl Connectors {
         if key.is_none() {
             tracing::warn!("connectors are off: set CONNECTORS_KEY to 32 random bytes in base64");
         }
-        let web = var("WEB_ORIGIN").unwrap_or_else(|| "http://localhost:3000".into()).trim_end_matches('/').to_owned();
-        let client = reqwest::Client::builder().timeout(Duration::from_secs(60)).user_agent("Tara").build().expect("client");
+        let web = var("WEB_ORIGIN")
+            .unwrap_or_else(|| "http://localhost:3000".into())
+            .trim_end_matches('/')
+            .to_owned();
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(60))
+            .user_agent("Tara")
+            .build()
+            .expect("client");
         Self { db, client, auth, key, web }
     }
 
@@ -161,7 +176,10 @@ impl Connectors {
     }
 
     async fn save(&self, account: Uuid, connector: &str, kind: &str, tokens: &Value) -> Result<()> {
-        let access = tokens["access_token"].as_str().filter(|t| !t.is_empty()).ok_or_else(|| internal("no access token came back"))?;
+        let access = tokens["access_token"]
+            .as_str()
+            .filter(|t| !t.is_empty())
+            .ok_or_else(|| internal("no access token came back"))?;
         let refresh = tokens["refresh_token"].as_str().map(|t| self.seal(t)).transpose()?;
         let expires = tokens["expires_in"].as_i64();
         sqlx::query(
@@ -193,7 +211,9 @@ impl Connectors {
             return Err(bad("Paste the token alone"));
         }
         // Check it works before keeping it.
-        mcp::Session::open(&self.client, c.mcp, token).await.map_err(|why| bad(&format!("{} refused the token: {why}", c.name)))?;
+        mcp::Session::open(&self.client, c.mcp, token)
+            .await
+            .map_err(|why| bad(&format!("{} refused the token: {why}", c.name)))?;
         self.save(account, c.id, "token", &json!({"access_token": token})).await?;
         tracing::info!(%account, connector = c.id, "connector token saved");
         Ok(())
@@ -216,7 +236,11 @@ impl Connectors {
     pub async fn start(&self, account: Uuid, connector: &str, return_to: &str) -> Result<String> {
         let c = find(connector)?;
         self.key.as_ref().ok_or_else(off)?;
-        let return_to = if return_to.starts_with('/') && !return_to.starts_with("//") { return_to } else { "/" };
+        let return_to = if return_to.starts_with('/') && !return_to.starts_with("//") {
+            return_to
+        } else {
+            "/"
+        };
         let state = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         let verifier = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
         let challenge = B64.encode(Sha256::digest(verifier.as_bytes()));
@@ -224,19 +248,34 @@ impl Connectors {
         let url = match &c.auth {
             Auth::App { authorize, scope, env, .. } => {
                 let (id, _) = self.app_keys(env).ok_or_else(|| {
-                    Error(StatusCode::SERVICE_UNAVAILABLE, format!("Signing in to {} is not set up yet: paste a token instead", c.name))
+                    Error(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        format!("Signing in to {} is not set up yet: paste a token instead", c.name),
+                    )
                 })?;
-                with_query(authorize, &[
-                    ("client_id", &id), ("redirect_uri", &redirect), ("scope", scope), ("state", &state),
-                    ("code_challenge", &challenge), ("code_challenge_method", "S256"), ("response_type", "code"),
-                ])
+                with_query(
+                    authorize,
+                    &[
+                        ("client_id", &id),
+                        ("redirect_uri", &redirect),
+                        ("scope", scope),
+                        ("state", &state),
+                        ("code_challenge", &challenge),
+                        ("code_challenge_method", "S256"),
+                        ("response_type", "code"),
+                    ],
+                )
             }
             Auth::Discover => {
                 let server = self.discover(c).await?;
                 let (client_id, _) = self.register(c, &server).await?;
                 let mut query = vec![
-                    ("client_id", client_id.as_str()), ("redirect_uri", redirect.as_str()), ("state", state.as_str()),
-                    ("code_challenge", challenge.as_str()), ("code_challenge_method", "S256"), ("response_type", "code"),
+                    ("client_id", client_id.as_str()),
+                    ("redirect_uri", redirect.as_str()),
+                    ("state", state.as_str()),
+                    ("code_challenge", challenge.as_str()),
+                    ("code_challenge_method", "S256"),
+                    ("response_type", "code"),
                     ("resource", server.resource.as_str()),
                 ];
                 if let Some(scope) = server.scope.as_deref() {
@@ -245,7 +284,9 @@ impl Connectors {
                 with_query(&server.authorize, &query)
             }
         };
-        sqlx::query("DELETE FROM core.connector_flow WHERE created_at < now() - interval '10 minutes'").execute(&self.db).await?;
+        sqlx::query("DELETE FROM core.connector_flow WHERE created_at < now() - interval '10 minutes'")
+            .execute(&self.db)
+            .await?;
         sqlx::query("INSERT INTO core.connector_flow (state, account_id, connector, verifier, redirect_uri, return_to) VALUES ($1, $2, $3, $4, $5, $6)")
             .bind(&state)
             .bind(account)
@@ -274,17 +315,29 @@ impl Connectors {
         let tokens = match &c.auth {
             Auth::App { token, env, .. } => {
                 let (id, secret) = self.app_keys(env).ok_or_else(off)?;
-                self.token_call(token, &[
-                    ("client_id", &id), ("client_secret", &secret), ("code", code), ("redirect_uri", &redirect),
-                    ("code_verifier", &verifier), ("grant_type", "authorization_code"),
-                ]).await?
+                self.token_call(
+                    token,
+                    &[
+                        ("client_id", &id),
+                        ("client_secret", &secret),
+                        ("code", code),
+                        ("redirect_uri", &redirect),
+                        ("code_verifier", &verifier),
+                        ("grant_type", "authorization_code"),
+                    ],
+                )
+                .await?
             }
             Auth::Discover => {
                 let server = self.discover(c).await?;
                 let (id, secret) = self.register(c, &server).await?;
                 let mut form = vec![
-                    ("client_id", id.as_str()), ("code", code), ("redirect_uri", redirect.as_str()),
-                    ("code_verifier", verifier.as_str()), ("grant_type", "authorization_code"), ("resource", server.resource.as_str()),
+                    ("client_id", id.as_str()),
+                    ("code", code),
+                    ("redirect_uri", redirect.as_str()),
+                    ("code_verifier", verifier.as_str()),
+                    ("grant_type", "authorization_code"),
+                    ("resource", server.resource.as_str()),
                 ];
                 if let Some(secret) = secret.as_deref() {
                     form.push(("client_secret", secret));
@@ -298,7 +351,14 @@ impl Connectors {
     }
 
     async fn token_call(&self, url: &str, form: &[(&str, &str)]) -> Result<Value> {
-        let response = self.client.post(url).header("accept", "application/json").form(form).send().await.map_err(upstream)?;
+        let response = self
+            .client
+            .post(url)
+            .header("accept", "application/json")
+            .form(form)
+            .send()
+            .await
+            .map_err(upstream)?;
         let status = response.status();
         let body: Value = response.json().await.map_err(upstream)?;
         if !status.is_success() || body.get("error").is_some() {
@@ -323,7 +383,12 @@ impl Connectors {
         .bind(c.id)
         .fetch_optional(&self.db)
         .await?
-        .ok_or_else(|| Error(StatusCode::NOT_FOUND, format!("{} is not connected. The person can connect it in Orbit's Connectors app.", c.name)))?;
+        .ok_or_else(|| {
+            Error(
+                StatusCode::NOT_FOUND,
+                format!("{} is not connected. The person can connect it in Orbit's Connectors app.", c.name),
+            )
+        })?;
         let access = self.open(&row.get::<Vec<u8>, _>("access_token"))?;
         let refresh: Option<Vec<u8>> = row.get("refresh_token");
         if !row.get::<bool, _>("stale") {
@@ -334,12 +399,26 @@ impl Connectors {
         let tokens = match &c.auth {
             Auth::App { token, env, .. } => {
                 let (id, secret) = self.app_keys(env).ok_or_else(off)?;
-                self.token_call(token, &[("client_id", &id), ("client_secret", &secret), ("refresh_token", &refresh), ("grant_type", "refresh_token")]).await?
+                self.token_call(
+                    token,
+                    &[
+                        ("client_id", &id),
+                        ("client_secret", &secret),
+                        ("refresh_token", &refresh),
+                        ("grant_type", "refresh_token"),
+                    ],
+                )
+                .await?
             }
             Auth::Discover => {
                 let server = self.discover(c).await?;
                 let (id, secret) = self.register(c, &server).await?;
-                let mut form = vec![("client_id", id.as_str()), ("refresh_token", refresh.as_str()), ("grant_type", "refresh_token"), ("resource", server.resource.as_str())];
+                let mut form = vec![
+                    ("client_id", id.as_str()),
+                    ("refresh_token", refresh.as_str()),
+                    ("grant_type", "refresh_token"),
+                    ("resource", server.resource.as_str()),
+                ];
                 if let Some(secret) = secret.as_deref() {
                     form.push(("client_secret", secret));
                 }
@@ -365,7 +444,10 @@ impl Connectors {
         let origin = url.origin().ascii_serialization();
         let path = url.path().trim_end_matches('/');
         let mut resource_doc = None;
-        for candidate in [format!("{origin}/.well-known/oauth-protected-resource{path}"), format!("{origin}/.well-known/oauth-protected-resource")] {
+        for candidate in [
+            format!("{origin}/.well-known/oauth-protected-resource{path}"),
+            format!("{origin}/.well-known/oauth-protected-resource"),
+        ] {
             if let Some(doc) = self.get_json(&candidate).await {
                 resource_doc = Some(doc);
                 break;
@@ -508,20 +590,28 @@ impl Connectors {
                             || t["name"].as_str().unwrap_or_default().to_lowercase().contains(&search)
                             || t["description"].as_str().unwrap_or_default().to_lowercase().contains(&search)
                     })
-                    .map(|t| json!({
-                        "name": t["name"], "description": t["description"], "readOnly": read_only(t), "input": t["inputSchema"],
-                    }))
+                    .map(|t| {
+                        json!({
+                            "name": t["name"], "description": t["description"], "readOnly": read_only(t), "input": t["inputSchema"],
+                        })
+                    })
                     .collect();
                 Ok(json!({"connector": c.id, "count": found.len(), "tools": found}))
             }
             "connector_read" | "connector_act" => {
                 let tool = args["tool"].as_str().unwrap_or_default();
-                let spec = tools.iter().find(|t| t["name"] == tool).ok_or_else(|| bad(&format!("{} has no tool {tool}", c.name)))?;
+                let spec = tools
+                    .iter()
+                    .find(|t| t["name"] == tool)
+                    .ok_or_else(|| bad(&format!("{} has no tool {tool}", c.name)))?;
                 if name == "connector_read" && !read_only(spec) {
                     return Err(bad("That tool can change things: use connector_act, which asks the person first"));
                 }
                 tracing::info!(%account, connector = c.id, tool, "connector tool called");
-                let result = session.call(tool, args.get("arguments").cloned().unwrap_or(json!({}))).await.map_err(upstream)?;
+                let result = session
+                    .call(tool, args.get("arguments").cloned().unwrap_or(json!({})))
+                    .await
+                    .map_err(upstream)?;
                 Ok(result)
             }
             _ => Err(Error(StatusCode::NOT_FOUND, "There is no such tool".into())),

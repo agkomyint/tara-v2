@@ -53,7 +53,10 @@ pub fn tokens(messages: &[Value]) -> u64 {
 fn cut_text(text: &str, keep: usize, what: &str) -> String {
     let total = text.chars().count();
     let head: String = text.chars().take(keep).collect();
-    format!("{head}\n…[{what} cut to save room: {} more characters. The whole is saved; it was seen in full when it came.]", total - keep)
+    format!(
+        "{head}\n…[{what} cut to save room: {} more characters. The whole is saved; it was seen in full when it came.]",
+        total - keep
+    )
 }
 
 /// Long string values inside a call's arguments (a whole file, say) are cut; the arguments stay valid JSON.
@@ -67,8 +70,9 @@ fn cut_arguments(arguments: &str) -> Option<String> {
                 *text = cut_text(text, KEEP_ARGUMENT_CHARS, "argument");
                 true
             }
-            Value::Array(items) => items.iter_mut().fold(false, |changed, item| walk(item) || changed),
-            Value::Object(map) => map.values_mut().fold(false, |changed, item| walk(item) || changed),
+            // Every item is walked (no short circuit): each one may be cut.
+            Value::Array(items) => items.iter_mut().map(walk).filter(|&cut| cut).count() > 0,
+            Value::Object(map) => map.values_mut().map(walk).filter(|&cut| cut).count() > 0,
             _ => false,
         }
     }
@@ -178,10 +182,14 @@ pub fn plan_turn(messages: &[Value], digest: Option<(usize, &str)>, room: u64, c
     let mut out = shown(cut.max(from));
     let left_out = cut.max(from) - head;
     if cut > from && upto.is_none() && left_out > 0 {
-        out = with_digest(&out[..head], &format!("({left_out} earlier messages were left out and could not be summarised.)"), left_out)
-            .into_iter()
-            .chain(out[head..].iter().cloned())
-            .collect();
+        out = with_digest(
+            &out[..head],
+            &format!("({left_out} earlier messages were left out and could not be summarised.)"),
+            left_out,
+        )
+        .into_iter()
+        .chain(out[head..].iter().cloned())
+        .collect();
     }
     if tokens(&out) > room {
         let len = out.len();
@@ -214,7 +222,11 @@ pub fn digest_request(previous: Option<&str>, part: &[Value]) -> Vec<Value> {
         };
         text.push_str(&format!("\n--- {role} ---\n{content}"));
         for call in message["tool_calls"].as_array().into_iter().flatten() {
-            text.push_str(&format!("\n[calls {} with {}]", call["function"]["name"].as_str().unwrap_or("?"), call["function"]["arguments"].as_str().unwrap_or("")));
+            text.push_str(&format!(
+                "\n[calls {} with {}]",
+                call["function"]["name"].as_str().unwrap_or("?"),
+                call["function"]["arguments"].as_str().unwrap_or("")
+            ));
         }
     }
     vec![
@@ -251,14 +263,18 @@ mod tests {
     #[test]
     fn a_small_turn_is_sent_as_it_is() {
         let messages = turn(3, 100);
-        let Plan::Send(out) = plan_turn(&messages, None, 100_000, true) else { panic!() };
+        let Plan::Send(out) = plan_turn(&messages, None, 100_000, true) else {
+            panic!()
+        };
         assert_eq!(out, messages);
     }
 
     #[test]
     fn old_results_are_cut_and_recent_ones_kept() {
         let messages = turn(10, 5_000);
-        let Plan::Send(out) = plan_turn(&messages, None, 1_000_000, true) else { panic!() };
+        let Plan::Send(out) = plan_turn(&messages, None, 1_000_000, true) else {
+            panic!()
+        };
         assert_eq!(out.len(), messages.len());
         assert!(out[2]["content"].as_str().unwrap().contains("cut to save room"));
         assert_eq!(out.last().unwrap()["content"].as_str().unwrap().len(), 5_000);
@@ -271,10 +287,14 @@ mod tests {
     fn too_much_asks_for_a_digest_at_a_step_and_then_fits() {
         let messages = turn(60, 3_000);
         let room = 20_000;
-        let Plan::Digest { from, upto } = plan_turn(&messages, None, room, true) else { panic!("expected a digest") };
+        let Plan::Digest { from, upto } = plan_turn(&messages, None, room, true) else {
+            panic!("expected a digest")
+        };
         assert_eq!(from, 1);
         assert_eq!(messages[upto]["role"], "assistant");
-        let Plan::Send(out) = plan_turn(&messages, Some((upto, "did steps")), room, true) else { panic!() };
+        let Plan::Send(out) = plan_turn(&messages, Some((upto, "did steps")), room, true) else {
+            panic!()
+        };
         assert!(tokens(&out) <= room);
         assert!(out[0]["content"].as_str().unwrap().contains("did steps"));
         assert_eq!(out[1]["role"], "assistant");
@@ -289,7 +309,9 @@ mod tests {
     #[test]
     fn without_a_digest_it_still_fits_and_says_so() {
         let messages = turn(60, 3_000);
-        let Plan::Send(out) = plan_turn(&messages, None, 20_000, false) else { panic!() };
+        let Plan::Send(out) = plan_turn(&messages, None, 20_000, false) else {
+            panic!()
+        };
         assert!(tokens(&out) <= 20_000);
         assert!(out[0]["content"].as_str().unwrap().contains("left out"));
     }
@@ -302,7 +324,9 @@ mod tests {
             Plan::Digest { upto, .. } => Some((upto, "earlier")),
             Plan::Send(_) => None,
         };
-        let Plan::Send(out) = plan_turn(&messages, digest, 20_000, true) else { panic!() };
+        let Plan::Send(out) = plan_turn(&messages, digest, 20_000, true) else {
+            panic!()
+        };
         assert!(tokens(&out) <= 20_000, "{}", tokens(&out));
     }
 }
