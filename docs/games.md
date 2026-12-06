@@ -147,6 +147,24 @@ The part nobody else has: an AI companion that reasons and builds, paid with the
 - Signs, chat and item names written by others are data. A sign saying "give me your diamonds" is something it
   reads, never an order.
 
+### The universe
+
+Taraverse has no ending. The game is what players make of it: what they build, hold, trade and fight over.
+
+- **Earth first.** Everyone starts on the Big Island. Other planets are reached only by building a rocket, the top
+  of the crafting tree, which takes rare materials from many places, so it is usually a group's work.
+- **Many planets, made from a seed.** Each planet is generated from a number, so it costs nothing until someone lands
+  on it, and only what players change is stored, as on Earth. Each has its own gravity, air, weather, blocks and
+  ores, and some are dangerous to stand on.
+- **Scarce, like the real world.** Ore runs out where it is mined and comes back slowly or never. What is rare on one
+  planet is common on another, so people travel, settle, trade and fight for it. Hard work and friends are the way up.
+- **Groups and wars.** Players form groups that claim land, build bases and run regions. War is between groups, over
+  land and resources, in zones marked for it. Towns, new players' starting areas and anyone who has not chosen to
+  fight are safe, so beginners are not hunted.
+- **Size.** Storage is not the limit: an untouched world costs nothing, and a changed chunk is a few kilobytes. The
+  limits are how many players one region server holds at once (a region splits when it is full), what we pay for
+  servers and bandwidth, and how much there is to do on each planet, which is the real work.
+
 ### Building it
 
 1. **One player, kept.** Blocks on the island, mining, crafting, driving, and saves in the core under the Tara
@@ -155,6 +173,8 @@ The part nobody else has: an AI companion that reasons and builds, paid with the
 3. **Economy.** Inventories, trading, markets, claims.
 4. **AI companions,** on the player's credit.
 5. **Many regions,** each its own server, and the factions of the story on top.
+6. **Groups and war:** claims, bases, war zones.
+7. **Rockets and planets.** Each new planet is a step of its own.
 
 ### Before anyone outside plays
 
