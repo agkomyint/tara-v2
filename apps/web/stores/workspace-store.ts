@@ -94,6 +94,9 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
   let watcher: { id: string; controller: AbortController } | null = null;
   const sending = new Map<string, Promise<string | null>>();
   const fetching = new Set<string>();
+  // The reply each chat is following: the words on screen, and how to drop them once a read brings them saved
+  // (a read can land before the stream says the step ended, and both would show).
+  const followed = new Map<string, { turn: string; words: () => string; drop: () => void }>();
   // The newest few chats are read once the list arrives, when the browser has nothing else to do.
   let warmed = false;
   const idle = (run: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 2000 }) : setTimeout(run, 300));
@@ -107,6 +110,14 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
     async function load(id: string, signal?: AbortSignal, live?: Live) {
       const view = await api.read(id, signal);
       if (signal?.aborted) return view;
+      const following = followed.get(id);
+      const words = following?.words().trim();
+      const saved = following && view.messages.findLast((message) => message.turn === following.turn && message.role === "assistant");
+      if (!live && following && words && saved && saved.text.trim().startsWith(words)) {
+        // The words being streamed are saved now; showing both would put the answer on screen twice.
+        following.drop();
+        live = { text: "", reasoning: "", steps: [] };
+      }
       set({ chats: { ...get().chats, [id]: view }, missing: { ...get().missing, [id]: false }, ...(live ? { live: { ...get().live, [id]: live } } : {}) });
       patch(id, { title: view.title, working: isWorking(view), asking: view.turns.some(isAsking) });
       return view;
@@ -139,6 +150,8 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         }
       };
       show(empty, true);
+      const following = { turn, words: () => live.text, drop: () => { cancel(); live = empty; } };
+      followed.set(id, following);
       // The stream can go quiet without ending (a stalled SSE connection delivers nothing),
       // so a reply being made is read again now and then: anything finished shows up regardless.
       let lastRunningRead = 0;
@@ -186,6 +199,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
       } finally {
         cancel();
         clearInterval(timer);
+        if (followed.get(id) === following) followed.delete(id);
       }
     }
 
