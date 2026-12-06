@@ -35,14 +35,28 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
   const [editing, setEditing] = useState(false);
   const [searching, setSearching] = useState(false);
   // A long press on a phone starts editing the Dock, as on an iPhone home screen; the tap that ends it opens nothing.
-  const press = useRef<{ timer: number; fired: boolean } | null>(null);
+  // A finger that moves is scrolling, not pressing: moving 10px or any scroll lets go of the press.
+  const press = useRef<{ timer: number; fired: boolean; x: number; y: number; stop: () => void } | null>(null);
+  const endPress = () => {
+    const held = press.current;
+    if (!held) return;
+    window.clearTimeout(held.timer);
+    held.stop();
+    if (!held.fired) press.current = null;
+  };
   const startPress = (event: ReactPointerEvent) => {
     if (event.pointerType === "mouse") return;
-    const held = { fired: false, timer: 0 };
-    held.timer = window.setTimeout(() => { held.fired = true; setEditing(true); navigator.vibrate?.(10); }, 450);
+    endPress();
+    const scrolled = () => endPress();
+    document.addEventListener("scroll", scrolled, { capture: true, passive: true });
+    const held = { fired: false, timer: 0, x: event.clientX, y: event.clientY, stop: () => document.removeEventListener("scroll", scrolled, { capture: true }) };
+    held.timer = window.setTimeout(() => { held.fired = true; held.stop(); setEditing(true); navigator.vibrate?.(10); }, 450);
     press.current = held;
   };
-  const endPress = () => { if (press.current) window.clearTimeout(press.current.timer); };
+  const movePress = (event: ReactPointerEvent) => {
+    const held = press.current;
+    if (held && !held.fired && Math.hypot(event.clientX - held.x, event.clientY - held.y) > 10) endPress();
+  };
   const pathname = usePathname();
   const prefs = useOrbitPrefs();
   const named = prefs.names === "shown";
@@ -74,7 +88,7 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
     // A right-click, or a long press on a phone, pins and unpins, as on a Mac.
     const onContextMenu = pinnable ? (event: MouseEvent) => { event.preventDefault(); if (!press.current && !full) togglePin(app); } : undefined;
     return <li key={app} className="group relative flex justify-center">
-      <button type="button" title={named ? note : name} onContextMenu={onContextMenu} onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress} aria-label={`${name}${isLocked ? ", needs an account" : ""}${fresh ? ", something new" : ""}${running ? ", open" : ""}`} onClick={() => {
+      <button type="button" title={named ? note : name} onContextMenu={onContextMenu} onPointerDown={startPress} onPointerMove={movePress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress} aria-label={`${name}${isLocked ? ", needs an account" : ""}${fresh ? ", something new" : ""}${running ? ", open" : ""}`} onClick={() => {
         if (press.current?.fired) { press.current = null; return; }
         if (!editing) onLaunch(app);
       }} className={`flex w-20 touch-manipulation flex-col items-center gap-1.5 rounded-xl py-1 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring ${editing && pinnable ? "motion-safe:animate-[orbit-wiggle_0.3s_ease-in-out_infinite_alternate]" : ""}`}>

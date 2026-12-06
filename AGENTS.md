@@ -103,6 +103,9 @@ be saved (`crates/artifacts/src/rules.rs`); the web only runs it, in a frame wit
 never deleted. Tara's tools for them are in `crates/artifacts/src/tools.rs`; routes are `/v1/artifacts`, signed-in
 session only. The client is `createTaraArtifacts` in `packages/sdk`.
 
+- Every app follows "Screens on every size" in `docs/orbit.md`: its header is an `AppBar` (path, views, a few
+  buttons, ⋯), Orbit adds closing to ⋯ on small screens, layout follows the panel's size (container queries), and
+  touch targets are at least 40px.
 - Settings changes Orbit only, never the rest of Tara: wallpaper and its dimming, accent colour, icon style, shape and size, text size, app names, spacing, rail size, and the apps kept in the Dock
   (`lib/orbit/prefs.ts`). It is saved in the browser. Online wallpapers come from Openverse, asked by the browser itself
   (no key; `lib/orbit/openverse.ts`), and keep their credit line wherever they show. Gap: it does not follow an account

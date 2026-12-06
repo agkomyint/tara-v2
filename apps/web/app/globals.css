@@ -871,8 +871,12 @@ body.tara-dashboard-shell {
 /* Orbit's header. A path stands in for the app's name; with little room it is ‹ and the item, views below. */
 [data-orbit-header]:has([data-orbit-path]) > h2,
 [data-orbit-header]:has([data-orbit-path]) .orbit-switcher-name { display: none; }
-.orbit-header-slot:has(.orbit-views) { flex-wrap: wrap; }
 .orbit-views { order: 1; width: 100%; }
+/* Fingers need bigger targets than a pointer: header buttons are at least 40px on touch screens. */
+@media (pointer: coarse) {
+  [data-orbit-header] [data-slot="button"] { min-height: 2.5rem; }
+  [data-orbit-header] [data-slot="button"]:has(> svg:only-child) { min-width: 2.5rem; }
+}
 .orbit-crumb-before { display: none; }
 @container (min-width: 28rem) {
   .orbit-views { order: 0; width: auto; }

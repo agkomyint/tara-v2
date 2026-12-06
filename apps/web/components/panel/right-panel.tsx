@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { X } from "lucide-react";
+import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ChevronsDown, X, XCircle } from "lucide-react";
+
+import { MoreMenu, OrbitMenu, type AppAction } from "@/components/panel/app-bar";
 
 import { FULL } from "@/components/panel/add-pictures";
 import { ArtifactsApp } from "@/components/panel/artifacts-app";
@@ -27,7 +29,6 @@ import { CreditLine } from "@/components/panel/photo-credit";
 import { PicturesApp } from "@/components/panel/pictures-app";
 import { SettingsApp } from "@/components/panel/settings-app";
 import { SpacesApp } from "@/components/panel/spaces-app";
-import { Button } from "@/components/ui/button";
 import { ACTION_APPS, ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
 import { stopLinux } from "@/lib/orbit/linux";
 import { useOrbitPrefs, VEILS } from "@/lib/orbit/prefs";
@@ -78,6 +79,20 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     if (tabs.includes("linux")) stopLinux();
     closeAll();
   };
+  // How many AppBars are drawn in the header now: with none, Orbit draws its own ⋯ for its actions.
+  const [claims, setClaims] = useState(0);
+  const claim = useCallback(() => {
+    setClaims((count) => count + 1);
+    return () => setClaims((count) => count - 1);
+  }, []);
+  const items = useMemo<AppAction[]>(() => [
+    ...(active ? [{ label: `Close ${ORBIT_APPS[active].name}`, icon: X, onSelect: () => close(active) }] : []),
+    ...(tabs.length > 1 || (tabs.length && !active) ? [{ label: "Close all apps", icon: XCircle, onSelect: closeEvery }] : []),
+    { label: "Hide Orbit", icon: ChevronsDown, onSelect: () => setOpen(false, false) },
+  // close and closeEvery only read the store's functions.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [active, tabs, setOpen]);
+  const orbitMenu = useMemo(() => ({ items, claim }), [items, claim]);
   const dock = { tabs, active, unseen, onLaunch: launch, onHome: home, onCloseAll: closeEvery };
 
   const setLayout = (next: Layout) => {
@@ -142,7 +157,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     window.addEventListener("pointercancel", end);
   };
 
-  return <>
+  return <OrbitMenu.Provider value={orbitMenu}>
   <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
   <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg max-lg:motion-safe:animate-in max-lg:motion-safe:slide-in-from-bottom lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
     <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
@@ -166,12 +181,14 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     <div className="flex min-h-0 flex-1">
       <OrbitRail {...dock} side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {/* The shown app's header: its name, then its main buttons and menu. Orbit's own controls are in the rail. */}
-        <div data-orbit-header className="relative flex min-h-12 shrink-0 items-center gap-1 px-3 py-1">
+        {/* The shown app's header: its name, then its main buttons and menu. Orbit's own controls are in the rail, and
+            on small screens at the end of the ⋯ menu. One row that wraps: views drop to a full row of their own. */}
+        <div data-orbit-header className="@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-3 py-1">
           {tabs.length ? <OrbitSwitcher {...dock} /> : null}
           <h2 className={`min-w-0 truncate text-base font-semibold ${tabs.length ? "hidden lg:block" : ""}`}>{active ? ORBIT_APPS[active].name : "Orbit"}</h2>
-          {active ? <Button type="button" size="icon-xs" variant="ghost" className="lg:hidden" aria-label={`Close ${ORBIT_APPS[active].name}`} onClick={() => close(active)}><X className="size-3.5" aria-hidden="true" /></Button> : null}
-          <div ref={setBar} className="orbit-header-slot @container flex min-w-0 flex-1 items-center gap-1" />
+          {/* contents: what an app puts here flows in the header's own row, so its views can take the full width. */}
+          <div ref={setBar} className="orbit-header-slot contents" />
+          {claims ? null : <div className="ml-auto lg:hidden"><MoreMenu menu={[]} orbit={items} /></div>}
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {active ? null : <div className={`relative flex min-h-0 flex-1 flex-col bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined}>
@@ -207,5 +224,5 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
       </div>
     </div>
   </aside>
-  </>;
+  </OrbitMenu.Provider>;
 }

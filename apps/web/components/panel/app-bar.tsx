@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Ellipsis, type LucideIcon } from "lucide-react";
 
@@ -8,6 +8,33 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type AppAction = { label: string; icon: LucideIcon; onSelect: () => void; disabled?: boolean; separated?: boolean };
+
+/**
+ * Orbit's own actions (close this app, close all, hide Orbit). On a small screen they go at the end of the shown
+ * app's ⋯, so the header holds one menu; Orbit draws its own ⋯ only for an app with no `AppBar` (`claim`).
+ */
+export const OrbitMenu = createContext<{ items: AppAction[]; claim: () => () => void }>({ items: [], claim: () => () => {} });
+
+function MenuItems({ items, className }: { items: AppAction[]; className?: string }) {
+  return items.map(({ label, icon: ItemIcon, onSelect, disabled, separated }) => <Fragment key={label}>
+    {separated ? <DropdownMenuSeparator className={className} /> : null}
+    <DropdownMenuItem className={className} disabled={disabled} onClick={onSelect}><ItemIcon aria-hidden="true" />{label}</DropdownMenuItem>
+  </Fragment>);
+}
+
+/** A ⋯ menu: the app's actions, then Orbit's on small screens. Hidden on wide screens when only Orbit's are left. */
+export function MoreMenu({ menu, orbit }: { menu: AppAction[]; orbit: AppAction[] }) {
+  if (!menu.length && !orbit.length) return null;
+  return <DropdownMenu>
+    <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" className={menu.length ? "" : "lg:hidden"} aria-label="More actions" title="More actions" />}>
+      <Ellipsis aria-hidden="true" />
+    </DropdownMenuTrigger>
+    <DropdownMenuContent>
+      <MenuItems items={menu} />
+      <MenuItems items={orbit.map((item, at) => ({ ...item, separated: at === 0 && menu.length > 0 }))} className="lg:hidden" />
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
 
 /** One step of where the person is. Every step but the last can be gone back to. */
 export type Crumb = { label: string; onSelect?: () => void };
@@ -21,6 +48,9 @@ export type AppViews<T extends string> = { value: T; options: readonly (readonly
  * `slot` is null while the app is not the one shown. The slot is a size container.
  */
 export function AppBar<T extends string>({ slot, crumbs, views, menu, children }: { slot: HTMLElement | null; crumbs?: Crumb[]; views?: AppViews<T>; menu: AppAction[]; children?: ReactNode }) {
+  const orbit = useContext(OrbitMenu);
+  const { claim } = orbit;
+  useEffect(() => (slot ? claim() : undefined), [slot, claim]);
   if (!slot) return null;
   const here = crumbs?.at(-1);
   const before = crumbs?.at(-2);
@@ -37,16 +67,6 @@ export function AppBar<T extends string>({ slot, crumbs, views, menu, children }
       {views.options.map(([id, label]) => <Button key={id} type="button" size="xs" variant={views.value === id ? "secondary" : "ghost"} aria-pressed={views.value === id} onClick={() => views.onChange(id)}>{label}</Button>)}
     </div> : null}
     <div className="ml-auto flex items-center gap-1">{children}</div>
-    {menu.length ? <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label="More actions" title="More actions" />}>
-        <Ellipsis aria-hidden="true" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        {menu.map(({ label, icon: ItemIcon, onSelect, disabled, separated }) => <Fragment key={label}>
-          {separated ? <DropdownMenuSeparator /> : null}
-          <DropdownMenuItem disabled={disabled} onClick={onSelect}><ItemIcon aria-hidden="true" />{label}</DropdownMenuItem>
-        </Fragment>)}
-      </DropdownMenuContent>
-    </DropdownMenu> : null}
+    <MoreMenu menu={menu} orbit={orbit.items} />
   </>, slot);
 }

@@ -54,6 +54,29 @@ view holds. A saved view naming an unknown app drops it.
 - Two kinds: **our apps**, trusted; **community apps**, shut in like artifacts, with no access to a person's data
   until they allow it.
 
+## Screens on every size
+
+Every Orbit app follows these rules, so a new one fits a phone without its own fixes.
+
+- **The header is Orbit's, not the app's.** An app describes its header with `AppBar`
+  (`apps/web/components/panel/app-bar.tsx`): `crumbs` (where the person is), `views` (two to four ways of seeing
+  it), `children` (one or two buttons used too often to hide) and `menu` (everything else, behind ⋯). It never draws
+  its own top bar, back button or close button.
+- **Narrow (under 28rem of header):** the path is ‹ and the item, and the views take a full row of their own below.
+  Wide: the whole path and the views share one row (`globals.css`, "Orbit's header").
+- **Closing lives in ⋯.** On small screens Orbit adds Close (this app), Close all apps and Hide Orbit at the end of
+  the app's ⋯; an app with no `AppBar` gets an Orbit-only ⋯. Wide screens close from the rail. The sheet's handle
+  also hides Orbit (tap or pull down).
+- **Size by the panel, not the window.** Orbit is a sheet on phones and a resizable column on wide screens, so a
+  window breakpoint says little about the room an app has. Use container queries (`@container`, `@sm:` …) for layout
+  inside an app; `lg:` only for what differs between sheet and column.
+- **Touch:** tap targets at least 40px on a touch screen (header buttons get this from `globals.css`; size
+  others so), nothing that works only on hover, text 14px or larger, no sideways scrolling but code and tables.
+- **Toolbars wrap; they do not cut words.** Labels a person needs (a name, a choice) wrap to a new row before they are
+  truncated. Truncate only titles that are also shown in full elsewhere.
+- **Panels scroll with `ScrollArea`**, and a long list keeps its main action reachable without scrolling to the end.
+- Artifacts get the same rules in Tara's brief for them (`crates/artifacts/src/tools.rs`): 375px wide first.
+
 ## Artifacts and Projects
 
 | | Artifact | Project |

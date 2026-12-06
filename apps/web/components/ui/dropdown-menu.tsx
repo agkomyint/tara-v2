@@ -27,8 +27,8 @@ function DropdownMenuRadioTile({ className, ...props }: Menu.RadioItem.Props) {
   return <Menu.RadioItem closeOnClick data-slot="dropdown-menu-radio-tile" className={cn("grid size-8 cursor-default place-items-center rounded-md outline-none data-[checked]:bg-muted data-[highlighted]:ring-2 data-[highlighted]:ring-ring", className)} {...props} />;
 }
 
-function DropdownMenuSeparator() {
-  return <Menu.Separator className="my-1 h-px bg-border" />;
+function DropdownMenuSeparator({ className = "" }: { className?: string }) {
+  return <Menu.Separator className={`my-1 h-px bg-border ${className}`} />;
 }
 
 export { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioTile, DropdownMenuSeparator, DropdownMenuTrigger };
