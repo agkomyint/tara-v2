@@ -86,6 +86,8 @@ jobs:
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # to compare with the commit the cache was built from
       # A key per run, restored from the newest one before it: a cache is never updated in place, so one key
       # would keep its first, half-built contents forever. Saved from main only; pull requests read main's.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -99,11 +101,24 @@ jobs:
           restore-keys: |
             rust-lint-${{ hashFiles('Cargo.lock') }}-
             rust-lint-
+      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. Files the cached
+      # build already saw are dated in the past; only those changed since its commit look new, and their crates rebuild.
+      - name: Date files for the cached build
+        run: |
+          git ls-files -z | xargs -0 touch -d 2000-01-01
+          base=$(cat target/.commit 2>/dev/null || true)
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git diff -z --name-only "$base" HEAD | xargs -0 -r touch
+          else
+            git ls-files -z | xargs -0 touch
+          fi
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
       # A cold cache cannot build in 2 minutes. Stopping early fails the job but leaves time to save what was built,
       # so the next run starts further on; once the cache is warm this finishes well inside the limit.
       - run: timeout 75 cargo clippy --all-targets --locked -- -D warnings
+      - if: always() && github.event_name != 'pull_request'
+        run: mkdir -p target && git rev-parse HEAD > target/.commit
       - if: always() && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -135,6 +150,8 @@ jobs:
       TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # to compare with the commit the cache was built from
       # A key per run, restored from the newest one before it: a cache is never updated in place, so one key
       # would keep its first, half-built contents forever. Saved from main only; pull requests read main's.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -148,9 +165,22 @@ jobs:
           restore-keys: |
             rust-test-${{ hashFiles('Cargo.lock') }}-
             rust-test-
+      # A checkout makes every file look new, so Cargo would rebuild all of our crates each run. Files the cached
+      # build already saw are dated in the past; only those changed since its commit look new, and their crates rebuild.
+      - name: Date files for the cached build
+        run: |
+          git ls-files -z | xargs -0 touch -d 2000-01-01
+          base=$(cat target/.commit 2>/dev/null || true)
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            git diff -z --name-only "$base" HEAD | xargs -0 -r touch
+          else
+            git ls-files -z | xargs -0 touch
+          fi
       # Built first under its own limit, for the same reason as clippy above (the containers take 15 seconds).
       - run: timeout 60 cargo test --locked --no-run
       - run: cargo test --locked
+      - if: always() && github.event_name != 'pull_request'
+        run: mkdir -p target && git rev-parse HEAD > target/.commit
       - if: always() && github.event_name != 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
