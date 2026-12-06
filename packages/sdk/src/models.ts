@@ -1,5 +1,5 @@
 /** Every kind of model the core serves, and one call for each kind that is not a chat. Billed from the account's credit. */
-import type { TaraChatOptions } from "./chat";
+import type { ChatEffort, TaraChatOptions } from "./chat";
 import { TaraError } from "./index";
 
 export type ModelKind = "chat" | "embedding" | "rerank" | "image" | "speech" | "search";
@@ -7,7 +7,8 @@ export type ModelKind = "chat" | "embedding" | "rerank" | "image" | "speech" | "
 export type ModelPricing =
   | { per: "million"; unit: string; input_usd: string; output_usd: string }
   | { per: "request"; unit: string; usd: string };
-export type ModelCard = { id: string; owned_by: string; kind: ModelKind; pricing: ModelPricing; voices?: string[] };
+/** `efforts` (chat models): the `reasoning_effort` levels the model is known to honour. Empty: it has no thinking switch. */
+export type ModelCard = { id: string; owned_by: string; kind: ModelKind; pricing: ModelPricing; voices?: string[]; efforts?: ChatEffort[] };
 export type SearchAnswer = {
   results: { title: string | null; url: string | null; content: string | null }[];
   /** Wallet units: 1000 = $1. */

@@ -1,0 +1,53 @@
+---
+title: Terminal quick start
+description: Sign in from the terminal, hand Tara a job and run an app action.
+---
+
+The `tara` command gives you TaraSpace in a terminal. Jobs run on our servers, so you can close the terminal and
+check later.
+
+<Steps>
+<Step>
+### Sign in
+
+Point `tara` at your TaraSpace address, then sign in:
+
+```sh
+export TARA_API_URL="https://<your TaraSpace address>"
+tara login
+```
+
+It prints a link and a code. Open the link, check the code matches, and approve. `tara whoami` shows who is signed in.
+</Step>
+<Step>
+### Hand Tara a job
+
+```sh
+tara do "summarise this week's news on solar power and save it as a note" --watch
+```
+
+`--watch` prints each step as it happens. Without it, the command returns at once with the id to check later.
+</Step>
+<Step>
+### Check on it
+
+```sh
+tara status            # your recent chats and jobs
+tara status <chat-id>  # one of them, in full
+```
+
+If Tara needs your yes or has a question, the job shows **needs you**. Answer it on the web; the terminal cannot
+answer yet.
+</Step>
+<Step>
+### Run an app action yourself
+
+```sh
+tara apps                   # every app
+tara apps notes             # what Notes can do
+tara notes list             # run one action
+```
+</Step>
+</Steps>
+
+Every command is in the [CLI reference](/docs/reference/cli).

@@ -1,7 +1,45 @@
+import { join } from "node:path";
 import type { NextConfig } from "next";
+import { createMDX } from 'fumadocs-mdx/next';
+
+// Where each address of the old docs went. `:path*` keeps whatever followed.
+const DOCS_MOVES: [string, string][] = [
+  ["guide/quick-start", "overview/quick-start"],
+  ["guide/chat", "concepts/chat"],
+  ["guide/how-it-works", "concepts"],
+  ["guide/:path*", "overview"],
+  ["billing/:path*", "concepts/credit"],
+  ["build/api", "build/models-api"],
+  ["cookbook/limits", "reference/limits"],
+  ["cookbook/rules", "concepts/safety"],
+  ["cookbook/support", "apps/help"],
+  ["interface/cli/:path*", "interfaces/terminal"],
+  ["interface/web/:path*", "interfaces/web"],
+  ["interface/desktop", "interfaces/desktop"],
+  ["interface/:path*", "interfaces"],
+  ["orbit/api", "build/apps-api"],
+  ["orbit/tools", "build/apps-api"],
+  ["orbit/artifacts", "apps/workspace"],
+  ["orbit/apps/:path*", "apps"],
+  ["orbit/:path*", "concepts/orbit"],
+  ["provider/:path*", "providers/:path*"],
+  ["web/:path*", "interfaces/web"],
+  ["cli/:path*", "interfaces/terminal"],
+  ["clients/:path*", "interfaces"],
+  ["resources/:path*", "cookbook"],
+  ["mcp/:path*", "build/mcp"],
+  ["api/:path*", "build/models-api"],
+];
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Docker images (deploy/web.Dockerfile) run the standalone server; traced from the repository root, so the SDK comes along.
+  ...(process.env.NEXT_STANDALONE ? { output: "standalone" as const, outputFileTracingRoot: join(import.meta.dirname, "../..") } : {}),
+  // Next's gzip holds a proxied event stream back until it ends, ignoring `no-transform`, so a reply arrived
+  // all at once (measured: 2 reads with gzip, 23 without). Vercel's edge compresses pages and passes streams through.
+  compress: false,
+  // `next dev` only: lets a phone on the home network open the development server.
+  allowedDevOrigins: ["192.168.*.*"],
   // A slow model must not be cut off by the pass-through. Next's default is 30 seconds; the core gives up at 180.
   experimental: { proxyTimeout: 180_000 },
   turbopack: {
@@ -19,9 +57,17 @@ const nextConfig: NextConfig = {
     const core = process.env.CORE_URL ?? "http://127.0.0.1:4870";
     return [
       { source: "/api/auth/:path*", destination: `${api}/api/auth/:path*` },
+      // Tara MCP: the core is the server, the auth service signs agents in.
+      { source: "/mcp", destination: `${core}/mcp` },
+      { source: "/.well-known/oauth-protected-resource", destination: `${core}/.well-known/oauth-protected-resource` },
+      { source: "/.well-known/oauth-protected-resource/mcp", destination: `${core}/.well-known/oauth-protected-resource/mcp` },
+      { source: "/.well-known/oauth-authorization-server/api/auth", destination: `${api}/.well-known/oauth-authorization-server/api/auth` },
+      { source: "/.well-known/openid-configuration/api/auth", destination: `${api}/.well-known/openid-configuration/api/auth` },
       { source: "/v1/:path(models|wallet|keys|chat/completions|embeddings|rerank|images|audio/speech|search)", destination: `${core}/v1/:path` },
       { source: "/v1/keys/:id", destination: `${core}/v1/keys/:id` },
       { source: "/v1/chats", destination: `${core}/v1/chats` },
+      { source: "/v1/chat-style", destination: `${core}/v1/chat-style` },
+      { source: "/v1/chat-gateway", destination: `${core}/v1/chat-gateway` },
       { source: "/v1/chats/:path*", destination: `${core}/v1/chats/:path*` },
       { source: "/v1/turns/:path*", destination: `${core}/v1/turns/:path*` },
       { source: "/v1/artifacts", destination: `${core}/v1/artifacts` },
@@ -31,10 +77,22 @@ const nextConfig: NextConfig = {
       { source: "/v1/live", destination: `${core}/v1/live` },
       { source: "/v1/apps", destination: `${core}/v1/apps` },
       { source: "/v1/apps/:path*", destination: `${core}/v1/apps/:path*` },
+      { source: "/v1/connectors", destination: `${core}/v1/connectors` },
+      { source: "/v1/secrets", destination: `${core}/v1/secrets` },
+      { source: "/v1/secrets/:path*", destination: `${core}/v1/secrets/:path*` },
+      { source: "/v1/connectors/:path*", destination: `${core}/v1/connectors/:path*` },
       { source: "/v1/spaces", destination: `${core}/v1/spaces` },
       { source: "/v1/spaces/:path*", destination: `${core}/v1/spaces/:path*` },
+      { source: "/v1/meet/:path*", destination: `${core}/v1/meet/:path*` },
+      { source: "/v1/gather/:path*", destination: `${core}/v1/gather/:path*` },
       { source: "/v1/:path((?!admin).*)", destination: `${api}/v1/:path` },
     ];
+  },
+  // Old docs addresses, kept working after the docs were rewritten. The most specific comes first.
+  async redirects() {
+    return ["", "/my", "/th"].flatMap((lang) =>
+      DOCS_MOVES.map(([from, to]) => ({ source: `${lang}/docs/${from}`, destination: `${lang}/docs/${to}`, permanent: false })),
+    );
   },
   async headers() {
     return [
@@ -45,7 +103,7 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
+          { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
         ],
       },
@@ -55,4 +113,6 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@tara/sdk"],
 };
 
-export default nextConfig;
+const withMDX = createMDX();
+
+export default withMDX(nextConfig);

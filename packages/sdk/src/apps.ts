@@ -2,8 +2,8 @@
 import type { TaraChatOptions } from "./chat";
 import { TaraError } from "./index";
 
-/** What a screen opens after an action: an Orbit app and the thing in it. */
-export type ActionShow = { app: string; id: string };
+/** What a screen opens after an action: an Orbit app and the thing in it. `action` is set when opening or closing is all that was asked. */
+export type ActionShow = { app: string; id: string; action?: "open" | "close" };
 export type AppAction = {
   name: string;
   description: string;

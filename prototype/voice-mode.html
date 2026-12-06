@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Voice mode — HTML prototype (no app code)</title>
+<style>
+  :root {
+    --background: #17110f;
+    --foreground: #f4eae0;
+    --card: #241a16;
+    --muted: #241a16;
+    --muted-foreground: #b5a394;
+    --accent: #f0a272;
+    --accent-foreground: #2a140b;
+    --border: #46362d;
+    --destructive: #f27b7b;
+    --radius: 0.5rem;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 1rem;
+  }
+  .wrap { width: 100%; max-width: 48rem; }
+  h1 { text-align: center; font-weight: 400; font-size: 1.5rem; margin: 0 0 1.5rem; }
+  .composer {
+    background: color-mix(in srgb, var(--card) 85%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-radius: 1rem;
+    padding: 0.5rem;
+    backdrop-filter: blur(12px);
+  }
+  .composer.listening { border-color: color-mix(in srgb, var(--destructive) 60%, transparent); }
+  textarea {
+    width: 100%;
+    min-height: 2.5rem;
+    resize: none;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--foreground);
+    font-size: 1rem;
+    line-height: 1.5;
+    padding: 0.5rem 0.75rem;
+    font-family: inherit;
+  }
+  .row { display: flex; align-items: center; justify-content: flex-end; gap: 0.25rem; padding: 0 0.25rem; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-radius: 0.65rem;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+    background: transparent;
+  }
+  .iconbtn {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    border: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+  }
+  .iconbtn:hover { background: var(--muted); color: var(--foreground); }
+  .iconbtn.send { background: var(--accent); color: var(--accent-foreground); }
+  .iconbtn.mic-on { background: color-mix(in srgb, var(--destructive) 15%, transparent); color: var(--destructive); }
+  /* Listening strip: equalizer bars + timer */
+  .listenbar {
+    display: none;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.15rem 0.75rem 0.45rem;
+    font-size: 0.8rem;
+    color: var(--destructive);
+  }
+  .composer.listening .listenbar { display: flex; }
+  .eq { display: inline-flex; align-items: flex-end; gap: 2.5px; height: 18px; }
+  .eq span { width: 3px; border-radius: 2px; background: var(--destructive); animation: eq 0.9s ease-in-out infinite; }
+  .eq span:nth-child(1) { height: 40%; animation-delay: 0s; }
+  .eq span:nth-child(2) { height: 90%; animation-delay: 0.15s; }
+  .eq span:nth-child(3) { height: 60%; animation-delay: 0.3s; }
+  .eq span:nth-child(4) { height: 100%; animation-delay: 0.45s; }
+  .eq span:nth-child(5) { height: 50%; animation-delay: 0.6s; }
+  @keyframes eq { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
+  @media (prefers-reduced-motion: reduce) { .eq span { animation: none; } }
+  .hint { text-align: center; font-size: 0.75rem; color: var(--muted-foreground); margin-top: 0.75rem; }
+  kbd { border: 1px solid var(--border); border-radius: 0.3rem; padding: 0 0.3rem; font-size: 0.7rem; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Where should we start?</h1>
+    <div class="composer" id="composer">
+      <textarea id="box" rows="1" aria-label="Message" placeholder="What are you exploring?"></textarea>
+      <div class="listenbar" aria-live="polite">
+        <span class="eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+        <span>Listening… <span id="clock">0:00</span></span>
+      </div>
+      <div class="row">
+        <span class="pill">nova-pro · Amazon ▾</span>
+        <button class="iconbtn" id="mic" type="button" aria-label="Start voice input" aria-pressed="false" title="Voice input (prototype)">🎙</button>
+        <button class="iconbtn send" type="button" aria-label="Send message" title="Send message">↑</button>
+      </div>
+    </div>
+    <p class="hint">Prototype only — no microphone, no network. Tap 🎙 to preview the listening state. Fake transcript types itself in.</p>
+  </div>
+
+<script>
+  (function () {
+    var mic = document.getElementById("mic");
+    var box = document.getElementById("box");
+    var composer = document.getElementById("composer");
+    var clock = document.getElementById("clock");
+    var listening = false, timer = null, startedAt = 0, typer = null;
+
+    var DEMO_LINE = "remind me to water the plants every evening";
+
+    function fmt(ms) {
+      var s = Math.floor(ms / 1000);
+      return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    function stop() {
+      listening = false;
+      mic.setAttribute("aria-label", "Start voice input");
+      mic.setAttribute("aria-pressed", "false");
+      mic.textContent = "🎙";
+      composer.classList.remove("listening");
+      clearInterval(timer);
+      clearInterval(typer);
+    }
+
+    function start() {
+      listening = true;
+      mic.setAttribute("aria-label", "Stop voice input");
+      mic.setAttribute("aria-pressed", "true");
+      mic.textContent = "■";
+      composer.classList.add("listening");
+      startedAt = Date.now();
+      clock.textContent = "0:00";
+      timer = setInterval(function () { clock.textContent = fmt(Date.now() - startedAt); }, 250);
+      // Fake interim transcript, character by character.
+      var i = box.value ? box.value.length : 0;
+      var base = box.value ? box.value.replace(/\s+$/, "") + " " : "";
+      typer = setInterval(function () {
+        if (i - base.length >= DEMO_LINE.length) { clearInterval(typer); setTimeout(stop, 1200); return; }
+        box.value = base + DEMO_LINE.slice(0, ++i - base.length);
+        box.style.height = "auto";
+        box.style.height = box.scrollHeight + "px";
+      }, 45);
+    }
+
+    mic.addEventListener("click", function () { listening ? stop() : start(); });
+    box.addEventListener("input", function () {
+      box.style.height = "auto";
+      box.style.height = box.scrollHeight + "px";
+    });
+  })();
+</script>
+</body>
+</html>

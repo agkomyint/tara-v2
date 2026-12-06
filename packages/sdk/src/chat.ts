@@ -4,25 +4,107 @@
  */
 import type { ActionShow } from "./apps";
 import { TaraError } from "./index";
+import { threadStyle, type ThreadStyle } from "./thread-style";
 
 export type TurnStatus = "queued" | "running" | "waiting" | "done" | "failed" | "stopped";
 /** `asking`: a reply is waiting for this person. */
 export type ChatSummary = { id: string; title: string; updated_at: string; working: boolean; asking: boolean };
 export type ChatArtifact = { id: string; title: string; version: number };
-export type ChatMessage = { id: string; turn: string; role: "user" | "assistant"; text: string; tools: string[]; images?: string[]; artifacts?: ChatArtifact[] };
-export type ChatAgent = { id: string; status: TurnStatus; task: string | null };
+/** How hard a model is asked to think. Not every model has the control. */
+export type ChatEffort = "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+/** One tool call. In a chat, long arguments and results are only their start (`cut`); `call` reads the whole. */
+export type ChatToolCall = {
+  id: string;
+  name: string;
+  /** JSON as the model wrote it, so it may not parse. */
+  arguments: string;
+  /** Absent until the call is over. */
+  result?: string;
+  /** These three are absent for a call that never ran: a refusal, or a question to the person. */
+  ok?: boolean | null;
+  started_at?: string;
+  finished_at?: string | null;
+  cut?: boolean;
+};
+export type ChatUsage = {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number };
+};
+export type ChatMessage = {
+  id: string;
+  turn: string;
+  role: "user" | "assistant";
+  text: string;
+  tools: string[];
+  images?: string[];
+  artifacts?: ChatArtifact[];
+  /** ISO time it was saved. */
+  at: string;
+  // The rest is on replies only, and absent where the model or an older reply did not give it.
+  model?: string;
+  reasoning?: string;
+  calls?: ChatToolCall[];
+  finish_reason?: string | null;
+  usage?: ChatUsage | null;
+  request_id?: string | null;
+  /** The whole model call, and the part of it spent reasoning. */
+  ms?: number;
+  reasoning_ms?: number | null;
+  /** What the provider sent beyond the above (its reply id, timings, metrics), named as it named it. */
+  extra?: Record<string, unknown>;
+};
+export type ChatAgent = {
+  id: string;
+  /** The tool call that started it. */
+  call: string | null;
+  status: TurnStatus;
+  task: string | null;
+  model: string;
+  created_at: string;
+  finished_at: string | null;
+};
 /** Something the reply needs from the person: an answer, or a yes before it does something. */
 export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "denied" | "missed"; answer?: string } & (
   | { kind: "question"; question: string; options: string[] }
   | { kind: "approval"; tool: string; arguments: unknown }
+  /** A call on the person's own computer, which the app that sent the message (the CLI) runs and answers. */
+  | { kind: "device"; tool: string; arguments: unknown }
 );
-export type ChatReply = { text: string } | { allow: boolean };
-export type ChatTurn = { id: string; status: TurnStatus; error: string | null; agents: ChatAgent[]; asks: ChatAsk[] };
+/** What the app says about the computer it runs `local_` tools on. Only the folder's name, never its path. */
+export type ChatDevice = { folder: string; os: "windows" | "macos" | "linux"; shell: "bash" | "zsh" | "sh" | "powershell" | "cmd" };
+export type ChatReply = { text: string } | { allow: boolean } | { ok: boolean; result: string };
+export type ChatTurn = {
+  id: string;
+  status: TurnStatus;
+  error: string | null;
+  agents: ChatAgent[];
+  asks: ChatAsk[];
+  model: string;
+  effort: ChatEffort | null;
+  created_at: string;
+  finished_at: string | null;
+};
 export type ChatView = { id: string; title: string; messages: ChatMessage[]; turns: ChatTurn[] };
 export type ChatEvent =
+  | { type: "reasoning"; text: string }
   | { type: "text"; text: string }
-  /** `show`: what a screen should open now that the call went well. */
-  | { type: "tool"; name: string; status: "started" | "done" | "failed"; show?: ActionShow }
+  /**
+   * `arguments` comes when a call starts and `result` when it is over, each only its start when `cut`.
+   * `show`: what a screen should open now that the call went well.
+   */
+  | {
+      type: "tool";
+      name: string;
+      call: string;
+      status: "started" | "done" | "failed";
+      arguments?: string;
+      result?: string;
+      cut?: boolean;
+      ms?: number;
+      show?: ActionShow;
+    }
   /** Subagents were started. */
   | { type: "agents" }
   /** The person is asked something. */
@@ -74,17 +156,30 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
      * Set `ask` only if the app shows questions and approvals; without it Tara is not offered what needs them.
      * A new message closes anything still waiting to be answered.
      */
-    send: async (chatId: string, message: { id: string; text: string; model: string; ask?: boolean; images?: ChatUpload[] }) =>
+    send: async (
+      chatId: string,
+      message: { id: string; text: string; model: string; effort?: ChatEffort; ask?: boolean; images?: ChatUpload[]; device?: ChatDevice },
+    ) =>
       void (await request(`${chat(chatId)}/turns`, "POST", message)),
     /** What the session had open in Orbit, as the app that saved it wrote it; null when nothing was. */
     orbit: async (id: string) => ((await (await request(`${chat(id)}/orbit`)).json()) as { orbit: unknown }).orbit,
     saveOrbit: async (id: string, view: object) => void (await request(`${chat(id)}/orbit`, "PUT", view)),
     rename: async (id: string, title: string) => void (await request(chat(id), "PATCH", { title })),
     remove: async (id: string) => void (await request(chat(id), "DELETE")),
+    /** How the person wants threads shown, on every client. */
+    style: async (signal?: AbortSignal) => threadStyle(((await (await request("/v1/chat-style", "GET", undefined, signal)).json()) as { style: unknown }).style),
+    /** Fields left out are kept as they were saved. The answer is the whole style. */
+    saveStyle: async (changes: Partial<ThreadStyle>) =>
+      threadStyle(((await (await request("/v1/chat-style", "PUT", changes)).json()) as { style: unknown }).style),
     stop: async (turn: string) => void (await request(`/v1/turns/${encodeURIComponent(turn)}/stop`, "POST")),
     /** The first answer counts; sending the same one again changes nothing. */
     answer: async (turn: string, call: string, reply: ChatReply) =>
       void (await request(`/v1/turns/${encodeURIComponent(turn)}/calls/${encodeURIComponent(call)}`, "POST", reply)),
+    /** The whole of one tool call, of a reply or of a subagent. */
+    call: async (turn: string, call: string) =>
+      (await (await request(`/v1/turns/${encodeURIComponent(turn)}/calls/${encodeURIComponent(call)}`)).json()) as ChatToolCall & {
+        arguments: string | null;
+      },
     /** A reply as it is made, from its start. It can end without an `end` event; read the chat and watch again. */
     async *events(turn: string, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
       const response = await request(`/v1/turns/${encodeURIComponent(turn)}/events`, "GET", undefined, signal);

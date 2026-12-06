@@ -1,5 +1,5 @@
 //! Every statement about chats. A worker's writes name its `epoch`, so one that lost its turn changes nothing.
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -10,8 +10,7 @@ use uuid::Uuid;
 const MAX_TEXT: usize = 100_000;
 const MAX_WAITING_PER_CHAT: i64 = 10;
 const MAX_WAITING_PER_ACCOUNT: i64 = 100;
-/// What is sent to a model: older turns are left out past this.
-const MAX_HISTORY_BYTES: usize = 600_000;
+/// Earlier turns sent to a model are also left out past this many messages (tokens are `context.rs`'s job).
 const MAX_HISTORY_MESSAGES: usize = 400;
 /// A turn taken over this many times is given up, so one that crashes its worker cannot do so for ever.
 const MAX_ATTEMPTS: i32 = 4;
@@ -47,15 +46,32 @@ pub fn title(text: &str) -> String {
     }
 }
 
+/// What `reasoning_effort` a message may ask for.
+pub const EFFORTS: [&str; 7] = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+/// How much of a tool's arguments and result a chat or a live event carries; the rest is read call by call.
+const PREVIEW_CHARS: usize = 4000;
+
+/// The start of a text, and whether anything was left out.
+pub(crate) fn preview(text: &str) -> (&str, bool) {
+    match text.char_indices().nth(PREVIEW_CHARS) {
+        Some((end, _)) => (&text[..end], true),
+        None => (text, false),
+    }
+}
+
 /// A message as it arrives from an app.
 #[derive(Clone, Copy)]
 pub struct Sent<'a> {
     pub model: &'a str,
+    /// One of [`EFFORTS`], or the model's own way.
+    pub effort: Option<&'a str>,
     pub text: &'a str,
     /// The app can show a question and send the answer back.
     pub can_ask: bool,
     /// Images stored under the sender's own upload prefix, with data URIs the model reads.
     pub images: &'a [Image<'a>],
+    /// The person's computer, checked by `device::checked`, when the app runs tools there.
+    pub device: Option<&'a Value>,
 }
 
 /// One attached image: where it is stored, and what the model is shown.
@@ -85,7 +101,17 @@ fn image_data_url(url: &str) -> bool {
 
 /// Saves a message and queues its reply. Sending the same `turn` again changes nothing.
 pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &Sent<'_>) -> Result<()> {
-    let Sent { model, text, can_ask, images } = *message;
+    let Sent {
+        model,
+        effort,
+        text,
+        can_ask,
+        images,
+        device,
+    } = *message;
+    if effort.is_some_and(|effort| !EFFORTS.contains(&effort)) {
+        return Err(bad("No such effort"));
+    }
     let text = text.trim();
     if images.len() > MAX_IMAGES_PER_MESSAGE {
         return Err(bad("At most 4 images per message"));
@@ -139,12 +165,14 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
     if waiting.get::<i64, _>("chat") >= MAX_WAITING_PER_CHAT || waiting.get::<i64, _>("account") >= MAX_WAITING_PER_ACCOUNT {
         return Err(Error(StatusCode::TOO_MANY_REQUESTS, "Too many messages are waiting for a reply".into()));
     }
-    sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, can_ask) VALUES ($1, $2, $3, $4, $5)")
+    sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, can_ask, effort, device) VALUES ($1, $2, $3, $4, $5, $6, $7)")
         .bind(turn)
         .bind(chat)
         .bind(account)
         .bind(model)
         .bind(can_ask)
+        .bind(effort)
+        .bind(device)
         .execute(&mut *tx)
         .await?;
     add(&mut tx, turn, &user_message(text, images)).await?;
@@ -175,13 +203,19 @@ fn user_message(text: &str, images: &[Image<'_>]) -> Value {
     body
 }
 
-/// The stored body without anything the gateway must not see.
+/// The stored body without our own fields (`tara_…`: images' keys, reasoning, how the call went), which the
+/// gateway must not see.
 fn for_model(message: &Value) -> Value {
     let mut clean = message.clone();
     if let Some(object) = clean.as_object_mut() {
-        object.remove("tara_attachments");
+        object.retain(|key, _| !key.starts_with("tara_"));
     }
     clean
+}
+
+/// A reply stopped while it was only reasoning says nothing, and a model may refuse an empty message.
+fn says_nothing(message: &Value) -> bool {
+    message["role"] == "assistant" && message["content"] == "" && message["tool_calls"].is_null()
 }
 
 async fn owned(tx: &mut Transaction<'_, Postgres>, account: Uuid, chat: Uuid) -> Result<()> {
@@ -219,6 +253,7 @@ pub struct Claimed {
     pub account: Uuid,
     pub seq: i64,
     pub model: String,
+    pub effort: Option<String>,
     pub epoch: i32,
     pub attempts: i32,
     /// Set for a subagent.
@@ -228,6 +263,8 @@ pub struct Claimed {
     pub age: f64,
     /// Never set for a subagent.
     pub can_ask: bool,
+    /// The person's computer, when the app that sent the message runs tools there. Never set for a subagent.
+    pub device: Option<Value>,
 }
 
 /// Takes the next turn that may run, if any: a waiting message whose chat has nothing earlier open, a waiting
@@ -263,7 +300,7 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
              lease_until = now() + make_interval(secs => $2)
          FROM next WHERE t.id = next.id
          RETURNING t.id, t.chat_id, t.account_id, t.seq, t.model, t.epoch, t.attempts, t.parent_id, t.stop_requested,
-             t.can_ask, extract(epoch FROM now() - greatest(t.created_at,
+             t.can_ask, t.effort, t.device, extract(epoch FROM now() - greatest(t.created_at,
                  (SELECT max(a.answered_at) FROM core.ask a WHERE a.turn_id = t.id)))::float8 AS age",
     )
     .bind(per_account)
@@ -277,12 +314,14 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
         account: row.get("account_id"),
         seq: row.get("seq"),
         model: row.get("model"),
+        effort: row.get("effort"),
         epoch: row.get("epoch"),
         attempts: row.get("attempts"),
         parent: row.get("parent_id"),
         stop: row.get("stop_requested"),
         age: row.get("age"),
         can_ask: row.get("can_ask"),
+        device: row.get("device"),
     }))
 }
 
@@ -363,11 +402,11 @@ impl Claimed {
         Ok(true)
     }
 
-    /// Ends the turn. `partial` is text shown but not yet saved.
-    pub async fn finish(&self, db: &PgPool, status: &str, error: Option<&str>, partial: &str) -> Result<bool> {
+    /// Ends the turn. `partial` is the message that was being made: shown but not yet saved.
+    pub async fn finish(&self, db: &PgPool, status: &str, error: Option<&str>, partial: Option<&Value>) -> Result<bool> {
         let Some(mut tx) = self.mine(db).await? else { return Ok(false) };
-        if !partial.is_empty() {
-            add(&mut tx, self.turn, &json!({"role": "assistant", "content": partial})).await?;
+        if let Some(partial) = partial {
+            add(&mut tx, self.turn, partial).await?;
         }
         sqlx::query("UPDATE core.turn SET status = $2, error = $3, lease_until = NULL, finished_at = now() WHERE id = $1")
             .bind(self.turn)
@@ -421,13 +460,14 @@ impl Claimed {
                 continue;
             }
             let id = Uuid::new_v4();
-            sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call) VALUES ($1, $2, $3, $4, $5, $6)")
+            sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call, effort) VALUES ($1, $2, $3, $4, $5, $6, $7)")
                 .bind(id)
                 .bind(self.chat)
                 .bind(self.account)
                 .bind(&self.model)
                 .bind(self.turn)
                 .bind(call)
+                .bind(&self.effort)
                 .execute(&mut *tx)
                 .await?;
             add(&mut tx, id, &json!({"role": "user", "content": task})).await?;
@@ -458,7 +498,8 @@ impl Claimed {
     }
 
     pub async fn asks_so_far(&self, db: &PgPool) -> Result<i64> {
-        Ok(sqlx::query_scalar("SELECT count(*) FROM core.ask WHERE turn_id = $1")
+        // Calls on the person's computer are work, not questions, and are not counted.
+        Ok(sqlx::query_scalar("SELECT count(*) FROM core.ask WHERE turn_id = $1 AND kind <> 'device'")
             .bind(self.turn)
             .fetch_one(db)
             .await?)
@@ -538,16 +579,15 @@ impl Claimed {
             .await?)
     }
 
-    /// What the model is shown: earlier answered turns, then this one. Later messages are not included. A
-    /// subagent is shown only its task and its own work.
-    pub async fn history(&self, db: &PgPool) -> Result<Vec<Value>> {
+    /// What the model may be shown: earlier answered turns within `earlier_room` tokens, newest kept, then
+    /// this one whole (`context::plan_turn` fits it). A subagent is shown only its task and its own work.
+    pub async fn history(&self, db: &PgPool, earlier_room: u64) -> Result<History> {
         if self.parent.is_some() {
-            let mut messages = vec![json!({"role": "system", "content": AGENT_BRIEF})];
-            messages.extend(self.messages(db).await?.into_iter().map(|message| for_model(&message)));
-            return Ok(messages);
+            let current = self.messages(db).await?.iter().map(for_model).filter(|message| !says_nothing(message)).collect();
+            return Ok(History { system: Some(AGENT_BRIEF), earlier: Vec::new(), left_out: None, current });
         }
         let rows = sqlx::query(
-            "SELECT t.id, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+            "SELECT t.id, t.seq, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
              WHERE t.chat_id = $1 AND t.parent_id IS NULL AND t.seq <= $2
                AND (t.id = $3 OR t.status = 'done'
                     OR EXISTS (SELECT 1 FROM core.message a WHERE a.turn_id = t.id AND a.body->>'role' = 'assistant'))
@@ -558,17 +598,25 @@ impl Claimed {
         .bind(self.turn)
         .fetch_all(db)
         .await?;
-        let mut turns: Vec<(Uuid, Vec<Value>)> = Vec::new();
+        let mut turns: Vec<(Uuid, i64, Vec<Value>)> = Vec::new();
         for row in rows {
             let id: Uuid = row.get("id");
-            if turns.last().is_none_or(|(last, _)| *last != id) {
-                turns.push((id, Vec::new()));
+            if turns.last().is_none_or(|(last, _, _)| *last != id) {
+                turns.push((id, row.get("seq"), Vec::new()));
             }
-            turns.last_mut().expect("just pushed").1.push(row.get("body"));
+            turns.last_mut().expect("just pushed").2.push(row.get("body"));
         }
+        let current = match turns.pop() {
+            Some((id, _, messages)) if id == self.turn => messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect(),
+            Some(other) => {
+                turns.push(other);
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
         // Whole turns are kept or dropped, newest first, so a tool answer never loses its call.
-        let (mut bytes, mut count, mut kept) = (0, 0, Vec::new());
-        for (id, mut messages) in turns.into_iter().rev() {
+        let (mut tokens, mut count, mut kept, mut left_out) = (0, 0, Vec::new(), None);
+        for (id, seq, mut messages) in turns.into_iter().rev() {
             // A turn that was stopped or failed may have asked for tools that never answered. A model refuses
             // such a history, so each such call gets an answer here.
             if id != self.turn {
@@ -576,16 +624,75 @@ impl Claimed {
                     messages.push(tool_message(&call.id, INTERRUPTED));
                 }
             }
-            bytes += messages.iter().map(|m| m.to_string().len()).sum::<usize>();
+            // Measured as it is sent, so saved reasoning does not push older turns out.
+            let messages: Vec<Value> = messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect();
+            tokens += crate::context::tokens(&messages);
             count += messages.len();
-            if !kept.is_empty() && (bytes > MAX_HISTORY_BYTES || count > MAX_HISTORY_MESSAGES) {
+            if tokens > earlier_room || count > MAX_HISTORY_MESSAGES {
+                left_out = Some(seq);
                 break;
             }
             kept.push(messages);
         }
         kept.reverse();
-        Ok(kept.concat().iter().map(for_model).collect())
+        Ok(History { system: None, earlier: kept.concat(), left_out, current })
     }
+
+    /// The turn's digest: how many of its messages it covers, and its text.
+    pub async fn digest(&self, db: &PgPool) -> Result<Option<(usize, String)>> {
+        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.turn WHERE id = $1").bind(self.turn).fetch_one(db).await?;
+        Ok(found.and_then(|d| Some((d["upto"].as_u64()? as usize, d["text"].as_str()?.to_owned()))))
+    }
+
+    /// Saved only while this worker still holds the turn.
+    pub async fn save_digest(&self, db: &PgPool, upto: usize, text: &str) -> Result<bool> {
+        let done = sqlx::query("UPDATE core.turn SET digest = $3 WHERE id = $1 AND epoch = $2 AND status = 'running'")
+            .bind(self.turn)
+            .bind(self.epoch)
+            .bind(clean(&json!({"upto": upto, "text": text})))
+            .execute(db)
+            .await?;
+        Ok(done.rows_affected() == 1)
+    }
+
+    /// The chat's digest: the last turn it covers, and its text.
+    pub async fn chat_digest(&self, db: &PgPool) -> Result<Option<(i64, String)>> {
+        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.chat WHERE id = $1").bind(self.chat).fetch_one(db).await?;
+        Ok(found.and_then(|d| Some((d["upto"].as_i64()?, d["text"].as_str()?.to_owned()))))
+    }
+
+    /// Never moves back: two workers of the same chat cannot both be here, but a slow one must not undo a newer one.
+    pub async fn save_chat_digest(&self, db: &PgPool, upto: i64, text: &str) -> Result<()> {
+        sqlx::query("UPDATE core.chat SET digest = $3 WHERE id = $1 AND coalesce((digest->>'upto')::bigint, -1) < $2")
+            .bind(self.chat)
+            .bind(upto)
+            .bind(clean(&json!({"upto": upto, "text": text})))
+            .execute(db)
+            .await?;
+        Ok(())
+    }
+
+    /// The main turns after `after` up to `upto`, as the model saw them, for the chat's digest.
+    pub async fn turns_between(&self, db: &PgPool, after: i64, upto: i64) -> Result<Vec<Value>> {
+        let rows: Vec<Value> = sqlx::query_scalar(
+            "SELECT m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+             WHERE t.chat_id = $1 AND t.parent_id IS NULL AND t.seq > $2 AND t.seq <= $3 ORDER BY t.seq, m.id",
+        )
+        .bind(self.chat)
+        .bind(after)
+        .bind(upto)
+        .fetch_all(db)
+        .await?;
+        Ok(rows.iter().map(for_model).collect())
+    }
+}
+
+/// What `history` found; `left_out` is the newest earlier turn that did not fit.
+pub struct History {
+    pub system: Option<&'static str>,
+    pub earlier: Vec<Value>,
+    pub left_out: Option<i64>,
+    pub current: Vec<Value>,
 }
 
 pub enum Asked {
@@ -607,6 +714,9 @@ pub struct NewAsk {
 pub struct Reply {
     pub text: Option<String>,
     pub allow: Option<bool>,
+    /// For a call on the person's computer: whether it worked, and what came of it.
+    pub ok: Option<bool>,
+    pub result: Option<String>,
 }
 
 /// Records an answer once. Sending the same answer again changes nothing. Returns the kind answered.
@@ -626,6 +736,11 @@ pub async fn answer(db: &PgPool, account: Uuid, turn: Uuid, call: &str, reply: &
     .ok_or_else(|| Error(StatusCode::NOT_FOUND, "No such question".into()))?;
     let kind: String = row.get("kind");
     let answer = match (kind.as_str(), reply.text.as_deref().map(str::trim), reply.allow) {
+        ("device", None, None) => match (reply.ok, reply.result.as_deref()) {
+            (Some(ok), Some(result)) if result.chars().count() <= crate::device::MAX_RESULT_CHARS => json!({"ok": ok, "result": result}),
+            _ => return Err(bad("Send ok and a result of up to 200,000 characters")),
+        },
+        _ if reply.ok.is_some() || reply.result.is_some() => return Err(bad("Only a call on your computer takes a result")),
         ("question", Some(text), None) if !text.is_empty() && text.chars().count() <= MAX_ANSWER_CHARS => json!({"text": text}),
         ("approval", None, Some(allow)) => json!({"allow": allow}),
         ("question", ..) => return Err(bad("Answer with up to 4,000 characters")),
@@ -780,7 +895,58 @@ pub async fn list(db: &PgPool, account: Uuid, search: &str) -> Result<Vec<Summar
         .collect())
 }
 
-/// One chat as a screen shows it: what was said, which tools ran, and which replies are still coming.
+/// One tool call of the person's own reply or helper, with the whole of its arguments and result.
+pub async fn call(db: &PgPool, account: Uuid, turn: Uuid, call: &str) -> Result<Value> {
+    let missing = || Error(StatusCode::NOT_FOUND, "No such call".into());
+    let row = sqlx::query(
+        "SELECT asked->'function'->>'name' AS name, asked->'function'->>'arguments' AS arguments,
+                (SELECT r.body->>'content' FROM core.message r WHERE r.turn_id = t.id AND r.body->>'tool_call_id' = $2 LIMIT 1) AS result,
+                run.ok, to_char(run.started_at AT TIME ZONE 'UTC', $4) AS started_at,
+                to_char(run.finished_at AT TIME ZONE 'UTC', $4) AS finished_at
+         FROM core.turn t
+         JOIN core.chat c ON c.id = t.chat_id
+         JOIN core.message m ON m.turn_id = t.id
+         CROSS JOIN LATERAL jsonb_array_elements(m.body->'tool_calls') AS asked
+         LEFT JOIN core.tool_run run ON run.turn_id = t.id AND run.call_id = $2
+         WHERE t.id = $1 AND t.account_id = $3 AND c.archived_at IS NULL AND asked->>'id' = $2
+         LIMIT 1",
+    )
+    .bind(turn)
+    .bind(call)
+    .bind(account)
+    .bind(ISO)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(missing)?;
+    let text = |column: &str| row.get::<Option<String>, _>(column);
+    Ok(
+        json!({"id": call, "name": text("name"), "arguments": text("arguments"), "result": text("result"),
+        "ok": row.get::<Option<bool>, _>("ok"), "started_at": text("started_at"), "finished_at": text("finished_at")}),
+    )
+}
+
+/// A tool call as a chat shows it: what was asked, what came back and how long it took.
+fn shown_call(call: &Value, result: Option<&str>, run: Option<&sqlx::postgres::PgRow>) -> Value {
+    let (arguments, mut cut) = preview(call["function"]["arguments"].as_str().unwrap_or("{}"));
+    let mut shown = json!({"id": call["id"], "name": call["function"]["name"], "arguments": arguments});
+    if let Some(result) = result {
+        let (result, more) = preview(result);
+        cut |= more;
+        shown["result"] = json!(result);
+    }
+    if let Some(run) = run {
+        shown["ok"] = json!(run.get::<Option<bool>, _>("ok"));
+        shown["started_at"] = json!(run.get::<String, _>("started_at"));
+        shown["finished_at"] = json!(run.get::<Option<String>, _>("finished_at"));
+    }
+    if cut {
+        shown["cut"] = json!(true);
+    }
+    shown
+}
+
+/// One chat as a screen shows it: what was said and reasoned, what each tool was given and gave back, how each
+/// model call ended, and which replies are still coming.
 pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
     // One snapshot, so a reply never reads as done while its last message is still missing.
     let mut tx = db.begin().await?;
@@ -794,14 +960,30 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
         .await?
         .ok_or_else(missing)?;
     let rows = sqlx::query(
-        "SELECT m.id, m.turn_id, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+        "SELECT m.id, m.turn_id, m.body, t.model, to_char(m.created_at AT TIME ZONE 'UTC', $2) AS at
+         FROM core.turn t JOIN core.message m ON m.turn_id = t.id
          WHERE t.chat_id = $1 AND t.parent_id IS NULL ORDER BY t.seq, m.id",
     )
     .bind(chat)
+    .bind(ISO)
     .fetch_all(&mut *tx)
     .await?;
+    let runs = sqlx::query(
+        "SELECT r.turn_id, r.call_id, r.ok, to_char(r.started_at AT TIME ZONE 'UTC', $2) AS started_at,
+                to_char(r.finished_at AT TIME ZONE 'UTC', $2) AS finished_at
+         FROM core.turn t JOIN core.tool_run r ON r.turn_id = t.id WHERE t.chat_id = $1 AND t.parent_id IS NULL",
+    )
+    .bind(chat)
+    .bind(ISO)
+    .fetch_all(&mut *tx)
+    .await?;
+    let runs: HashMap<(Uuid, String), &sqlx::postgres::PgRow> = runs.iter().map(|run| ((run.get("turn_id"), run.get("call_id")), run)).collect();
     // (turn, body) pairs, so a message can look up its own tool calls' answers.
     let bodies: Vec<(Uuid, Value)> = rows.iter().map(|row| (row.get("turn_id"), row.get("body"))).collect();
+    let results: HashMap<(Uuid, &str), &str> = bodies
+        .iter()
+        .filter_map(|(turn, body)| Some(((*turn, body["tool_call_id"].as_str()?), body["content"].as_str()?)))
+        .collect();
     let messages: Vec<Value> = rows
         .iter()
         .filter_map(|row| {
@@ -821,7 +1003,27 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             let tools: Vec<&str> = calls.iter().filter_map(|call| call["function"]["name"].as_str()).collect();
             // Storage keys, never the data URIs: the app serves those itself.
             let images: Vec<&str> = body["tara_attachments"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-            let mut message = json!({"id": row.get::<i64, _>("id").to_string(), "turn": turn, "role": role, "text": text, "tools": tools});
+            let mut message = json!({"id": row.get::<i64, _>("id").to_string(), "turn": turn, "role": role, "text": text,
+                "tools": tools, "at": row.get::<String, _>("at")});
+            if role == "assistant" {
+                message["model"] = json!(row.get::<String, _>("model"));
+                if let Some(reasoning) = body["tara_reasoning"].as_str() {
+                    message["reasoning"] = json!(reasoning);
+                }
+                // How the model call went: finish_reason, usage, request_id, ms, reasoning_ms, extra.
+                for (key, value) in body["tara_meta"].as_object().into_iter().flatten() {
+                    message[key.as_str()] = value.clone();
+                }
+                if !calls.is_empty() {
+                    message["calls"] = calls
+                        .iter()
+                        .map(|call| {
+                            let id = call["id"].as_str().unwrap_or_default();
+                            shown_call(call, results.get(&(turn, id)).copied(), runs.get(&(turn, id.to_owned())).copied())
+                        })
+                        .collect();
+                }
+            }
             if !images.is_empty() {
                 message["images"] = json!(images);
             }
@@ -835,17 +1037,24 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             Some(message)
         })
         .collect();
-    let turns = sqlx::query("SELECT id, status, error FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL ORDER BY seq DESC LIMIT 20")
-        .bind(chat)
-        .fetch_all(&mut *tx)
-        .await?;
+    let turns = sqlx::query(
+        "SELECT id, status, error, model, effort, to_char(created_at AT TIME ZONE 'UTC', $2) AS created_at,
+                to_char(finished_at AT TIME ZONE 'UTC', $2) AS finished_at
+         FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL ORDER BY seq DESC LIMIT 20",
+    )
+    .bind(chat)
+    .bind(ISO)
+    .fetch_all(&mut *tx)
+    .await?;
     let ids: Vec<Uuid> = turns.iter().map(|row| row.get("id")).collect();
     let agents = sqlx::query(
-        "SELECT t.id, t.parent_id, t.status,
+        "SELECT t.id, t.parent_id, t.parent_call, t.status, t.model, to_char(t.created_at AT TIME ZONE 'UTC', $2) AS created_at,
+                to_char(t.finished_at AT TIME ZONE 'UTC', $2) AS finished_at,
                 (SELECT left(m.body->>'content', 200) FROM core.message m WHERE m.turn_id = t.id ORDER BY m.id LIMIT 1) AS task
          FROM core.turn t WHERE t.parent_id = ANY($1) ORDER BY t.seq",
     )
     .bind(&ids)
+    .bind(ISO)
     .fetch_all(&mut *tx)
     .await?;
     let asks = sqlx::query(
@@ -864,10 +1073,16 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             let agents: Vec<Value> = agents
                 .iter()
                 .filter(|a| a.get::<Uuid, _>("parent_id") == id)
-                .map(|a| json!({"id": a.get::<Uuid, _>("id"), "status": a.get::<String, _>("status"), "task": a.get::<Option<String>, _>("task")}))
+                .map(|a| {
+                    json!({"id": a.get::<Uuid, _>("id"), "call": a.get::<Option<String>, _>("parent_call"), "status": a.get::<String, _>("status"),
+                        "task": a.get::<Option<String>, _>("task"), "model": a.get::<String, _>("model"),
+                        "created_at": a.get::<String, _>("created_at"), "finished_at": a.get::<Option<String>, _>("finished_at")})
+                })
                 .collect();
             let asks: Vec<Value> = asks.iter().filter(|a| a.get::<Uuid, _>("turn_id") == id).map(shown_ask).collect();
-            json!({"id": id, "status": row.get::<String, _>("status"), "error": row.get::<Option<String>, _>("error"), "agents": agents, "asks": asks})
+            json!({"id": id, "status": row.get::<String, _>("status"), "error": row.get::<Option<String>, _>("error"), "agents": agents, "asks": asks,
+                "model": row.get::<String, _>("model"), "effort": row.get::<Option<String>, _>("effort"),
+                "created_at": row.get::<String, _>("created_at"), "finished_at": row.get::<Option<String>, _>("finished_at")})
         })
         .collect();
     Ok(json!({"id": chat, "title": found.get::<String, _>("title"), "messages": messages, "turns": turns}))
@@ -878,6 +1093,7 @@ fn shown_ask(row: &sqlx::postgres::PgRow) -> Value {
     let answer: Option<Value> = row.get("answer");
     let state = match &answer {
         Some(answer) if kind == "question" && answer["text"].is_string() => "answered",
+        Some(_) if kind == "device" => "answered",
         Some(answer) if answer["allow"] == true => "allowed",
         Some(_) => "denied",
         None if row.get("open") => "open",

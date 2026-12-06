@@ -89,7 +89,7 @@ describe("Orbit", () => {
     store.getState().showArtifact("a1");
     store.getState().adopt("two");
     store.getState().enter("one");
-    expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null, thread: null, item: null });
+    expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null, thread: null, item: null, note: null });
     store.getState().enter("two");
     expect(store.getState()).toMatchObject({ tabs: ["artifacts"], artifact: "a1" });
     store.getState().reset();
@@ -111,8 +111,8 @@ describe("Orbit", () => {
   });
 
   test("a saved view drops what this version does not know", () => {
-    expect(parseView(null)).toEqual({ tabs: [], active: null, artifact: null, space: null, thread: null, item: null });
-    expect(parseView({ tabs: ["notes", "later-app", "notes", "toString"], active: "bag", artifact: 3 })).toEqual({ tabs: ["notes"], active: null, artifact: null, space: null, thread: null, item: null });
+    expect(parseView(null)).toEqual({ tabs: [], active: null, artifact: null, space: null, thread: null, item: null, note: null });
+    expect(parseView({ tabs: ["notes", "later-app", "notes", "toString"], active: "bag", artifact: 3 })).toEqual({ tabs: ["notes"], active: null, artifact: null, space: null, thread: null, item: null, note: null });
   });
 
   test("a session's view is saved as it changes and read back on return", async () => {
@@ -141,7 +141,7 @@ describe("Orbit", () => {
     store.getState().launch("paint");
     await settle();
     expect(saves).toEqual(["old"]);
-    expect(server.get("old")).toEqual({ tabs: ["bag", "notes", "paint"], active: "paint", artifact: null, space: null, thread: null, item: null });
+    expect(server.get("old")).toEqual({ tabs: ["bag", "notes", "paint"], active: "paint", artifact: null, space: null, thread: null, item: null, note: null });
 
     await sync.open(null, true);
     store.getState().launch("notes");
@@ -149,7 +149,7 @@ describe("Orbit", () => {
     expect(saves).toEqual(["old"]);
     store.getState().adopt("new");
     await settle();
-    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null, thread: null, item: null });
+    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null, thread: null, item: null, note: null });
   });
 
   test("only the tools that change artifacts refresh them", () => {

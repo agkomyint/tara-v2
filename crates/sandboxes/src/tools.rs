@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tara_db::Error;
 use uuid::Uuid;
 
-use crate::{FREE_MAX_SECONDS, MAX_COMMAND_SECONDS, MAX_SECONDS, MIN_SECONDS, Sandbox, Sandboxes, Source};
+use crate::{MAX_COMMAND_SECONDS, MAX_SECONDS, MIN_SECONDS, Sandbox, Sandboxes, Source};
 
 /// How much of a command's output, from its end, a model is given.
 const OUTPUT_CHARS: usize = 12_000;
@@ -43,12 +43,22 @@ impl Sandboxes {
         }
         let id = json!({"type": "string", "format": "uuid", "description": "From start_sandbox or list_sandboxes."});
         let path = json!({"type": "string", "description": "An absolute path, or one relative to the home folder."});
+        let sizes: Vec<String> = self
+            .sizes()
+            .iter()
+            .map(|size| format!("{} ({} vCPU, {} MB, ${:.2} an hour)", size["name"].as_str().unwrap_or(""), size["cpuCount"], size["memoryMb"], size["usdPerHour"].as_f64().unwrap_or(0.0)))
+            .collect();
+        let names: Vec<Value> = self.sizes().iter().map(|size| size["name"].clone()).collect();
         let start = spec(
             "start_sandbox",
             format!(
-                "Start a private Linux machine (2 vCPU, 512 MB) to write and run code in any language: scripts, programs, tests, servers. Use it when the work needs more than a React artifact. It costs the person's credit by the second (about $0.13 an hour), so ask for only the time you need: {MIN_SECONDS} to {MAX_SECONDS} seconds, at most {FREE_MAX_SECONDS} on free credit. It and its files are gone when the time is up or you stop it. Check what is installed before relying on it."
+                "Start a private Linux machine to write and run code in any language: scripts, programs, tests, servers. Use it when the work needs more than a React artifact; for work the person will come back to, use a code project instead (create_project). Sizes: {}. It costs the person's credit by the second, so ask for only the time you need: {MIN_SECONDS} to {MAX_SECONDS} seconds. It and its files are gone when the time is up or you stop it. Check what is installed before relying on it.",
+                sizes.join("; ")
             ),
-            object(json!({"seconds": {"type": "integer", "minimum": MIN_SECONDS, "maximum": MAX_SECONDS}}), &[]),
+            object(
+                json!({"seconds": {"type": "integer", "minimum": MIN_SECONDS, "maximum": MAX_SECONDS}, "size": {"type": "string", "enum": names}}),
+                &[],
+            ),
             true,
         );
         vec![
@@ -81,6 +91,30 @@ impl Sandboxes {
                 true,
             ),
             spec(
+                "edit_sandbox_file",
+                "Change part of a text file in a sandbox: oldText is replaced by newText. oldText must be found exactly once, so include enough of the lines around it; read the file first. Prefer this to rewriting a whole file.",
+                object(
+                    json!({"sandboxId": id, "path": path, "oldText": {"type": "string", "minLength": 1}, "newText": {"type": "string"}}),
+                    &["sandboxId", "path", "oldText", "newText"],
+                ),
+                false,
+            ),
+            spec(
+                "search_sandbox",
+                "Find lines matching a regular expression in a folder's files, with file and line number. Skips .git, node_modules and other build folders.",
+                object(
+                    json!({"sandboxId": id, "pattern": {"type": "string", "minLength": 1}, "folder": path, "glob": {"type": "string", "description": "Only files whose names match, such as *.ts"}}),
+                    &["sandboxId", "pattern"],
+                ),
+                true,
+            ),
+            spec(
+                "list_sandbox_files",
+                "The files under a folder in a sandbox, as a list of paths, without .git, node_modules and other build folders.",
+                object(json!({"sandboxId": id, "folder": path}), &["sandboxId"]),
+                true,
+            ),
+            spec(
                 "preview_sandbox",
                 "Get the web address of a server listening on a port in a sandbox, to give to the person. The server must listen on 0.0.0.0. Anyone with the address can open it while the sandbox runs, so say so.",
                 object(
@@ -110,7 +144,7 @@ impl Sandboxes {
         match name {
             "start_sandbox" => {
                 let input: Start = parse(arguments)?;
-                let started = self.start(account, Source::Chat { once }, input.seconds).await.map_err(why)?;
+                let started = self.start(account, Source::Chat { once }, input.seconds, input.size.as_deref()).await.map_err(why)?;
                 Ok(shown(&started))
             }
             "run_command" => {
@@ -136,6 +170,36 @@ impl Sandboxes {
                 let content: String = text.chars().take(FILE_CHARS).collect();
                 Ok(json!({"truncated": content.len() < text.len(), "content": content}))
             }
+            "edit_sandbox_file" => {
+                let input: Edit = parse(arguments)?;
+                let body = self.read_file(account, input.sandbox_id, &input.path).await.map_err(why)?;
+                let text = String::from_utf8(body.to_vec()).map_err(|_| "That file is not text.".to_owned())?;
+                let changed = replace_once(&text, &input.old_text, &input.new_text)?;
+                let path = self.write_file(account, input.sandbox_id, &input.path, changed.into()).await.map_err(why)?;
+                Ok(json!({"edited": path}))
+            }
+            "search_sandbox" => {
+                let input: Search = parse(arguments)?;
+                let folder = input.folder.as_deref().unwrap_or(".");
+                let glob = input.glob.as_deref().map(|glob| format!(" --include={}", quote(glob))).unwrap_or_default();
+                let command = format!(
+                    "grep -rnIE{glob} {SKIP} -e {} -- {} | head -n 300",
+                    quote(&input.pattern),
+                    quote(folder)
+                );
+                let output = self.run(account, input.sandbox_id, &command, None, Some(60)).await.map_err(why)?;
+                Ok(json!({"matches": tail(&output.stdout), "error": tail(&output.stderr)}))
+            }
+            "list_sandbox_files" => {
+                let input: Tree = parse(arguments)?;
+                let folder = input.folder.as_deref().unwrap_or(".");
+                let command = format!(
+                    "find {} \\( -name .git -o -name node_modules -o -name .next -o -name dist -o -name build -o -name target -o -name __pycache__ -o -name .venv \\) -prune -o -type f -print | sort | head -n 1000",
+                    quote(folder)
+                );
+                let output = self.run(account, input.sandbox_id, &command, None, Some(60)).await.map_err(why)?;
+                Ok(json!({"files": tail(&output.stdout), "error": tail(&output.stderr)}))
+            }
             "preview_sandbox" => {
                 let input: Preview = parse(arguments)?;
                 Ok(json!({"url": self.preview(account, input.sandbox_id, input.port).await.map_err(why)?}))
@@ -158,6 +222,23 @@ fn shown(sandbox: &Sandbox) -> Value {
     json!({"sandboxId": sandbox.id, "status": sandbox.status, "expiresAt": sandbox.expires_at, "costUsd": sandbox.charged.map(|units| units as f64 / 1000.0)})
 }
 
+/// Folders a search never looks in.
+const SKIP: &str = "--exclude-dir=.git --exclude-dir=node_modules --exclude-dir=.next --exclude-dir=dist --exclude-dir=build --exclude-dir=target --exclude-dir=__pycache__ --exclude-dir=.venv";
+
+/// One word for bash, whatever it holds.
+pub fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// `old` must be there exactly once, so an edit never lands somewhere unmeant.
+pub fn replace_once(text: &str, old: &str, new: &str) -> Result<String, String> {
+    match text.matches(old).count() {
+        0 => Err("oldText was not found. Read the file again and copy the lines exactly.".into()),
+        1 => Ok(text.replacen(old, new, 1)),
+        n => Err(format!("oldText is found {n} times. Include more of the lines around it so it is found once.")),
+    }
+}
+
 fn tail(text: &str) -> String {
     let long = text.chars().count();
     if long <= OUTPUT_CHARS {
@@ -170,6 +251,32 @@ fn tail(text: &str) -> String {
 #[serde(deny_unknown_fields)]
 struct Start {
     seconds: Option<i64>,
+    size: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Edit {
+    sandbox_id: Uuid,
+    path: String,
+    old_text: String,
+    new_text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Search {
+    sandbox_id: Uuid,
+    pattern: String,
+    folder: Option<String>,
+    glob: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Tree {
+    sandbox_id: Uuid,
+    folder: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -207,4 +314,21 @@ struct Preview {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct One {
     sandbox_id: Uuid,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_edit_lands_once_or_not_at_all() {
+        assert_eq!(replace_once("a b a", "b", "c").unwrap(), "a c a");
+        assert!(replace_once("a b a", "a", "c").unwrap_err().contains("2 times"));
+        assert!(replace_once("a b a", "z", "c").is_err());
+    }
+
+    #[test]
+    fn quoting_keeps_one_word() {
+        assert_eq!(quote("it's"), "'it'\\''s'");
+    }
 }

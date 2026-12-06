@@ -1,0 +1,18 @@
+# Everything the images do not need, and every secret.
+**/node_modules
+**/.next
+**/.turbo
+**/.vercel
+**/.output
+target
+apps/desktop/src-tauri/target
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.data
+reports
+research_notes
+prototype
+apps/taraverse
+**/*.log

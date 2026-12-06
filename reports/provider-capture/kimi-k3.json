@@ -1,0 +1,306 @@
+{
+  "alias": "kimi-k3",
+  "provider": "bedrock",
+  "upstream": "global.moonshotai.kimi-k3",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Work out 17 * 23, then call save_answer with the result."
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 1024
+    },
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "save_answer",
+            "description": "Save the result",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "additionalModelRequestFields": {
+      "reasoning_effort": "low"
+    }
+  },
+  "status": 200,
+  "header_names": [
+    "connection",
+    "content-type",
+    "date",
+    "transfer-encoding",
+    "x-amzn-requestid"
+  ],
+  "events": [
+    {
+      "type": "messageStart",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO",
+        "role": "assistant"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "Compute"
+          }
+        },
+        "p": "abcdefghijklmno"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " "
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "17"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGH"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "*"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuv"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "23"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwx"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " ="
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " "
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "391"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzA"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "."
+          }
+        },
+        "p": "ab"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " Need"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvw"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " call"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": " save"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01234567"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "_answer"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "."
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 0,
+        "p": "abcdefghijklmnopqrstuvwxyzABC"
+      }
+    },
+    {
+      "type": "contentBlockStart",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdef",
+        "start": {
+          "toolUse": {
+            "name": "save_answer",
+            "toolUseId": "call_e55886d54e1159e1801015be51c25d24"
+          }
+        }
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "{\"answer\": "
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "391}"
+          }
+        },
+        "p": "abcde"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "ab"
+      }
+    },
+    {
+      "type": "messageStop",
+      "payload": {
+        "p": "abcdefghijklmno",
+        "stopReason": "tool_use"
+      }
+    },
+    {
+      "type": "metadata",
+      "payload": {
+        "metrics": {
+          "latencyMs": 1948
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFG",
+        "usage": {
+          "inputTokens": 176,
+          "outputTokens": 65,
+          "serverToolUsage": {},
+          "totalTokens": 241
+        }
+      }
+    }
+  ],
+  "ms": 2750
+}

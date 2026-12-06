@@ -8,7 +8,11 @@ use tara_chat::{Chat, Limits, Live};
 use tara_cloud::{Config as ServerConfig, Servers};
 use tara_core::{App, account::Account, apps::Services, chat_tools::ChatTools, full_router, observe::Observer, tools::Registry};
 use tara_gateway::{Gateway, build_providers, parse_routing};
+use tara_gather::{Gather, Video};
+use tara_leaderboard::Leaderboard;
 use tara_messages::Messages;
+use tara_notes::Notes;
+use tara_platform::Platform;
 use tara_people::People;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
@@ -35,6 +39,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if env::args().nth(1).as_deref() == Some("migrate") {
         tara_db::migrate(&db).await?;
         println!("core migrations applied");
+        return Ok(());
+    }
+    // `tara-core profile [turn, chat or parent id] [--last N]`: how long each part of recent replies took.
+    if env::args().nth(1).as_deref() == Some("profile") {
+        let args: Vec<String> = env::args().skip(2).collect();
+        let last = args
+            .iter()
+            .position(|arg| arg == "--last")
+            .and_then(|at| args.get(at + 1))
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(10);
+        let of = args.iter().find_map(|arg| arg.parse().ok());
+        print!("{}", tara_chat::report(&db, of, last).await.map_err(|error| error.1)?);
         return Ok(());
     }
     // Where HQ's pages are served from. Without it HQ is off.
@@ -70,12 +87,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(180))
+        // A model call that finds an open connection skips TCP and TLS: from Asia to us-east-1 that is most of a second.
+        .pool_idle_timeout(Duration::from_secs(300))
+        .tcp_keepalive(Duration::from_secs(30))
         .redirect(reqwest::redirect::Policy::none())
         .build()?;
     let sandbox_client = client.clone();
     let server_client = client.clone();
     let storage_client = client.clone();
     let realtime_client = client.clone();
+    let video_client = client.clone();
     let jwks = var("AUTH_JWKS_URL").unwrap_or_else(|| "http://127.0.0.1:4871/api/auth/jwks".into());
     let auth = Auth::new(db.clone(), client.clone(), Jwt::remote(jwks));
     let routing_path = var("ROUTING_CONFIG").unwrap_or_else(|| "config/routes.json".into());
@@ -157,12 +178,39 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!("Spaces take no files: set SPACES_R2_* or SPACES_DIR");
     }
     // Every copy of the core has the same key, so each accepts the file addresses the others signed.
-    let spaces = Spaces::new(db.clone(), auth.clone(), storage, format!("space-files:{}", app.api_key).as_bytes());
+    let spaces = Spaces::new(db.clone(), auth.clone(), storage.clone(), format!("space-files:{}", app.api_key).as_bytes());
     // Without the Supabase variables screens reload when looked at, and nothing is pushed.
     let live_updates = Realtime::read(realtime_client, var);
     let (people, messages) = (People::new(db.clone()), Messages::new(db.clone()).with_live(live_updates.clone()));
     let calendar = Calendar::new(db.clone()).with_live(live_updates.clone());
     let reviews = Reviews::new(db.clone());
+    // Without the LiveKit variables codes and the queue work, but no call can be joined.
+    let video = Video::read(video_client, var);
+    if video.is_none() {
+        tracing::warn!("calls are off: set LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET");
+    }
+    let gather = Gather::new(db.clone()).with_video(video);
+    // The day's matching round, and closing proposals nobody answered. One copy of the core does each day's.
+    let rounds = gather.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(15 * 60));
+        loop {
+            every.tick().await;
+            match rounds.tick().await {
+                Ok(Some(round)) => tracing::info!(proposed = round.proposed, candidates = round.candidates, "matching round"),
+                Ok(None) => {}
+                Err(error) => tracing::error!(error = %error.1, "the matching round failed"),
+            }
+        }
+    });
+    let notes = Notes::new(db.clone());
+    let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
+    platform.start();
+    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |name| var(name));
+    let leaderboard = Leaderboard::new(db.clone());
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |name| var(name));
+    // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
+    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage, connectors.clone());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -170,6 +218,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         live,
         Arc::new(ChatTools {
             app: app.clone(),
+            gateway: gateway.clone(),
             db: db.clone(),
             sandboxes: sandboxes.clone(),
             spaces: spaces.clone(),
@@ -178,6 +227,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             messages: messages.clone(),
             calendar: calendar.clone(),
             reviews: reviews.clone(),
+            gather: gather.clone(),
+            leaderboard: leaderboard.clone(),
+            notes: notes.clone(),
+            code: code.clone(),
+            platform: platform.clone(),
+            connectors: connectors.clone(),
+            secrets: secrets.clone(),
+            auth: auth.clone(),
         }),
         limits,
     );
@@ -202,8 +259,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 messages,
                 calendar,
                 reviews,
+                gather,
+                leaderboard,
+                notes,
+                code,
+                platform,
+                connectors,
+                secrets,
                 live: live_updates,
             },
+            // Where people and other agents reach the site: MCP tokens are issued for `{this}/mcp`.
+            var("WEB_ORIGIN").unwrap_or_else(|| "http://localhost:3000".into()),
         ),
     )
     .with_graceful_shutdown(async move {

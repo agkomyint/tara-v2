@@ -49,7 +49,8 @@ export function example(model: ModelCard, base: string) {
     return `curl "${base}/search?q=rust&provider=${provider}" ${auth}`;
   }
   const bodies = {
-    chat: { model: model.id, messages: [{ role: "user", content: "Hello" }] },
+    // A model with thinking levels shows the strongest one it takes, so the example shows the switch working.
+    chat: { model: model.id, ...(model.efforts?.length ? { reasoning_effort: model.efforts.at(-1) } : {}), messages: [{ role: "user", content: "Hello" }] },
     embedding: { model: model.id, input: ["Hello"] },
     rerank: { model: model.id, query: "fruit", documents: ["apple", "chair"] },
     image: { model: model.id, ...Object.fromEntries(imageFields(model.id).filter((field) => !field.optional).map((field) => [field.name, field.type === "file" ? "<base64 of a picture>" : "a quiet hill"])) },

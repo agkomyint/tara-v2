@@ -14,6 +14,11 @@ pub async fn connect(url: &str, max_connections: u32) -> std::result::Result<PgP
         .max_connections(max_connections)
         // Under load a caller gets an error after this, instead of waiting without end.
         .acquire_timeout(Duration::from_secs(10))
+        // sqlx pings a connection before handing it out by default, which doubles every query's time to a remote
+        // database (33 ms to Neon becomes 63). Instead an idle connection is closed after a minute, well before
+        // Neon suspends a compute (five), so a connection handed out is rarely one the server has dropped.
+        .test_before_acquire(false)
+        .idle_timeout(Duration::from_secs(60))
         .connect(url)
         .await
 }

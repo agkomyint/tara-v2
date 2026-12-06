@@ -42,10 +42,13 @@ pub fn user_data(ssh_user: &str, key: &str) -> String {
         r#"#!/bin/bash
 set -eu
 U={ssh_user}
+K='{key}'
+if [ -n "$K" ]; then
 install -d -m 700 -o "$U" -g "$U" "/home/$U/.ssh"
-printf '%s\n' '{key}' > "/home/$U/.ssh/authorized_keys"
+printf '%s\n' "$K" > "/home/$U/.ssh/authorized_keys"
 chown "$U:$U" "/home/$U/.ssh/authorized_keys"
 chmod 600 "/home/$U/.ssh/authorized_keys"
+fi
 for i in 1 2 3 4 5; do curl -fsSL https://get.docker.com -o /tmp/get-docker.sh && break; sleep 10; done
 sh /tmp/get-docker.sh
 usermod -aG docker "$U"

@@ -27,7 +27,7 @@ All of it is tested against stand-in providers, not yet run against real ones.
 
 Where each can be used: API, SDK and web (Settings, Models) have every kind. The CLI lists models and searches
 (`tara models`, `tara search`); embeddings, rerank, images and speech have no command. The desktop app has none of
-it. Tara has no search action yet.
+it. Tara searches with `web_search`, through the same code.
 
 Gaps: no model makes a picture from words (all image models edit a picture), and none turns speech into text.
 
@@ -72,7 +72,7 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | --- | --- |
 | Chat completions, Anthropic Messages, Responses APIs | Claude Code, Codex and opencode keep working |
 | Embeddings, rerank, images, speech | **core, web, SDK**: images are editing only; speech is text to speech only |
-| Web search (Tara/SearXNG, Exa) | **core, web, SDK, CLI**. Tara's search tool is to use the same code |
+| Web search (Tara/SearXNG, Exa) | **core, web, SDK, CLI, and Tara's `web_search`**. Reading whole pages to do |
 | Model routes, providers, prices, public catalog | **core, HQ**: routes and prices in the database. Providers are still set by environment; the catalog needs a sign-in or key |
 | API keys, request logs, usage analytics, playground | |
 | Wallet, ledger, transfers, purchases, vouchers | becomes the one wallet above |
@@ -94,14 +94,16 @@ asks the core to charge (with a service key) and never edits a balance; a Space 
 | --- | --- |
 | Booking | **done**: API, web, CLI/TUI, desktop. No emails, calendar entry or Meet link yet |
 | Calendar, events, ICS, planner | **core**: events with invitations, tasks, day planning, bookings shown, as an Orbit app (web screen, CLI and Tara use it). Desktop screen, ICS, invite emails, Meet room and message thread per event to do |
-| Meet rooms (LiveKit) | |
-| Gather: meet now, drop-ins, matching, circles | needs a scheduled job and a live queue |
+| Meet rooms (LiveKit) | **core**: start a call, share the link, up to four, with screen sharing and chat (web). Desktop screen to do |
+| Gather: meet now, drop-ins, matching, circles | **core**: meet now, with a ready check, as an Orbit app (web screen, CLI and Tara use it). Drop-ins, daily matching and circles need a scheduled job |
 | Messages | **core**: threads, requests, blocks, reports, as an Orbit app (web screen, CLI and Tara use it). Desktop screen, staff review of reports to do. Live updates through Supabase Realtime (kept): the web listens, CLI and desktop do not |
-| Profiles, people, leaderboard | **core**: handle, about, listed, find, block (CLI and Tara use it; web has them inside Messages). Occupation and interests, leaderboard to do |
+| Profiles, people, leaderboard | **core**: handle, about, listed, find, block (CLI and Tara use it; web has them inside Messages). Occupation and interests to do |
+| Leaderboard | **core**: overall, Tara and reviews boards over a week, a month or all time, named only if asked, as an Orbit app (web screen, CLI and Tara use it); signed in only. Meetings and Space replies boards (wait for Gather and Space questions), a public page and a desktop screen to do |
 | Spaces: pages, answers, inbox, stats, business fields | **core and web (Orbit app)**: files, pages and doors ([spaces.md](spaces.md)). Public web address, CLI and desktop screens, answers, inbox, stats and business fields to do; replies charged through the core |
 | Space mailboxes (Stalwart) | needs its mail server |
 | Badges | |
 | Reviews | **core**: post, edit, take down, search, one page per reviewed thing, reports that hide, as an Orbit app (web screen, CLI and Tara use it); signed in only. Photos, public pages for guests and search engines, staff hide/show in HQ and a desktop screen to do |
+| Notes | **core**: write, read, search, archive, as an Orbit app (web screen, CLI and Tara use it); signed in only. Desktop screen to do |
 | Bag: Tarapoints, artifacts (multi-file) | points are managed apart from credit |
 | Shop: listings, orders, addresses, gifts, credit products | money moves only in the core |
 | Chat with Tara, history, photos, model picker | `services/agent` (eve). **Web only**: real replies through the model gateway, model picker, session list, search, rename, delete. No agent or tools yet; history stays in the browser; no photos |

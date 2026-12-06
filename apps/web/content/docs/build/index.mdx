@@ -1,0 +1,24 @@
+---
+title: Build
+description: Call TaraSpace from your own code or agent.
+---
+
+There are three ways in. Pick by what you want to do.
+
+| You want to | Use | Signs in with |
+| --- | --- | --- |
+| Call models: chat, embeddings, rerank, images, speech, search | [Models API](/docs/build/models-api) | An API key |
+| Run sandboxes from code | [Compute](/docs/providers/compute#routes) | An API key |
+| Let another agent (an MCP client) use your apps | [MCP](/docs/build/mcp) | You sign in once, in the browser |
+| Run Orbit app actions as yourself | [Apps API](/docs/build/apps-api) | A signed-in session |
+
+API keys can call models and sandboxes, and spend added credit only. Anything that acts as *you* inside your
+workspace (notes, messages, Spaces, servers) needs you signed in, through MCP or a session, never an API key.
+
+<Cards>
+  <Card title="Models API" href="/docs/build/models-api" description="OpenAI-compatible endpoints for every model kind." />
+  <Card title="Apps API" href="/docs/build/apps-api" description="Every Orbit app action over HTTP." />
+  <Card title="MCP" href="/docs/build/mcp" description="Tara's apps as tools for any MCP client." />
+  <Card title="SDK" href="/docs/build/sdk" description="The TypeScript client TaraSpace's own apps use." />
+  <Card title="Keys and errors" href="/docs/build/keys-and-errors" description="Signing in, status codes and safe retries." />
+</Cards>

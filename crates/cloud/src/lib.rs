@@ -24,6 +24,7 @@ use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
 use lightsail::{AwsError, Lightsail};
+mod ssh;
 /// AWS request signing, for the other AWS services the core calls.
 pub use lightsail::{amz_date, authorization};
 pub use rules::PortRule;
@@ -197,7 +198,7 @@ async fn charge(tx: &mut Transaction<'_, Postgres>, account: Uuid, price: i64, k
             StatusCode::PAYMENT_REQUIRED => Error(
                 StatusCode::PAYMENT_REQUIRED,
                 format!(
-                    "A term costs ${:.2} of added credit; the free weekly credit does not pay for servers.",
+                    "A term costs ${:.2} of credit.",
                     usd(price)
                 ),
             ),
@@ -210,7 +211,7 @@ pub struct NewServer<'a> {
     pub name: &'a str,
     pub plan: &'a str,
     pub image: &'a str,
-    pub ssh_key: &'a str,
+    pub ssh_key: Option<&'a str>,
     pub price_usd: f64,
 }
 
@@ -305,7 +306,11 @@ impl Servers {
             .iter()
             .find(|image| image.id == input.image)
             .ok_or_else(|| bad("Unknown image"))?;
-        let (key, fingerprint) = rules::parse_ssh_key(input.ssh_key).map_err(bad)?;
+        // Without a key of the person's own, only Tara signs in, with Lightsail's short-lived certificate.
+        let (key, fingerprint) = match input.ssh_key.map(str::trim).filter(|key| !key.is_empty()) {
+            Some(key) => rules::parse_ssh_key(key).map_err(bad)?,
+            None => (String::new(), String::new()),
+        };
         agreed(input.price_usd, plan.price)?;
 
         let id = Uuid::new_v4();
@@ -399,6 +404,24 @@ impl Servers {
         tx.commit().await?;
         tracing::warn!(server = %id, reason, "server failed; term refunded");
         Ok(())
+    }
+
+    /// Runs a shell command on the server as its SSH user, for Tara: to set it up, deploy and look at it.
+    pub async fn exec(&self, account: Uuid, id: Uuid, command: &str, seconds: u64) -> Result<Value> {
+        let aws = self.aws()?;
+        let (server, instance) = self.owned(account, id).await?;
+        if server.status != "active" {
+            return Err(Error(StatusCode::CONFLICT, format!("The server is {}, not running.", server.status)));
+        }
+        if command.trim().is_empty() || command.len() > 64_000 {
+            return Err(bad("Give a command of at most 64,000 characters"));
+        }
+        let access = aws
+            .call(&self.client, "GetInstanceAccessDetails", &serde_json::json!({"instanceName": instance, "protocol": "ssh"}))
+            .await
+            .map_err(upstream)?;
+        tracing::info!(server = %id, %account, "command run on server");
+        ssh::run(&access["accessDetails"], command, std::time::Duration::from_secs(seconds.clamp(5, 900))).await
     }
 
     /// `action` is start, stop or reboot. A stopped server is still paid for by the term.

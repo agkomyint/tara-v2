@@ -1,0 +1,27 @@
+---
+title: Concepts
+description: The few ideas everything in TaraSpace is built on.
+---
+
+Learn these once and every app, client and API behaves the way you expect.
+
+<Cards>
+  <Card title="Workspace and clients" href="/docs/concepts/workspace" description="Your work lives with your account; clients are windows onto it." />
+  <Card title="Chat and jobs" href="/docs/concepts/chat" description="How a reply is made, and why it survives a closed tab." />
+  <Card title="Orbit runtime" href="/docs/concepts/orbit" description="Apps with actions in the core and screens on your clients." />
+  <Card title="Providers" href="/docs/concepts/providers" description="The services underneath: ours by default, yours if you want." />
+  <Card title="Credit" href="/docs/concepts/credit" description="One balance for everything that costs money." />
+  <Card title="Safety and privacy" href="/docs/concepts/safety" description="Asking first, what others can see, and what is kept." />
+</Cards>
+
+## In one picture
+
+```
+  You: web · terminal · desktop · your code · other agents
+                         │
+                  Orbit runtime         apps, their actions and their rules
+                         │
+                     Providers          model · search · compute · storage · connectors
+```
+
+You talk to the top. The rules live in the middle. The bottom can be swapped without anything above it changing.

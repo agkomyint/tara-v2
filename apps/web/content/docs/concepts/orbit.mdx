@@ -1,0 +1,40 @@
+---
+title: Orbit runtime
+description: Apps whose actions run in the core and whose screens are optional.
+---
+
+**Orbit** is where TaraSpace's apps live. On the web it is the panel beside the chat. Underneath, it is a runtime:
+every app declares its **actions** once, they run on our servers, and every client uses the same ones.
+
+## An app has two halves
+
+- **Actions** do the work: create a Space, add a task, buy a server. Each declares its inputs, runs against your
+  account and returns a result. The rules (who may, what costs money, what needs a yes) live here, once.
+- **A screen** shows the work on the web. It is optional: an app without a screen still works everywhere else.
+
+## Who calls the actions
+
+| Caller | How |
+| --- | --- |
+| You, on the web | The app's screen in Orbit |
+| You, in a terminal | `tara <app> <action>`; the CLI learns actions from the server, so a new app needs no update |
+| Tara, in a chat | Every action is also one of Tara's tools; Tara can chain apps in one reply |
+| Your programs | `POST /v1/apps/{app}/{action}`, see [Apps API](/docs/build/apps-api) |
+| Other agents | Tara MCP, see [MCP](/docs/build/mcp) |
+
+Because there is one set of actions, a button, a command and a request from Tara can never follow different rules.
+
+## After a change
+
+An action that changes something says what to look at (`show`): the new note, the conversation it sent to. On the
+web, Orbit opens it. A terminal or a program can ignore it.
+
+## Apps that run only in the browser
+
+Some apps need nothing from a server and run entirely in your browser: Paint, Pictures, Unkernel Linux, the noise
+classifier and Orbit's settings. They have screens but no actions.
+
+## Artifacts
+
+An **artifact** is a small app that you or Tara make in a chat, kept with a version for each change. It runs in an
+isolated frame in your browser that cannot reach your account. See [Workspace apps](/docs/apps/workspace#artifacts).

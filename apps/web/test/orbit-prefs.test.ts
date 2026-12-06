@@ -12,6 +12,12 @@ describe("Orbit looks", () => {
     expect(parsePrefs(JSON.stringify({ wallpaper: "ocean", icons: "plain", shape: "hexagon" }))).toEqual({ ...DEFAULT_PREFS, wallpaper: "ocean", icons: "plain" });
   });
 
+  test("the Dock keeps known apps once each, and an empty Dock stays empty", () => {
+    expect(parsePrefs(JSON.stringify({ dock: ["notes", "nope", "notes", "servers"] })).dock).toEqual(["notes", "servers"]);
+    expect(parsePrefs(JSON.stringify({ dock: [] })).dock).toEqual([]);
+    expect(parsePrefs(JSON.stringify({ dock: "notes" })).dock).toEqual(DEFAULT_PREFS.dock);
+  });
+
   test("a photo is only ever one held here", () => {
     expect(parsePrefs(JSON.stringify({ wallpaper: "photo", photo: "https://example.com/a.jpg" }))).toEqual(DEFAULT_PREFS);
     expect(parsePrefs(JSON.stringify({ wallpaper: "photo", photo: "data:image/jpeg;base64,AA==" })).wallpaper).toBe("photo");

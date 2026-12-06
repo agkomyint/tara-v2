@@ -1,0 +1,37 @@
+---
+title: Chat and jobs
+description: How a reply is made, why it survives a closed tab, and what a reply shows.
+---
+
+## A reply is a job on our servers
+
+When you send a message, TaraSpace saves it and starts a **job** that makes the reply, then answers your client at
+once. The job runs on our servers; your client only watches it. Close the tab or the terminal and the reply carries
+on. Only **stop** ends it.
+
+This is why `tara do` in a terminal and a chat on the web are the same thing: both hand Tara a job.
+
+## Order and parallel work
+
+- Different chats run at the same time.
+- Inside one chat, replies come one at a time, in order.
+- A reply can take up to 30 steps: searching, reading, calling apps.
+- A reply can start helpers (subagents) for parallel work, up to 50, one level deep. Each one spends your credit.
+
+## What a reply shows
+
+A reply keeps everything about how it was made: the model, how long it took, the model's reasoning when the model
+shares it, and each app or tool it used with what went in and what came out. Your **chat style** decides how much of
+that you see, and it is the same choice on the web and in the terminal. No style can hide the words of a reply,
+artifacts, questions, approvals or errors.
+
+## When Tara needs you
+
+Tara can stop and ask: a question, or a yes for something that matters (see [Safety](/docs/concepts/safety)). The
+reply waits without using anything. If nobody answers within 24 hours, or you send a new message, or press stop, it
+closes and nothing is done.
+
+## Models and thinking
+
+You choose the model per message. Some models can think before answering; for those, you can set how hard. A model
+lists the levels it accepts and only those are offered. See [Models](/docs/providers/models).

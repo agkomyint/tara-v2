@@ -18,8 +18,12 @@ use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
 use tara_db::{Error, Result, StatusCode, bad};
+use tara_gather::Gather;
+use tara_leaderboard::Leaderboard;
 use tara_messages::Messages;
+use tara_notes::Notes;
 use tara_people::People;
+use tara_platform::Platform;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_spaces::Spaces;
@@ -77,26 +81,104 @@ const APPS: &[Manifest] = &[
         description: "What members think of hotels, food, products and more",
         keywords: &["review", "rating", "stars", "hotel", "food", "product", "recommend"],
     },
+    Manifest {
+        app: "leaderboard",
+        name: "Leaderboard",
+        description: "Who does the most on Taraspace, and your own place",
+        keywords: &["leaderboard", "rank", "ranking", "score", "top", "most active"],
+    },
+    Manifest {
+        app: "code",
+        name: "Code",
+        description: "Coding projects on a Linux machine of your size, kept as a snapshot, on GitHub or paused",
+        keywords: &["code", "project", "build", "app", "website", "program", "repository", "github", "develop"],
+    },
+    Manifest {
+        app: "secrets",
+        name: "Secrets",
+        description: "Your vault: API keys, passwords, tokens and SSH keys Tara uses without seeing",
+        keywords: &["secret", "vault", "password", "api key", "token", "ssh", "credential", "key"],
+    },
+    Manifest {
+        app: "notes",
+        name: "Notes",
+        description: "Your own notes, and the reports Tara writes for you",
+        keywords: &["note", "write", "report", "research", "document", "save"],
+    },
+    Manifest {
+        app: "gather",
+        name: "Gather",
+        description: "Video calls and meeting people: now, planned meetings, drop-ins and your circle",
+        keywords: &["meet", "call", "video", "room", "gather", "talk"],
+    },
+    Manifest {
+        app: "support",
+        name: "Support",
+        description: "Ask Tara's team for help, and answer as staff",
+        keywords: &["support", "help", "ticket", "problem", "contact"],
+    },
+    Manifest {
+        app: "announcements",
+        name: "Announcements",
+        description: "News, releases and maintenance from Tara",
+        keywords: &["announcement", "news", "release", "maintenance", "update"],
+    },
+    Manifest {
+        app: "storage",
+        name: "Storage",
+        description: "Private S3-compatible buckets, paid by the month",
+        keywords: &["storage", "bucket", "s3", "files", "object", "backup"],
+    },
+    Manifest {
+        app: "databases",
+        name: "Databases",
+        description: "Managed Postgres, billed for the hours it runs",
+        keywords: &["database", "postgres", "sql", "neon", "db"],
+    },
+    Manifest {
+        app: "runners",
+        name: "Runners",
+        description: "GitHub Actions jobs on fresh machines, billed by the minute",
+        keywords: &["runner", "ci", "github", "actions", "build", "ec2"],
+    },
+    Manifest {
+        app: "email",
+        name: "Email",
+        description: "Send and receive email from your own domains",
+        keywords: &["email", "mail", "smtp", "ses", "domain", "send"],
+    },
+    Manifest {
+        app: "recs",
+        name: "Recommendations",
+        description: "Similar items, search and picks for your own users",
+        keywords: &["recommend", "recommendations", "similar", "search", "personalize", "vector"],
+    },
 ];
 
 #[derive(Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Spaces,
     Servers,
     People,
     Messages,
     Calendar,
     Reviews,
+    Gather,
+    Leaderboard,
+    Notes,
+    Code,
+    Secrets,
+    Platform,
 }
 
 /// One action of any app.
-struct Action {
+pub(crate) struct Action {
     /// The tool's name in a chat.
-    tool: &'static str,
+    pub(crate) tool: &'static str,
     action: &'static str,
-    description: String,
-    input_schema: Value,
-    ask_first: bool,
+    pub(crate) description: String,
+    pub(crate) input_schema: Value,
+    pub(crate) ask_first: bool,
 }
 
 /// Every word typed must be somewhere in the app's name, description or keywords.
@@ -110,15 +192,87 @@ fn search(query: &str) -> Vec<&'static Manifest> {
         .collect()
 }
 
+/// Orbit apps that have a screen on the web, those that live only there included.
+pub const SCREENS: [&str; 27] = [
+    "models",
+    "secrets",
+    "code",
+    "connectors",
+    "artifacts",
+    "messages",
+    "calendar",
+    "reviews",
+    "leaderboard",
+    "spaces",
+    "notes",
+    "gather",
+    "bag",
+    "shop",
+    "pictures",
+    "paint",
+    "linux",
+    "noise",
+    "settings",
+    "servers",
+    "support",
+    "announcements",
+    "storage",
+    "databases",
+    "runners",
+    "email",
+    "recs",
+];
+
 /// What a screen opens: an Orbit app, and the thing in it. A program without a screen can ignore it.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Show {
     pub app: &'static str,
     pub id: String,
+    /// Absent after a change. `open` or `close` when that is all that was asked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<&'static str>,
+}
+
+/// Tara's hand on Orbit: opening an app (and so switching to it) and closing one. They change no data, only what a
+/// screen shows, so they are chat tools and not actions of any app.
+pub struct ScreenTool {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub input_schema: Value,
+}
+
+pub fn screen_tools() -> [ScreenTool; 2] {
+    let app = json!({"type": "string", "enum": SCREENS});
+    [
+        ScreenTool {
+            name: "open_app",
+            description: "Show an Orbit app on the person's screen, or switch to it. id selects one thing in it: a Space's address, a conversation, a reviewed thing or a note. Opening reads nothing: use the app's own tools for that.",
+            input_schema: json!({"type": "object", "properties": {"app": app, "id": {"type": "string", "maxLength": 120}}, "required": ["app"], "additionalProperties": false}),
+        },
+        ScreenTool {
+            name: "close_app",
+            description: "Close an Orbit app on the person's screen.",
+            input_schema: json!({"type": "object", "properties": {"app": app}, "required": ["app"], "additionalProperties": false}),
+        },
+    ]
+}
+
+/// The answer to one of `screen_tools`; the screen itself learns of it from `show`.
+pub fn screen_run(arguments: &Value) -> std::result::Result<Value, String> {
+    match arguments["app"].as_str() {
+        Some(app) if SCREENS.contains(&app) => Ok(json!({"app": app, "note": "Done where the person has Orbit on screen (the web). A terminal has none."})),
+        _ => Err("There is no such app.".into()),
+    }
 }
 
 /// Only changes show something; reading and listing leave the screen alone. An app with no screen yet shows nothing.
 pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
+    if matches!(tool, "open_app" | "close_app") {
+        let app = SCREENS.into_iter().find(|app| arguments["app"] == *app)?;
+        let id = arguments["id"].as_str().filter(|_| tool == "open_app").unwrap_or("").into();
+        let action = Some(if tool == "open_app" { "open" } else { "close" });
+        return Some(Show { app, id, action });
+    }
     let (app, id) = match tool {
         "create_space" => ("spaces", result["space"]["slug"].as_str()),
         "update_space" | "set_space_access" => ("spaces", result["slug"].as_str()),
@@ -134,16 +288,34 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "post_review" => ("reviews", result["item"].as_str()),
         "update_review" if result["status"] == "live" => ("reviews", result["item"].as_str()),
         "update_review" => ("reviews", Some("")),
+        "set_leaderboard_name" => ("leaderboard", Some("")),
+        "start_call" => ("gather", result["code"].as_str()),
+        // The queue is watched on Gather's screen; a match both took up has a call to name.
+        "meet_someone" | "accept_match" => ("gather", Some(result["code"].as_str().unwrap_or(""))),
+        "save_meeting_profile" | "answer_meeting" | "host_open_meeting" | "change_open_meeting" => ("gather", Some("")),
+        "create_code_project" | "save_code_project" | "close_code_project" => ("code", result["id"].as_str()),
+        "open_code_project" => ("code", result["project"]["id"].as_str()),
+        "archive_code_project" => ("code", Some("")),
+        // The paste form, filled in: `new:NAME:kind`. The value goes from there to the core, never into the chat.
+        "ask_for_secret" => return Some(Show { app: "secrets", id: format!("new:{}:{}", result["name"].as_str()?, result["kind"].as_str()?), action: None }),
+        "make_ssh_key" | "archive_secret" => ("secrets", Some("")),
+        "write_note" => ("notes", result["noteId"].as_str()),
+        "update_note" if result["archived"] == true => ("notes", Some("")),
+        "update_note" => ("notes", result["noteId"].as_str()),
         _ => return None,
     };
-    Some(Show { app, id: id?.into() })
+    Some(Show {
+        app,
+        id: id?.into(),
+        action: None,
+    })
 }
 
 #[derive(Clone)]
-struct Apps {
-    app: Arc<App>,
-    auth: Auth,
-    services: Services,
+pub(crate) struct Apps {
+    pub(crate) app: Arc<App>,
+    pub(crate) auth: Auth,
+    pub(crate) services: Services,
 }
 
 /// What does the work of each app.
@@ -155,6 +327,16 @@ pub struct Services {
     pub messages: Messages,
     pub calendar: Calendar,
     pub reviews: Reviews,
+    pub gather: Gather,
+    pub leaderboard: Leaderboard,
+    pub notes: Notes,
+    pub code: tara_code::Code,
+    /// What akmrouter sold, carried over raw: support, announcements, storage, databases, runners, email, recs.
+    pub platform: Platform,
+    /// The person's sign-ins to outside services (GitHub, Vercel), whose MCP servers Tara calls.
+    pub connectors: tara_connectors::Connectors,
+    /// The member's vault. Values go in only through its own routes, never an action.
+    pub secrets: tara_secrets::Secrets,
     /// Where screens learn that something changed. Not an app: it has no actions.
     pub live: Realtime,
 }
@@ -198,7 +380,7 @@ macro_rules! actions {
 
 impl Apps {
     /// The app with this id and its actions.
-    fn actions(&self, app: &str) -> Result<(Kind, Vec<Action>)> {
+    pub(crate) fn actions(&self, app: &str) -> Result<(Kind, Vec<Action>)> {
         let services = &self.services;
         Ok(match app {
             "spaces" => (Kind::Spaces, actions!(services.spaces.specs())),
@@ -208,6 +390,12 @@ impl Apps {
             "messages" => (Kind::Messages, actions!(services.messages.specs())),
             "calendar" => (Kind::Calendar, actions!(services.calendar.specs())),
             "reviews" => (Kind::Reviews, actions!(services.reviews.specs())),
+            "gather" => (Kind::Gather, actions!(services.gather.specs())),
+            "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
+            "notes" => (Kind::Notes, actions!(services.notes.specs())),
+            "code" => (Kind::Code, actions!(services.code.specs())),
+            "secrets" => (Kind::Secrets, actions!(services.secrets.specs())),
+            app if tara_platform::actions::APPS.contains(&app) => (Kind::Platform, actions!(services.platform.specs(app))),
             _ => return Err(Error(StatusCode::NOT_FOUND, "There is no such app".into())),
         })
     }
@@ -228,6 +416,32 @@ async fn describe(State(apps): State<Apps>, headers: HeaderMap, Path(id): Path<S
     let mut answer = json!(manifest);
     answer["actions"] = json!(actions);
     Ok(Json(answer))
+}
+
+/// Runs one action, for the apps screen and for `/mcp` alike. Only `Platform` reads the request's headers.
+impl Apps {
+    pub(crate) async fn perform(&self, kind: Kind, headers: &HeaderMap, user: Uuid, tool: &str, arguments: Value, once: &str) -> Result<Value> {
+        let services = &self.services;
+        let started = Instant::now();
+        let result = match kind {
+            Kind::Spaces => services.spaces.run(user, tool, arguments, once).await,
+            Kind::Servers => services.servers.run(user, tool, arguments, once).await,
+            Kind::People => services.people.run(user, tool, arguments).await,
+            Kind::Messages => services.messages.run(user, tool, arguments, once).await,
+            Kind::Calendar => services.calendar.run(user, tool, arguments, once).await,
+            Kind::Reviews => services.reviews.run(user, tool, arguments, once).await,
+            Kind::Gather => services.gather.run(user, tool, arguments, once).await,
+            Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
+            Kind::Notes => services.notes.run(user, tool, arguments, once).await,
+            Kind::Code => services.code.run(user, tool, arguments, once).await,
+            Kind::Secrets => services.secrets.run(user, tool, arguments).await,
+            Kind::Platform => services.platform.run(headers, tool, arguments, once).await,
+        };
+        // As in chat: that it ran and how it went, never what went in or came out.
+        let outcome = if result.is_ok() { Outcome::Ok } else { Outcome::Failed };
+        self.app.observer.call(once, tool, outcome, started.elapsed());
+        result
+    }
 }
 
 async fn run(State(apps): State<Apps>, Path((app, action)): Path<(String, String)>, headers: HeaderMap, Json(arguments): Json<Value>) -> Result<Json<Value>> {
@@ -256,18 +470,7 @@ async fn run(State(apps): State<Apps>, Path((app, action)): Path<(String, String
         .slots
         .try_acquire()
         .map_err(|_| Error(StatusCode::TOO_MANY_REQUESTS, "Busy, try again shortly".into()))?;
-    let started = Instant::now();
-    let result = match kind {
-        Kind::Spaces => apps.services.spaces.run(user.id, spec.tool, arguments.clone(), &once).await,
-        Kind::Servers => apps.services.servers.run(user.id, spec.tool, arguments.clone(), &once).await,
-        Kind::People => apps.services.people.run(user.id, spec.tool, arguments.clone()).await,
-        Kind::Messages => apps.services.messages.run(user.id, spec.tool, arguments.clone(), &once).await,
-        Kind::Calendar => apps.services.calendar.run(user.id, spec.tool, arguments.clone(), &once).await,
-        Kind::Reviews => apps.services.reviews.run(user.id, spec.tool, arguments.clone(), &once).await,
-    };
-    // As in chat: that it ran and how it went, never what went in or came out.
-    let outcome = if result.is_ok() { Outcome::Ok } else { Outcome::Failed };
-    apps.app.observer.call(&once, spec.tool, outcome, started.elapsed());
+    let result = apps.perform(kind, &headers, user.id, spec.tool, arguments.clone(), &once).await;
     let result = result?;
     let mut answer = json!({"result": result});
     if let Some(show) = show(spec.tool, &arguments, &answer["result"]) {
@@ -283,7 +486,27 @@ mod tests {
     #[test]
     fn search_needs_every_word() {
         let found = |query: &str| search(query).iter().map(|app| app.app).collect::<Vec<_>>();
-        assert_eq!(found(""), ["spaces", "servers", "people", "messages", "calendar", "reviews"]);
+        assert_eq!(
+            found(""),
+            [
+                "spaces",
+                "servers",
+                "people",
+                "messages",
+                "calendar",
+                "reviews",
+                "leaderboard",
+                "notes",
+                "gather",
+                "support",
+                "announcements",
+                "storage",
+                "databases",
+                "runners",
+                "email",
+                "recs"
+            ]
+        );
         assert_eq!(found("inbox"), ["messages"]);
         assert_eq!(found("vps"), ["servers"]);
         assert_eq!(found("SHARE files"), ["spaces"]);
@@ -291,8 +514,37 @@ mod tests {
     }
 
     #[test]
+    fn tara_opens_and_closes_only_real_screens() {
+        let shown = |app, id: &str, action| {
+            Some(Show {
+                app,
+                id: id.into(),
+                action: Some(action),
+            })
+        };
+        let call = |tool: &str, arguments: Value| show(tool, &arguments, &screen_run(&arguments).unwrap_or_default());
+        assert_eq!(call("open_app", json!({"app": "notes", "id": "n1"})), shown("notes", "n1", "open"));
+        assert_eq!(call("open_app", json!({"app": "settings"})), shown("settings", "", "open"));
+        assert_eq!(call("close_app", json!({"app": "paint", "id": "x"})), shown("paint", "", "close"));
+        assert_eq!(call("open_app", json!({"app": "bank"})), None);
+        assert!(screen_run(&json!({"app": "bank"})).is_err());
+        // Every app with a screen of its own can be opened; people has none yet.
+        for app in APPS.iter().filter(|app| app.app != "people") {
+            assert!(SCREENS.contains(&app.app), "{}", app.app);
+        }
+        assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");
+        assert_eq!(show("update_note", &json!({}), &json!({"noteId": "n2", "archived": true})).unwrap().id, "");
+    }
+
+    #[test]
     fn only_changes_show_something() {
-        let space = |id: &str| Some(Show { app: "spaces", id: id.into() });
+        let space = |id: &str| {
+            Some(Show {
+                app: "spaces",
+                id: id.into(),
+                action: None,
+            })
+        };
         assert_eq!(
             show("create_space", &json!({"name": "Wall"}), &json!({"space": {"slug": "wall"}})),
             space("wall")
@@ -305,6 +557,7 @@ mod tests {
         let thread = Some(Show {
             app: "messages",
             id: "t1".into(),
+            action: None,
         });
         assert_eq!(show("send_message", &json!({}), &json!({"threadId": "t1"})), thread);
         assert_eq!(show("reply_message", &json!({}), &json!({"threadId": "t1"})), thread);
@@ -315,13 +568,20 @@ mod tests {
             Some(Show {
                 app: "calendar",
                 id: id.into(),
+                action: None,
             })
         };
         assert_eq!(show("create_event", &json!({}), &json!({"eventId": "e1"})), calendar("e1"));
         assert_eq!(show("add_task", &json!({}), &json!({"taskId": "k1"})), calendar("k1"));
         assert_eq!(show("schedule_tasks", &json!({}), &json!({"scheduled": 2})), calendar(""));
         assert_eq!(show("plan_day", &json!({}), &json!({"saved": false})), None);
-        let reviews = |id: &str| Some(Show { app: "reviews", id: id.into() });
+        let reviews = |id: &str| {
+            Some(Show {
+                app: "reviews",
+                id: id.into(),
+                action: None,
+            })
+        };
         assert_eq!(show("post_review", &json!({}), &json!({"item": "food-x"})), reviews("food-x"));
         assert_eq!(
             show("update_review", &json!({}), &json!({"item": "food-x", "status": "live"})),
@@ -329,6 +589,15 @@ mod tests {
         );
         assert_eq!(show("update_review", &json!({}), &json!({"item": "food-x", "status": "archived"})), reviews(""));
         assert_eq!(show("report_review", &json!({}), &json!({"reported": true})), None);
+        let gather = |id: &str| {
+            Some(Show {
+                app: "gather",
+                id: id.into(),
+                action: None,
+            })
+        };
+        assert_eq!(show("start_call", &json!({}), &json!({"code": "abc-def-ghj"})), gather("abc-def-ghj"));
+        assert_eq!(show("meet_someone", &json!({}), &json!({"status": "waiting"})), gather(""));
         assert_eq!(show("create_artifact", &json!({}), &json!({})), None);
     }
 }

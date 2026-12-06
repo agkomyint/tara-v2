@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Live customizer — conversation system</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f2f0eb; font: 14px/1.55 -apple-system, "Segoe UI", Inter, sans-serif; }
+  .layout { display: grid; grid-template-columns: 350px 1fr; height: 100vh; height: 100dvh; overflow: hidden; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; height: auto; overflow: visible; } }
+  .left { border-right: 1px solid #26262c; padding: 20px 16px 60px; background: #101014; overflow-y: auto; height: 100vh; height: 100dvh; overscroll-behavior: contain; }
+  @media (max-width: 900px) { .left { height: auto; overflow: visible; border-right: none; border-bottom: 1px solid #26262c; } }
+  .left h1 { font-size: 17px; margin: 0 0 4px; }
+  .left .sub { color: #a8a29e; font-size: 12.5px; margin: 0 0 18px; }
+  .presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset { border: 1px solid #2a2a30; background: #131316; border-radius: 10px; padding: 9px 6px; cursor: pointer; color: #f2f0eb; font: inherit; text-align: center; }
+  .preset b { display: block; font-size: 13px; }
+  .preset small { color: #a8a29e; font-size: 11px; }
+  .preset.on { border-color: #7c6cf0; background: #17171f; }
+  .group { margin-bottom: 22px; }
+  .group > h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #a8a29e; margin: 0 0 4px; }
+  .group > p { font-size: 12px; color: #8e8b86; margin: 0 0 10px; }
+  .opts { display: grid; gap: 8px; }
+  .opt { border: 1px solid #2a2a30; border-radius: 10px; padding: 9px 11px; cursor: pointer; display: flex; gap: 9px; align-items: center; }
+  .opt:has(input:checked) { border-color: #7c6cf0; background: #17171f; }
+  .opt input { accent-color: #7c6cf0; }
+  .opt b { display: block; font-size: 13px; }
+  .opt small { display: block; color: #a8a29e; font-size: 11.5px; }
+  .sw { width: 46px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: flex-end; background: #0b0b0d; border-radius: 7px; padding: 4px; overflow: hidden; }
+  .sw i { display: block; font-style: normal; }
+  .sw .p1 { background: #7c6cf0; color: #fff; font-size: 9px; border-radius: 6px; padding: 2px 6px; }
+  .sw .p2 { font-size: 10px; font-weight: 700; }
+  .sw .p3 { border: 1px solid #55555f; font-size: 9px; border-radius: 6px; padding: 2px 6px; }
+  .sw .p4 { border-right: 2px solid #7c6cf0; font-size: 9px; padding-right: 5px; }
+  .sw .p5 { background: rgba(255,255,255,.12); font-size: 9px; border-radius: 5px; padding: 2px 6px; }
+  .sw .p6 { border-right: 2px solid #7c6cf0; font-size: 9px; padding-right: 5px; color: #d8d4ce; }
+  select.opt { background: #131316; color: #f2f0eb; }
+  .right { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+  @media (max-width: 900px) { .right { height: auto; overflow: visible; } }
+  .rhead { padding: 14px 20px; border-bottom: 1px solid #26262c; font-size: 13px; color: #a8a29e; position: sticky; top: 0; background: #0b0b0d; }
+  #thread { flex: 1; padding: 18px 20px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .row { display: flex; margin: 12px 0; }
+  .r { justify-content: flex-end; }
+  .assistant { color: #e8e4de; max-width: 92%; }
+  .acts { display: flex; gap: 6px; margin-top: 6px; }
+  .chipb { font-size: 11px; border: 1px solid #34343c; color: #b9b6b0; border-radius: 7px; padding: 2px 8px; cursor: pointer; background: none; font: inherit; }
+  .chipb:hover { color: #f2f0eb; border-color: #55555f; }
+  .tm { font-size: 11px; color: #8e8b86; text-align: right; margin-top: 2px; }
+  .u-pill { background: #7c6cf0; color: #fff; padding: 8px 14px; border-radius: 12px; max-width: 85%; }
+  .u-plain { font-weight: 600; font-size: 15px; }
+  .u-outline { border: 1px solid #3d3d47; padding: 7px 13px; border-radius: 12px; max-width: 85%; }
+  .u-bar { border-right: 3px solid #7c6cf0; padding-right: 10px; }
+  .u-wash { background: rgba(255,255,255,.07); padding: 8px 13px; border-radius: 10px; max-width: 85%; }
+  .u-rail { border-right: 3px solid #7c6cf0; padding: 2px 12px 2px 0; color: #d8d4ce; max-width: 88%; }
+  .tool { border: 1px solid #2a2a30; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .tool .ok { color: #7fd88f; } .tool .bad { color: #e5638c; } .tool .dim { color: #8e8b86; font-size: 12px; }
+  .tool.compact { padding: 5px 10px; font-size: 12px; }
+  details.reason { border: 1px solid #2a2a30; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  details.reason summary { cursor: pointer; color: #a8a29e; }
+  .agents { border: 1px solid #2a2a30; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 13px; color: #a8a29e; }
+  .ask { border: 1px solid #7c6cf0; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: 13px; }
+  #composerWrap { border-top: 1px solid #26262c; padding: 14px 20px 20px; position: sticky; bottom: 0; background: #0b0b0d; }
+  #composer { max-width: 760px; margin: 0 auto; }
+  .c-card { background: #1a1a1f; border: 1px solid #33333b; border-radius: 16px; padding: 12px 14px; }
+  .c-line { border-bottom: 2px solid #3d3d47; padding: 10px 2px; }
+  .c-card.compact, .c-line.compact, .c-pill.compact, .c-bar.compact, .c-toolbox.compact, .c-term.compact { padding-top: 6px; padding-bottom: 6px; }
+  .c-pill { display: flex; align-items: center; gap: 10px; background: #1a1a1f; border: 1px solid #33333b; border-radius: 999px; padding: 10px 10px 10px 18px; }
+  .c-bar { display: flex; align-items: center; gap: 10px; background: #101014; border-top: 1px solid #26262c; margin: -14px -20px -20px; padding: 12px 20px; }
+  .c-toolbox { background: #1a1a1f; border: 1px solid #33333b; border-radius: 16px; padding: 10px 14px 12px; }
+  .c-term { display: flex; align-items: center; gap: 10px; background: #0b0b0d; border: 1px dashed #3d3d47; border-radius: 10px; padding: 10px 14px; }
+  .c-tools { display: flex; gap: 6px; margin: 8px 0 2px; flex-wrap: wrap; }
+  .c-tools span { font-size: 11px; border: 1px solid #34343c; border-radius: 6px; padding: 1px 7px; color: #b9b6b0; font-family: ui-monospace, monospace; }
+  .c-term-p { color: #7c6cf0; font-family: ui-monospace, monospace; }
+  .c-mono { font-family: ui-monospace, SFMono-Regular, monospace; }
+  .caret { animation: blink 1s steps(1) infinite; color: #7c6cf0; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .c-voice { background: #1a1a1f; border: 1px solid #33333b; border-radius: 20px; padding: 18px 14px 14px; text-align: center; }
+  .c-voice .orb { pointer-events: none; }
+  .c-voice .c-send { width: 44px; height: 44px; font-size: 17px; }
+  .c-voice .c-box { color: #e8e4de; font-size: 14px; }
+  .vmsg .vplay { width: 40px; height: 40px; font-size: 13px; }
+  .vmsg .wave { min-width: 120px; }
+  .orb { width: 56px; height: 56px; border-radius: 50%; margin: 0 auto 10px; background: radial-gradient(circle at 35% 35%, #a99cff, #7c6cf0 60%, #4a3fa3); }
+  .orb.live { animation: orb 1.2s ease-in-out infinite; cursor: pointer; }
+  @keyframes orb { 0%,100% { box-shadow: 0 0 0 0 rgba(124,108,240,.5); } 50% { box-shadow: 0 0 0 14px rgba(124,108,240,0); } }
+  .rec { animation: blink 0.8s steps(1) infinite !important; }
+  .c-box { color: #8e8b86; font-size: 13.5px; }
+  .c-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .c-line .c-row { margin-top: 6px; }
+  .c-model { font-size: 11.5px; border: 1px solid #34343c; border-radius: 20px; padding: 3px 10px; color: #b9b6b0; }
+  .c-send { margin-left: auto; background: #7c6cf0; color: #fff; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 15px; cursor: pointer; }
+  .c-hint { max-width: 760px; margin: 6px auto 0; font-size: 11.5px; color: #8e8b86; text-align: center; }
+  .diff { border: 1px solid #2a2a30; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: 13px; }
+  .diff summary { cursor: pointer; color: #a8a29e; font-family: ui-monospace, monospace; font-size: 12.5px; }
+  .diff pre { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; line-height: 1.6; margin: 8px 0 0; white-space: pre-wrap; }
+  .diff .add { color: #7fd88f; } .diff .del { color: #e5638c; }
+  .goal { border: 1px solid #2a2a30; border-left: 3px solid #7c6cf0; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; font-size: 13px; background: #101014; }
+  .goal .dim { color: #8e8b86; font-size: 12px; }
+  .sl { max-width: 760px; margin: 8px auto 0; font-size: 11.5px; color: #8e8b86; font-family: ui-monospace, monospace; }
+  .goal { border: 1px solid #2a2a30; border-left: 3px solid #7c6cf0; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; font-size: 13px; background: #101014; }
+  .goal .dim { color: #8e8b86; font-size: 12px; }
+  .sl { max-width: 760px; margin: 8px auto 0; font-size: 11.5px; color: #8e8b86; font-family: ui-monospace, monospace; }
+  .c-mic { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #34343c; background: none; color: #b9b6b0; font-size: 15px; cursor: pointer; position: relative; flex-shrink: 0; font-family: inherit; }
+  .c-mic:hover { color: #f2f0eb; border-color: #55555f; }
+  .c-mic.on { border-color: #e5638c; color: #e5638c; }
+  .c-mic.on::after { content: ""; position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: #e5638c; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: 0.25; } }
+  .c-listen { display: none; align-items: center; gap: 8px; padding: 8px 2px 0; font-size: 12px; color: #e5638c; }
+  .c-card.listening .c-listen, .c-line.listening .c-listen, .c-pill.listening + .c-listen, .c-bar.listening + .c-listen, .c-term.listening + .c-listen, .c-toolbox.listening .c-listen { display: flex; }
+  body.calm .orb, body.calm .c-eq i, body.calm .caret, body.calm .vprog i, body.calm .rbars i, body.calm .rdot { animation: none !important; }
+  .who-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .who-row b { font-size: 13px; }
+  .who-row .dim { font-size: 11.5px; color: #8e8b86; }
+  .avatar { width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .teamed { border-left: 3px solid var(--pc, #7c6cf0); padding-left: 10px; }
+  #thread.fs-s { font-size: 12.5px; } #thread.fs-l { font-size: 16px; }
+  #thread.roomy .row { margin: 20px 0; } #thread.roomy .assistant { line-height: 1.85; }
+  #thread.wide { max-width: 1020px; }
+  #thread.calm *, #thread.calm *::before, #thread.calm *::after { animation: none !important; transition: none !important; }
+  #thread.contrast { background: #000; } #thread.contrast .assistant { color: #fff; }
+  #thread.contrast .tool, #thread.contrast .agents, #thread.contrast details.reason, #thread.contrast .ask, #thread.contrast .gcard { border-color: #8a8a8a; }
+  :focus-visible { outline: 2px solid #7c6cf0; outline-offset: 2px; }
+  .deck { max-width: 560px; margin: 8px auto; }
+  .slide { background: #1a1a1f; border: 1px solid #33333b; border-radius: 16px; padding: 26px 24px; min-height: 260px; }
+  .slide h3 { margin: 6px 0 12px; font-size: 20px; }
+  .slide li { margin: 6px 0; color: #d8d4ce; }
+  .snum { font-size: 11.5px; color: #8e8b86; font-family: ui-monospace, monospace; }
+  .snav { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 12px; }
+  .fcard { background: #1a1a1f; border: 1px solid #33333b; border-radius: 16px; padding: 30px 24px; min-height: 200px; cursor: pointer; text-align: center; font-size: 17px; }
+  .fcard .fb { display: none; } .fcard.flip .fb { display: block; } .fcard.flip .ff { display: none; }
+  .fcard .dim { margin-top: 12px; font-size: 12px; }
+  .pod { border: 1px solid #2a2a30; border-radius: 14px; padding: 16px; }
+  .ptitle { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+  .pchap { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; color: #cfccc7; }
+  .pchap.on { background: rgba(124,108,240,.15); color: #fff; }
+  .vidwrap { display: grid; gap: 12px; }
+  .vid { border: 1px solid #2a2a30; border-radius: 14px; padding: 14px; }
+  .vidtag { font-size: 12px; color: #a8a29e; margin-bottom: 8px; }
+  .vup { display: block; border: 1px dashed #3d3d47; border-radius: 10px; padding: 22px 12px; text-align: center; color: #a8a29e; cursor: pointer; font-size: 13px; }
+  #vprev { width: 100%; border-radius: 10px; margin-top: 8px; }
+  .tara-vid { background: #101014; border-radius: 10px; padding: 18px 14px; text-align: center; }
+  .tara-vid .orb { width: 44px; height: 44px; }
+  #vlines p { text-align: left; color: #e8e4de; margin: 8px 0 0; animation: fadeup .4s ease both; }
+  @keyframes fadeup { from { opacity: 0; transform: translateY(6px); } }
+  .vprog { height: 4px; background: #26262c; border-radius: 2px; margin-top: 12px; }
+  .vprog i { display: block; height: 100%; width: 0; background: #7c6cf0; border-radius: 2px; transition: width .5s; }
+  .gcard { border: 1px solid #2a2a30; border-radius: 12px; padding: 12px 14px; margin: 8px 0; font-size: 13px; background: #101014; }
+  .gtitle { font-size: 11.5px; color: #8e8b86; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+  .gbar-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .gbar-row span { width: 52px; color: #a8a29e; font-size: 12px; }
+  .gbar-row b { font-family: ui-monospace, monospace; font-size: 12px; }
+  .gbar-track { flex: 1; background: #26262c; border-radius: 4px; height: 10px; }
+  .gbar-fill { height: 100%; border-radius: 4px; background: #e5638c; }
+  .gbar-fill.good { background: #7fd88f; }
+  .gtable { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .gtable th { text-align: left; color: #8e8b86; font-weight: 400; padding: 4px 8px 4px 0; border-bottom: 1px solid #2a2a30; }
+  .gtable td { padding: 5px 8px 5px 0; border-bottom: 1px solid #1c1c22; font-family: ui-monospace, monospace; font-size: 12px; }
+  .gcheck { list-style: none; margin: 0; padding: 0; }
+  .gcheck li { margin: 5px 0; color: #d8d4ce; }
+  .vmsg { display: flex; align-items: center; gap: 10px; background: #1a1a1f; border: 1px solid #33333b; border-radius: 12px; padding: 8px 12px; min-width: 230px; }
+  .vplay { width: 30px; height: 30px; border-radius: 50%; border: none; background: #7c6cf0; color: #fff; font-size: 11px; cursor: pointer; flex-shrink: 0; }
+  .wave { display: flex; align-items: center; gap: 2px; flex: 1; height: 26px; min-width: 0; }
+  .wb { width: 3px; border-radius: 2px; background: #3d3d47; flex-shrink: 0; }
+  .wb.on { background: #7c6cf0; }
+  .vtm { font-size: 11px; color: #8e8b86; font-family: ui-monospace, monospace; white-space: nowrap; }
+  .vtr { margin-top: 6px; font-size: 12.5px; color: #a8a29e; text-align: left; }
+  .vtr summary { cursor: pointer; font-size: 11.5px; }
+  .vtr p { margin: 4px 0 0; color: #cfccc7; }
+  .c-box[data-ph]:empty:before { content: attr(data-ph); color: #8e8b86; }
+  .c-box[contenteditable="true"] { outline: none; caret-color: #7c6cf0; min-height: 1.5em; }
+  button.c-model { font: inherit; background: none; cursor: pointer; }
+  .achips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 2px; }
+  .achip { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; border: 1px solid #34343c; border-radius: 8px; padding: 3px 6px 3px 3px; color: #cfccc7; background: #101014; }
+  .achip img { width: 26px; height: 26px; border-radius: 5px; object-fit: cover; }
+  .achip button { border: 0; background: none; color: #8e8b86; cursor: pointer; font-size: 12px; padding: 0 2px; font-family: inherit; }
+  .amenu { position: absolute; bottom: calc(100% + 8px); left: 0; background: #1a1a1f; border: 1px solid #33333b; border-radius: 12px; padding: 6px; display: grid; gap: 2px; min-width: 210px; z-index: 30; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .amenu button { text-align: left; background: none; border: 0; color: #e8e4de; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .amenu button:hover { background: rgba(124,108,240,.15); }
+  .c-card, .c-toolbox, .c-pill, .c-bar, .c-term { position: relative; }
+  .mmodel { position: absolute; bottom: calc(100% + 8px); left: 40px; background: #1a1a1f; border: 1px solid #33333b; border-radius: 12px; padding: 6px; display: grid; gap: 2px; min-width: 220px; z-index: 30; box-shadow: 0 12px 32px rgba(0,0,0,.5); }
+  .mmodel button { text-align: left; background: none; border: 0; color: #e8e4de; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  .mmodel button:hover { background: rgba(124,108,240,.15); }
+  .mmodel small { color: #8e8b86; }
+  .atiles { display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 8px; flex-wrap: wrap; }
+  .atiles img.ath { width: 120px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid #33333b; }
+  .afile { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; border: 1px solid #33333b; border-radius: 8px; padding: 6px 10px; background: #101014; color: #d8d4ce; }
+  .shot { width: 220px; border-radius: 10px; border: 1px solid #33333b; background: linear-gradient(135deg, #1a1a2e, #101018); padding: 10px; margin-left: auto; margin-bottom: 8px; }
+  .shot .stitle { font-size: 11px; color: #a8a29e; font-family: ui-monospace, monospace; }
+  .shot .sbars { display: flex; align-items: flex-end; gap: 3px; height: 64px; margin-top: 8px; }
+  .shot .sbars i { flex: 1; background: linear-gradient(#7c6cf0, #3b3480); border-radius: 2px; }
+  .c-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+  .c-eq i { width: 3px; border-radius: 2px; background: #e5638c; animation: eq 0.9s ease-in-out infinite; font-style: normal; }
+  .c-eq i:nth-child(1) { height: 40%; } .c-eq i:nth-child(2) { height: 90%; animation-delay: .12s; } .c-eq i:nth-child(3) { height: 60%; animation-delay: .24s; } .c-eq i:nth-child(4) { height: 100%; animation-delay: .36s; } .c-eq i:nth-child(5) { height: 50%; animation-delay: .48s; }
+  @keyframes eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+  .c-box .caret { color: #e5638c; animation: blink 1s infinite; }
+</style>
+</head>
+<body>
+<div class="layout">
+  <div class="left">
+    <h1>Conversation system</h1>
+    <p class="sub">Every control re-renders the demo thread live. Nothing is wired to any app.</p>
+    <div class="group">
+      <h2>Presets</h2>
+      <p>One tap sets everything. Tweak anything after — it becomes <b id="preset-now">Classic</b>.</p>
+      <div class="presets" id="g-preset">
+        <button class="preset" data-p="ghost"><b>Ghost</b><small>super minimal</small></button>
+        <button class="preset" data-p="calm"><b>Calm</b><small>minimalist</small></button>
+        <button class="preset on" data-p="classic"><b>Classic</b><small>today</small></button>
+        <button class="preset" data-p="operator"><b>Operator</b><small>full detail</small></button>
+        <button class="preset" data-p="terminal"><b>Terminal</b><small>TUI-native</small></button>
+        <button class="preset" data-p="voice"><b>Voice</b><small>talk first</small></button>
+        <button class="preset" data-p="listen"><b>Listen</b><small>ears only</small></button>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Your message style</h2>
+      <p>Right side only. Tara never changes.</p>
+      <div class="opts" id="g-style">
+        <label class="opt"><input type="radio" name="st" value="u-pill" checked /><span class="sw"><i class="p1">text</i></span><span><b>Solid pill</b><small>Today. Heaviest.</small></span></label>
+        <label class="opt"><input type="radio" name="st" value="u-plain" /><span class="sw"><i class="p2">text</i></span><span><b>Plain text</b><small>No box. Lightest.</small></span></label>
+        <label class="opt"><input type="radio" name="st" value="u-outline" /><span class="sw"><i class="p3">text</i></span><span><b>Outline pill</b><small>Shape, no fill.</small></span></label>
+        <label class="opt"><input type="radio" name="st" value="u-bar" /><span class="sw"><i class="p4">text</i></span><span><b>Accent bar</b><small>Edge only.</small></span></label>
+        <label class="opt"><input type="radio" name="st" value="u-wash" /><span class="sw"><i class="p5">text</i></span><span><b>Soft wash</b><small>Calm gray.</small></span></label>
+        <label class="opt"><input type="radio" name="st" value="u-rail" /><span class="sw"><i class="p6">text</i></span><span><b>Agent rail</b><small>Coder spine.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Message features</h2>
+      <p>Same on every message — yours and Tara's.</p>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="c-speak" checked /><span><b>Read aloud</b><small>♪ button, device voice.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-copy" checked /><span><b>Copy</b><small>⧉ button, one tap.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-time" checked /><span><b>Timestamps</b><small>Tiny time under yours.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-voicenotes" checked /><span><b>Voice notes</b><small>Async voice bubbles.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-transcript" checked /><span><b>Transcripts</b><small>Text under voice notes.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-autoread" /><span><b>Auto-read replies</b><small>Speak Tara's newest reply.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Tool activity</h2>
+      <p>How Tara's work-in-progress renders.</p>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="c-reason" checked /><span><b>Reasoning block</b><small>Collapsed thought, expandable.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-tools" checked /><span><b>Tool cards</b><small>One row per call + time.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-agents" checked /><span><b>Subagent ledger</b><small>2 agents · 1 done.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-compact" /><span><b>Compact tools</b><small>Tighter rows, less air.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Transcript detail</h2>
+      <p>Codex learned this the hard way: long sessions drown in tool rows. Same thread, three densities.</p>
+      <div class="opts" id="g-detail">
+        <label class="opt"><input type="radio" name="dt" value="full" checked /><span><b>Full</b><small>Every row visible.</small></span></label>
+        <label class="opt"><input type="radio" name="dt" value="collapsed" /><span><b>Collapsed turns</b><small>One line per run, expandable. (Codex collapse_turn_details)</small></span></label>
+        <label class="opt"><input type="radio" name="dt" value="quiet" /><span><b>Quiet answers</b><small>Tools hidden, answers + approvals kept.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>From the real tools</h2>
+      <p>Patterns worth stealing, already proven:</p>
+      <div class="opts">
+        <div class="opt"><span><b>Codex · fold + expand</b><small>Turns fold to one line (F4), /compact trims history, Ctrl+T opens the transcript.</small></span></div>
+        <div class="opt"><span><b>Claude Code · prompt jump</b><small>Esc Esc then h/l jumps turn to turn. { } does the same. Approval never traps scroll.</small></span></div>
+        <div class="opt"><span><b>OpenCode · spine + queue</b><small>┃ rail instead of boxes, QUEUED chip on prompts typed mid-run.</small></span></div>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Session</h2>
+      <p>Codex session furniture: goals that persist, /compact history, statusline.</p>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="c-goals" checked /><span><b>Goals tracker</b><small>Pinned goal + milestones, pausable. (/goal)</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-compacthist" /><span><b>Compact history</b><small>Fold earlier turns into one summary line. (/compact)</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-status" checked /><span><b>Statusline</b><small>model · dir · thread under the composer.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Reply mode</h2>
+      <p>Same thread, different medium. Text stays default.</p>
+      <div class="opts" id="g-mode">
+        <label class="opt"><input type="radio" name="rm" value="text" checked /><span><b>Text</b><small>Normal thread.</small></span></label>
+        <label class="opt"><input type="radio" name="rm" value="slides" /><span><b>Slides</b><small>Thread as a deck.</small></span></label>
+        <label class="opt"><input type="radio" name="rm" value="podcast" /><span><b>Podcast</b><small>Episode + chapters.</small></span></label>
+        <label class="opt"><input type="radio" name="rm" value="cards" /><span><b>Flashcards</b><small>Flip to study.</small></span></label>
+        <label class="opt"><input type="radio" name="rm" value="video" /><span><b>Video</b><small>Upload + video reply.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Reading</h2>
+      <p>Readability is a feature. Bigger type, calmer rhythm.</p>
+      <div class="opts" id="g-read">
+        <label class="opt"><input type="radio" name="fs" value="s" /><span><b>Compact type</b><small>Dense threads.</small></span></label>
+        <label class="opt"><input type="radio" name="fs" value="m" checked /><span><b>Comfort type</b><small>Default.</small></span></label>
+        <label class="opt"><input type="radio" name="fs" value="l" /><span><b>Large type</b><small>Easy eyes.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-roomy" /><span><b>Roomy rhythm</b><small>More air per turn.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-wide" /><span><b>Wide measure</b><small>1020px column.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Access</h2>
+      <p>Motion and contrast that respect the reader.</p>
+      <div class="opts" id="g-access">
+        <label class="opt"><input type="checkbox" id="c-motion" /><span><b>Calm motion</b><small>Kill all animation.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-contrast" /><span><b>High contrast</b><small>Black ground, white words.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Generative UI</h2>
+      <p>Tara answers with built interface, not just paragraphs.</p>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="c-rich" checked /><span><b>Rich answers</b><small>Charts, tables, checklists.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Team</h2>
+      <p>Replies arrive as people, not one voice. Each keeps a name, avatar and color.</p>
+      <div class="opts" id="g-team">
+        <label class="opt"><input type="checkbox" id="c-team" /><span><b>Human team</b><small>Tara + Maya, Rook, Ivy.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Chat input</h2>
+      <p>Composer chrome and density.</p>
+      <div class="opts" id="g-comp">
+        <label class="opt"><input type="radio" name="co" value="c-card" checked /><span><b>Card</b><small>Floating rounded box.</small></span></label>
+        <label class="opt"><input type="radio" name="co" value="c-line" /><span><b>Line</b><small>Underline only, editorial.</small></span></label>
+        <label class="opt"><input type="radio" name="co" value="c-pill" /><span><b>Pill</b><small>One rounded row, send docked.</small></span></label>
+        <label class="opt"><input type="radio" name="co" value="c-bar" /><span><b>Bottom bar</b><small>Full-bleed, attached to edge.</small></span></label>
+        <label class="opt"><input type="radio" name="co" value="c-toolbox" /><span><b>Toolbar box</b><small>Card + @file !cmd /cmd row.</small></span></label>
+        <label class="opt"><input type="radio" name="co" value="c-term" /><span><b>Terminal</b><small>Mono + ❯ prompt, TUI-native.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-toolbar" /><span><b>Context toolbar</b><small>@file !cmd /cmd chips above send.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-dense" /><span><b>Compact input</b><small>Less padding.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-attach" checked /><span><b>Attachments</b><small>Files + photos.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-voice" /><span><b>Voice input</b><small>Mic button, dictate into the box.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-voicemode" /><span><b>Voice mode</b><small>Full voice turn-taking replaces the box.</small></span></label>
+      </div>
+    </div>
+    <div class="group">
+      <h2>Voice input</h2>
+      <p>Prototype mic in the composer. Bars dance, transcript types itself.</p>
+      <div class="opts">
+        <label class="opt"><input type="checkbox" id="c-mic" checked /><span><b>Mic button</b><small>🎙 beside the model pill.</small></span></label>
+        <label class="opt"><input type="checkbox" id="c-listen" /><span><b>Listening now</b><small>Equalizer, timer, live transcript.</small></span></label>
+      </div>
+    </div>
+  </div>
+  <div class="right">
+    <div class="rhead">Live demo — hard problem: 9-second checkout, find it and fix it. Thread re-renders as you tune the left.</div>
+    <div id="thread"></div>
+    <div id="composerWrap"><div id="composer"></div><div class="c-hint">Replies use credit and run in background. <u>Usage policy</u></div></div>
+  </div>
+</div>
+<script>
+  const S = { style: 'u-pill', speak: true, copy: true, time: true, reason: true, tools: true, agents: true, compact: false, comp: 'c-card', dense: false, detail: 'full', goals: true, compactHist: false, status: true, mic: true, listening: false, toolbar: false, voicemode: false, rmode: 'text', fsize: 'm', roomy: false, wide: false, motion: false, contrast: false, rich: true, autoread: false, voicenotes: true, transcript: true, slide: 0, card: 0, flip: false, podplaying: false, team: false, attach: [], draft: '', attachOn: true, model: 'kimi-k3', modelBy: 'Moonshot' };
+  let vmTimer = null;
+  // Voice prototype state: a fake transcript that types itself while "listening".
+  const VOICE_LINE = 'where is the N+1 query, bench says tax-rate times twenty-three';
+  let voiceText = '', voiceTimer = null, voiceTyper = null, voiceSecs = 0;
+  function voiceClock() {
+    const el = document.getElementById('voicetimer');
+    if (el) el.textContent = Math.floor(voiceSecs / 60) + ':' + String(voiceSecs % 60).padStart(2, '0');
+  }
+  function stopVoice() {
+    S.listening = false;
+    const box = document.getElementById('c-listen');
+    if (box) box.checked = false;
+    clearInterval(voiceTimer); clearInterval(voiceTyper);
+    voiceTimer = voiceTyper = null;
+  }
+  function startVoice() {
+    S.listening = true;
+    voiceSecs = 0; voiceClock();
+    clearInterval(voiceTimer); clearInterval(voiceTyper);
+    voiceTimer = setInterval(() => { voiceSecs++; voiceClock(); }, 1000);
+    const base = voiceText ? voiceText.replace(/\s+$/, '') + ' ' : '';
+    voiceText = base;
+    voiceTyper = setInterval(() => {
+      if (voiceText.length - base.length >= VOICE_LINE.length) { clearInterval(voiceTyper); voiceTyper = null; return; }
+      voiceText = base + VOICE_LINE.slice(0, voiceText.length - base.length + 1);
+      const cbox = document.getElementById('cbox');
+      if (cbox) cbox.innerHTML = esc(voiceText) + '<span class="caret">▍</span>';
+    }, 55);
+  }
+  const THREAD = [
+    { k: 'u', t: 'Checkout takes ~9s since Tuesday\u2019s deploy. Find the bottleneck and fix it.', tm: '9:02 AM' },
+    { k: 'reason', t: 'Comparing Tuesday\u2019s diff against the checkout path \u2014 weighing N+1 queries against the new tax-rate fetch. The tax call smells: it sits inside the per-item loop.' },
+    { k: 'tool', name: 'read_file', d: 'src/checkout/route.ts', durs: '0.4s', ok: true },
+    { k: 'tool', name: 'run_command', d: 'bench checkout --runs 5', durs: '31s', ok: true, extra: 'p95 9.1s \u00b7 tax-rate x23 per order' },
+    { k: 'a', t: 'Found it \u2014 the tax-rate call runs per line item, 23 calls per checkout. I\u2019ll batch it behind the Tuesday flag and re-run the bench.' },
+    { k: 'agents', done: 1, total: 2, rows: ['\u2713 Reproduce on staging', '\u25cc Verify tax math'] },
+    { k: 'ask', t: 'Apply migration batch_tax_rates to staging?', opts: ['Allow', 'Don\u2019t allow'] },
+    { k: 'diff', file: 'src/checkout/pricing.ts', add: 14, del: 9, head: ['-const rate = await fetchRate(item.sku);', '+const rates = await fetchRates(items.map(i => i.sku));'], more: '+12 more lines' },
+    { k: 'ask', t: 'Apply patch to src/checkout/pricing.ts? 14 additions, 9 deletions.', opts: ['Allow once', 'Allow for session', 'Always allow', 'Cancel'] },
+    { k: 'u', t: 'Yes \u2014 and keep the old path behind a flag.', tm: '9:11 AM' },
+    { k: 'tool', name: 'run_command', d: 'migrate batch_tax_rates --staging', durs: '40s', ok: true, extra: '212 tests passed' },
+    { k: 'a', t: 'Done \u2014 p95 9.1s \u2192 1.4s. Old path stays behind CHECKOUT_LEGACY=1. Full diff and bench log are in the thread above.' },
+    { k: 'voice', from: 'u', dur: '0:23', secs: 23, tm: '9:18 AM', t: 'Also \u2014 did the Tuesday deploy touch the coupon service? I have a feeling it is related.' },
+    { k: 'voice', from: 'a', dur: '0:31', secs: 31, t: 'Good instinct, but no \u2014 coupons never enter this path. The bench diff is clean: only the tax-rate calls disappeared.' },
+    { k: 'gen', kind: 'chart', title: 'Checkout p95 across the fix', bars: [['before', 9.1], ['after', 1.4]] },
+    { k: 'gen', kind: 'table', title: 'Bench runs', head: ['run', 'p95', 'tax calls'], rows: [['baseline', '9.1s', '23'], ['batched', '1.4s', '1']] },
+    { k: 'gen', kind: 'check', title: 'Rollout', items: [['Land migration', true], ['Verify on staging', true], ['Remove flag', false]] },
+    { k: 'u', t: 'Flame graph spikes right here \u2014 screenshot attached.', tm: '9:20 AM', shot: true },
+    { k: 'a', t: 'See it \u2014 that tower is the tax-rate call again, just from the worker path. Same fix covers it.' },
+  ];
+  const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function acts() {
+    if (!S.speak && !S.copy) return '';
+    return '<div class="acts">' + (S.copy ? '<button class="chipb" data-act="copy">\u29c9 copy</button>' : '') + (S.speak ? '<button class="chipb" data-act="speak">\u266a read</button>' : '') + '</div>';
+  }
+  const PERSONAS = {
+    tara: { name: 'Tara', role: 'Coordinator', color: '#7c6cf0' },
+    maya: { name: 'Maya', role: 'Performance', color: '#1F9D66' },
+    rook: { name: 'Rook', role: 'Backend', color: '#3B8BD0' },
+    ivy: { name: 'Ivy', role: 'QA', color: '#C98207' },
+  };
+  function teamWrap(by) { return (S.team && by && PERSONAS[by]) ? ' class="teamed" style="--pc:' + PERSONAS[by].color + '"' : ''; }
+  function who(by) {
+    if (!S.team || !by || !PERSONAS[by]) return '';
+    const p = PERSONAS[by];
+    return '<div class="who-row"><span class="avatar" style="background:' + p.color + '">' + p.name[0] + '</span><b style="color:' + p.color + '">' + p.name + '</b><span class="dim">' + p.role + '</span></div>';
+  }
+  function render() {
+    const tc = S.compact ? ' tool compact' : ' tool';
+    const isT = b => b.k === 'tool' || b.k === 'reason' || b.k === 'agents';
+    const block = b => {
+      if (b.k === 'u') {
+        const at = b.shot ? '<div class="shot"><div class="stitle">flamegraph.png</div><div class="sbars"><i style="height:30%"></i><i style="height:55%"></i><i style="height:40%"></i><i style="height:70%"></i><i style="height:45%"></i><i style="height:92%"></i><i style="height:60%"></i><i style="height:35%"></i><i style="height:50%"></i><i style="height:75%"></i><i style="height:42%"></i><i style="height:64%"></i></div></div>' : '';
+        const fl = (b.files || []).map(f => f.url ? '<img class="ath" src="' + f.url + '" alt="">' : '<span class="afile">\uD83D\uDCCE ' + esc(f.label) + '</span>').join('');
+        const files = fl ? '<div class="atiles">' + fl + '</div>' : '';
+        return '<div class="row r"><div style="max-width:85%;text-align:right">' + at + files + '<div class="' + S.style + '">' + esc(b.t) + '</div>'
+          + (S.time ? '<div class="tm">' + b.tm + '</div>' : '') + '<div class="acts" style="justify-content:flex-end">' + actsInner() + '</div></div></div>';
+      } else if (b.k === 'a') {
+        return '<div class="row"><div' + teamWrap(b.by) + '>' + who(b.by) + '<div class="assistant">' + esc(b.t) + '</div>' + acts() + '</div></div>';
+      } else if (b.k === 'reason') {
+        if (!S.reason) return '';
+        return '<div class="row"><div' + teamWrap(b.by) + '>' + who(b.by) + '<details class="reason" style="width:100%"><summary>\u273b Thought for 4s</summary><p style="color:#cfccc7;margin:8px 0 0">' + esc(b.t) + '</p></details></div></div>';
+      } else if (b.k === 'tool') {
+        if (!S.tools) return '';
+        return '<div class="row"><div' + teamWrap(b.by) + '>' + who(b.by) + '<div class="' + tc + '" style="width:100%"><div>' + (b.ok ? '<span class="ok">\u2713</span>' : '<span class="bad">\u2715</span>') + ' <b>' + b.name + '</b> <span class="dim">\u00b7 ' + esc(b.d) + ' \u00b7 ' + b.durs + '</span></div>' + (b.extra ? '<div class="dim" style="margin-top:4px">' + esc(b.extra) + '</div>' : '') + '</div></div></div>';
+      } else if (b.k === 'agents') {
+        if (!S.agents) return '';
+        return '<div class="row"><div' + teamWrap(b.by) + '>' + who(b.by) + '<div class="agents" style="width:100%"><div>' + b.total + ' subagents \u00b7 ' + b.done + ' done</div><div style="margin-top:6px">' + b.rows.join('<br>') + '</div></div></div></div>';
+      } else if (b.k === 'diff') {
+        return '<div class="row"><div' + teamWrap('tara') + '>' + who('tara') + '<details class="diff" style="width:100%"><summary>\u00b1 ' + esc(b.file) + ' <span class="dim">+' + b.add + ' \u2212' + b.del + '</span> \u2014 expand diff</summary><pre><span class="del">' + b.head.filter(l => l[0] === '-').map(esc).join('\n') + '</span>\n<span class="add">' + b.head.filter(l => l[0] === '+').map(esc).join('\n') + '</span>\n<span class="dim">' + esc(b.more) + '</span></pre></details></div>';
+      } else if (b.k === 'voice') {
+        if (!S.voicenotes) return '';
+        const bars = wave(b.secs);
+        const r = b.from === 'u';
+        return '<div class="row' + (r ? ' r' : '') + '"><div style="' + (r ? 'max-width:85%;text-align:right' : 'width:100%') + '"><div class="vmsg" data-vsecs="' + b.secs + '"><button class="vplay" data-act="vplay" aria-label="Play voice message">\u25b6</button><div class="wave">' + bars + '</div><span class="vtm">' + b.dur + '</span></div>'
+          + (S.transcript ? '<details class="vtr"' + (r ? '' : ' open') + '><summary>Transcript</summary><p>' + esc(b.t) + '</p></details>' : '')
+          + (r ? '<div class="acts" style="justify-content:flex-end">' + actsInner() + '</div>' : acts()) + '</div></div>';
+      } else if (b.k === 'gen') {
+        if (!S.rich) return '';
+        if (b.kind === 'chart') {
+          const max = Math.max.apply(null, b.bars.map(x => x[1]));
+          const rows = b.bars.map(x => '<div class="gbar-row"><span>' + esc(x[0]) + '</span><div class="gbar-track"><div class="gbar-fill' + (x[0] === 'after' ? ' good' : '') + '" style="width:' + Math.round(x[1] / max * 100) + '%"></div></div><b>' + x[1] + 's</b></div>').join('');
+          return '<div class="row"><div class="gcard" style="width:100%"><div class="gtitle">' + esc(b.title) + ' \u00b7 generated</div>' + rows + '</div></div>';
+        } else if (b.kind === 'table') {
+          return '<div class="row"><div class="gcard" style="width:100%"><div class="gtitle">' + esc(b.title) + ' \u00b7 generated</div><table class="gtable"><tr>' + b.head.map(x => '<th>' + esc(x) + '</th>').join('') + '</tr>' + b.rows.map(r => '<tr>' + r.map(x => '<td>' + esc(x) + '</td>').join('') + '</tr>').join('') + '</table></div></div>';
+        } else {
+          return '<div class="row"><div class="gcard" style="width:100%"><div class="gtitle">' + esc(b.title) + ' \u00b7 generated</div><ul class="gcheck">' + b.items.map(x => '<li>' + (x[1] ? '\u2713 ' : '\u25cb ') + esc(x[0]) + '</li>').join('') + '</ul></div></div>';
+        }
+      } else if (b.k === 'ask') {
+        return '<div class="row"><div class="ask" style="width:100%"><div style="margin-bottom:8px">' + esc(b.t) + '</div>' + b.opts.map(o => '<button class="chipb">' + esc(o) + '</button>').join(' ') + '</div></div>';
+      }
+      return '';
+    };
+    let h = '';
+    const parts = [];
+    const buf = []; let n = 0;
+    const flush = () => {
+      if (!buf.length) return;
+      if (S.detail === 'collapsed') parts.push({ u: false, h: '<div class="row"><details class="reason" style="width:100%"><summary>' + n + ' tool calls \u00b7 1m12s \u2014 expand</summary>' + buf.join('') + '</details></div>' });
+      else parts.push({ u: false, h: buf.join('') });
+      buf.length = 0; n = 0;
+    };
+    for (const b of THREAD) {
+      if (isT(b)) {
+        if (S.detail === 'quiet') continue;
+        const bb = block(b);
+        if (bb) { n++; buf.push(bb); }
+        if (S.detail === 'full') flush();
+        continue;
+      }
+      flush();
+      parts.push({ u: b.k === 'u', h: block(b) });
+    }
+    flush();
+    if (S.goals) parts.unshift({ u: false, h: '<div class="goal"><span style="color:#7c6cf0">\u25c9</span> <b>Goal: checkout p95 under 2s</b> <span class="dim">\u00b7 on track \u00b7 2/3 milestones</span> <span class="chipb">pause</span> <span class="chipb">/goal</span></div>' });
+    if (S.compactHist) {
+      let li = -1;
+      parts.forEach((p, i) => { if (p.u) li = i; });
+      if (li > 1) {
+        const early = parts.slice(0, li).map(p => p.h).join('');
+        const turns = parts.slice(0, li).filter(p => p.u).length;
+        parts.splice(0, li, { u: false, h: '<div class="row"><details class="reason" style="width:100%"><summary>Earlier context \u00b7 ' + turns + ' prompts (expand \u2014 like /compact)</summary>' + early + '</details></div>' });
+      }
+    }
+    h = parts.map(p => p.h).join('');
+    if (window.__vt) { clearInterval(window.__vt); window.__vt = null; }
+    document.body.classList.toggle('calm', !!S.motion);
+    const th = document.getElementById('thread');
+    const openStates = [...th.querySelectorAll('details')].map(d => d.open);
+    th.className = 'fs-' + S.fsize + (S.roomy ? ' roomy' : '') + (S.wide ? ' wide' : '') + (S.motion ? ' calm' : '') + (S.contrast ? ' contrast' : '');
+    th.innerHTML = S.rmode === 'text' ? h : modeHTML(S.rmode);
+    [...th.querySelectorAll('details')].forEach((d, i) => { if (openStates[i]) d.open = true; });
+    const cw = document.getElementById('composer');
+    const send = '<button class="c-send" id="csend" aria-label="Send">\u2191</button>';
+    const micBtn = S.mic ? '<button class="c-mic' + (S.listening ? ' on' : '') + '" data-act="mic" aria-label="' + (S.listening ? 'Stop voice input' : 'Start voice input') + '">\uD83C\uDFA4</button>' : '';
+    const model = '<button class="c-model" id="modelBtn" aria-label="Switch model">' + esc(S.model) + ' \u00b7 ' + esc(S.modelBy) + '</button>';
+    const modelMenu = '<div class="mmodel" id="mmodel" hidden>' + MODELS.map(m => '<button data-model="' + m.id + '"><span>' + esc(m.id) + '</span><small>' + esc(m.by) + '</small></button>').join('') + '</div>';
+    const toolsRow = S.toolbar ? '<div class="c-tools"><span>@pricing.ts</span><span>/plan</span><span>!bench</span><span>/diff</span></div>' : '';
+    const sl = S.status ? '<div class="sl">' + esc(S.model) + ' \u00b7 ~/shop \u00b7 checkout-perf \u00b7 esc\u00d72 prompt jump</div>' : '';
+    const boxText = S.listening ? esc(voiceText) + '<span class="caret">▍</span>' : esc(S.draft || voiceText);
+    const attachBtn = S.attachOn ? '<button class="c-mic" id="attachBtn" aria-label="Attach a file or photo" title="Attach" style="margin-left:0">+</button>' : '';
+    const menu = S.attachOn ? '<div class="amenu" id="amenu" hidden><button data-att="photo">\ud83d\udcf7 Upload photo</button><button data-att="file">\ud83d\udcce Upload file</button><button data-att="mention">@ Mention bench.log</button></div>' : '';
+    const chips = (S.attachOn && S.attach.length) ? '<div class="achips">' + S.attach.map((a, i) => '<span class="achip">' + (a.url ? '<img src="' + a.url + '" alt="">' : '\ud83d\udcce ') + esc(a.label) + '<button data-unattach="' + i + '" aria-label="Remove">\u2715</button></span>').join('') + '</div>' : '';
+    const listenRow = S.listening ? '<div class="c-listen"><span class="c-eq"><i></i><i></i><i></i><i></i><i></i></span><span>Listening… <span id="voicetimer">0:00</span></span></div>' : '';
+    const cls = S.comp + (S.dense ? ' compact' : '') + (S.listening ? ' listening' : '');
+    if (S.voicemode) {
+      cw.innerHTML = '<div class="c-voice"><div class="orb' + (S.listening ? ' live' : '') + '" id="orb" aria-hidden="true"></div><div class="c-box" id="vcap" role="status" aria-live="polite" style="text-align:center">Tap the mic and ask about the checkout</div><div class="c-row" style="justify-content:center"><button class="c-send" id="vmic" aria-label="Talk">\uD83C\uDFA4</button></div></div>' + sl;
+      bindVoiceMode();
+    } else if (S.comp === 'c-pill') {
+      cw.innerHTML = '<div class="' + cls + '">' + menu + '<div class="c-box" id="cbox" contenteditable="true" data-ph="Ask anything…" style="flex:1">' + boxText + '</div>' + attachBtn + micBtn + send + '</div>' + chips + sl;
+    } else if (S.comp === 'c-bar') {
+      cw.innerHTML = '<div class="' + cls + '">' + menu + '<span class="c-term-p">❯</span><div class="c-box" id="cbox" contenteditable="true" data-ph="Ask anything…" style="flex:1">' + boxText + '</div>' + attachBtn + model + modelMenu + micBtn + send + '</div>' + chips + sl;
+    } else if (S.comp === 'c-term') {
+      cw.innerHTML = '<div class="' + cls + '"><span class="c-term-p">❯</span><div class="c-box c-mono" id="cbox" contenteditable="true" data-ph="Ask anything…" style="flex:1">' + boxText + '</div><span class="c-model">kimi-k3</span></div>' + sl;
+    } else {
+      cw.innerHTML = '<div class="' + cls + '">' + menu + chips + '<div class="c-box" id="cbox" contenteditable="true" data-ph="Ask anything…">' + boxText + '</div>' + toolsRow + listenRow + '<div class="c-row">' + attachBtn + micBtn + model + modelMenu + send + '</div></div>' + sl;
+    }
+    const mic = cw.querySelector('[data-act="mic"]');
+    if (mic) mic.onclick = () => { S.listening ? (stopVoice(), render()) : (startVoice(), render()); };
+    bind(); bindVoice(); bindModeV(); bindComposer();
+  }
+  function actsInner() {
+    if (!S.speak && !S.copy) return '';
+    return (S.copy ? '<button class="chipb" data-act="copy">\u29c9 copy</button>' : '') + (S.speak ? '<button class="chipb" data-act="speak">\u266a read</button>' : '');
+  }
+  function bind() {
+    document.querySelectorAll('#thread [data-act="copy"]').forEach(btn => btn.onclick = e => {
+      const row = e.target.closest('.row');
+      const txt = row ? row.innerText.replace(/[\u29c9\u266a] (copy|read)/g, '').trim() : '';
+      if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+      btn.textContent = '\u2713 copied';
+      setTimeout(() => bind_labels(btn), 1200);
+    });
+    document.querySelectorAll('#thread [data-act="speak"]').forEach(btn => btn.onclick = e => {
+      const row = e.target.closest('.row');
+      const txt = row ? row.innerText.replace(/[\u29c9\u266a] (copy|read)/g, '').trim() : '';
+      if ('speechSynthesis' in window) {
+        if (window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); return; }
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(new SpeechSynthesisUtterance(txt.slice(0, 600)));
+      }
+    });
+  }
+  const SLIDES = [
+    { t: 'The problem', d: ['Checkout p95 at 9.1s since Tuesday', '23 tax-rate calls per order', 'Bench confirms the regression'] },
+    { t: 'The evidence', d: ['read src/checkout/route.ts', 'Bench: p95 9.1s, tax-rate x23', 'Per-item loop is the smell'] },
+    { t: 'The fix', d: ['Batch into one fetchRates call', 'Migration batch_tax_rates on staging', 'Old path kept behind a flag'] },
+    { t: 'The result', d: ['p95 9.1s \u2192 1.4s', '212 tests green', 'Flag cleanup pending'] },
+  ];
+  const CHAPTERS = [
+    { t: 'Intro', len: '0:32', say: 'Checkout was slow. Here is the two minute version.' },
+    { t: 'The find', len: '1:05', say: 'The tax rate call ran per line item, 23 times per order.' },
+    { t: 'The fix', len: '0:58', say: 'We batched it behind the Tuesday flag and re-ran the bench.' },
+    { t: 'Results', len: '0:41', say: 'p95 dropped from 9.1 seconds to 1.4. 212 tests green.' },
+  ];
+  const CARDS = [
+    { q: 'What caused the 9-second checkout?', a: '23 per-item tax-rate calls per order, introduced Tuesday.' },
+    { q: 'What was the fix?', a: 'One batched fetchRates call plus a staging migration, old path flagged.' },
+    { q: 'How was it verified?', a: 'Bench p95 1.4s plus 212 green tests on staging.' },
+    { q: 'What is left?', a: 'Remove the legacy flag after one clean week.' },
+  ];
+  function mslide(d) { S.slide = (S.slide + d + SLIDES.length) % SLIDES.length; render(); }
+  function mcard(d) { S.card = (S.card + d + CARDS.length) % CARDS.length; S.flip = false; render(); }
+  function mflip() { S.flip = !S.flip; render(); }
+  function modeHTML(m) {
+    if (m === 'slides') {
+      const s = SLIDES[S.slide];
+      return '<div class="deck"><div class="slide"><div class="snum">' + (S.slide + 1) + ' / ' + SLIDES.length + '</div><h3>' + esc(s.t) + '</h3><ul>' + s.d.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div><div class="snav"><button class="chipb" onclick="mslide(-1)">\u2190 Prev</button><button class="chipb" onclick="mslide(1)">Next \u2192</button></div></div>';
+    }
+    if (m === 'podcast') {
+      return '<div class="pod"><div class="ptitle">Checkout perf, fixed <span class="dim" style="color:#8e8b86;font-weight:400">\u00b7 4 min</span></div>'
+        + (S.podplaying ? '<button class="chipb" onclick="podStop()">\u25a0 Stop</button>' : '<button class="chipb" onclick="podPlay()">\u25b6 Play episode</button>')
+        + '<div style="margin-top:8px">' + CHAPTERS.map((c, i) => '<div class="pchap" data-i="' + i + '"><span>' + (i + 1) + '. ' + esc(c.t) + '</span><span class="dim" style="color:#8e8b86">' + c.len + '</span></div>').join('') + '</div></div>';
+    }
+    if (m === 'cards') {
+      const c = CARDS[S.card];
+      return '<div class="deck"><div class="fcard' + (S.flip ? ' flip' : '') + '" onclick="mflip()"><div class="ff">' + esc(c.q) + '<div class="dim" style="color:#8e8b86">tap to flip</div></div><div class="fb">' + esc(c.a) + '<div class="dim" style="color:#8e8b86">tap to flip back</div></div></div><div class="snav"><button class="chipb" onclick="event.stopPropagation();mcard(-1)">\u2190 Prev</button><span class="dim" style="color:#8e8b86">' + (S.card + 1) + ' / ' + CARDS.length + '</span><button class="chipb" onclick="event.stopPropagation();mcard(1)">Next \u2192</button></div></div>';
+    }
+    if (m === 'video') {
+      return '<div class="vidwrap"><div class="vid"><div class="vidtag">You \u00b7 upload a clip \u2014 show it with your hands</div><label class="vup" id="vuplab" for="vup">Choose video from this device</label><input type="file" id="vup" accept="video/*" style="display:none"><video id="vprev" controls playsinline style="display:none"></video></div>'
+        + '<div class="vid"><div class="vidtag">Tara \u00b7 video reply</div><div class="tara-vid"><div class="orb" id="torb" style="width:44px;height:44px"></div><div class="c-box" id="vcap2" style="margin-bottom:10px">Press play \u2014 Tara answers back on video</div><button class="chipb" id="tplay">\u25b6 Play reply</button><div id="vlines"></div><div class="vprog"><i id="vprogf"></i></div></div></div></div>';
+    }
+    return '';
+  }
+  function podPlay() {
+    if (!('speechSynthesis' in window)) return;
+    S.podplaying = true; render();
+    const texts = CHAPTERS.map(c => c.say);
+    let i = 0;
+    const next = () => {
+      if (!S.podplaying) return;
+      document.querySelectorAll('.pchap').forEach((el, j) => el.classList.toggle('on', j === i));
+      if (i >= texts.length) { S.podplaying = false; render(); return; }
+      const u = new SpeechSynthesisUtterance(texts[i]);
+      u.onend = u.onerror = () => { i++; next(); };
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    };
+    next();
+  }
+  function podStop() { S.podplaying = false; if ('speechSynthesis' in window) window.speechSynthesis.cancel(); render(); }
+  function speakLatest() {
+    for (let i = THREAD.length - 1; i >= 0; i--) {
+      const b = THREAD[i];
+      if ((b.k === 'a' || (b.k === 'voice' && b.from === 'a')) && b.t && b.t.trim()) {
+        if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(b.t.slice(0, 600))); }
+        break;
+      }
+    }
+  }
+  function fmt(s) { s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  function wave(seed) { let s = ''; for (let i = 0; i < 28; i++) { const h = 4 + Math.round(9 * Math.abs(Math.sin(i * 1.7 + seed))); s += '<i class="wb" style="height:' + h + 'px"></i>'; } return s; }
+  function vstop() { if (window.__vt) { clearInterval(window.__vt); window.__vt = null; } if ('speechSynthesis' in window) window.speechSynthesis.cancel(); }
+  function vplay(btn) {
+    const wrap = btn.closest('[data-vsecs]'); if (!wrap) return;
+    if (btn.dataset.playing === '1') { vstop(); render(); return; }
+    vstop();
+    const secs = +wrap.dataset.vsecs;
+    const bars = [...wrap.querySelectorAll('.wb')]; const tEl = wrap.querySelector('.vtm');
+    btn.dataset.playing = '1'; btn.textContent = '\u23f8';
+    const t0 = Date.now();
+    window.__vt = setInterval(() => {
+      if (!document.contains(btn)) { clearInterval(window.__vt); window.__vt = null; return; }
+      const el = (Date.now() - t0) / 1000;
+      if (el >= secs) { vstop(); render(); return; }
+      const n = Math.floor(el / secs * bars.length);
+      bars.forEach((b, i) => b.classList.toggle('on', i < n));
+      if (tEl) tEl.textContent = fmt(el) + ' / ' + fmt(secs);
+    }, 200);
+  }
+  function bindVoice() {
+    document.querySelectorAll('#thread [data-act="vplay"]').forEach(btn => btn.onclick = () => vplay(btn));
+  }
+  const VLINES = ['Found it \u2014 23 tax-rate calls per order.', 'Batched into one fetch. Bench re-ran green.', 'p95: 9.1 seconds down to 1.4.'];
+  function bindModeV() {
+    const up = document.getElementById('vup');
+    if (up) up.onchange = () => { const f = up.files[0]; if (!f) return; const v = document.getElementById('vprev'); const lab = document.getElementById('vuplab'); if (v) { v.src = URL.createObjectURL(f); v.style.display = 'block'; } if (lab) lab.style.display = 'none'; };
+    const tp = document.getElementById('tplay');
+    if (tp) tp.onclick = () => {
+      const box = document.getElementById('vlines'); const bar = document.getElementById('vprogf'); const orb = document.getElementById('torb');
+      if (!box) return;
+      box.innerHTML = ''; let i = 0;
+      if (orb) orb.classList.add('live');
+      if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance(VLINES.join(' '))); }
+      const step = () => {
+        if (i < VLINES.length) {
+          const p = document.createElement('p'); p.textContent = VLINES[i]; box.appendChild(p); i++;
+          if (bar) bar.style.width = Math.round(i / VLINES.length * 100) + '%';
+          setTimeout(step, 1400);
+        } else if (orb) orb.classList.remove('live');
+      };
+      step();
+    };
+  }
+  const MODELS = [{ id: 'kimi-k3', by: 'Moonshot' }, { id: 'claude-opus-4-5', by: 'Anthropic' }, { id: 'gpt-5', by: 'OpenAI' }, { id: 'grok-4', by: 'xAI' }];
+  function bindComposer() {
+    const cw = document.getElementById('composer'); if (!cw) return;
+    let fi = document.getElementById('afile');
+    if (!fi) {
+      fi = document.createElement('input'); fi.type = 'file'; fi.id = 'afile'; fi.hidden = true; fi.multiple = true;
+      document.body.appendChild(fi);
+      fi.onchange = () => {
+        [...fi.files].forEach(f => {
+          if (S.attach.length >= 6) return;
+          const a = { label: f.name };
+          if (f.type.indexOf('image/') === 0) a.url = URL.createObjectURL(f);
+          S.attach.push(a);
+        });
+        fi.value = '';
+        render();
+      };
+    }
+    const ab = document.getElementById('attachBtn');
+    if (ab) ab.onclick = e => { e.stopPropagation(); const m = document.getElementById('amenu'); if (m) m.hidden = !m.hidden; };
+    cw.querySelectorAll('#amenu button').forEach(b => b.onclick = () => {
+      const k = b.dataset.att;
+      const m = document.getElementById('amenu'); if (m) m.hidden = true;
+      if (k === 'mention') { if (S.attach.length < 6) S.attach.push({ label: '@bench.log' }); render(); return; }
+      fi.accept = k === 'photo' ? 'image/*' : '*/*';
+      fi.click();
+    });
+    cw.querySelectorAll('[data-unattach]').forEach(b => b.onclick = () => { S.attach.splice(+b.dataset.unattach, 1); render(); });
+    const mb = document.getElementById('modelBtn');
+    if (mb) mb.onclick = e => { e.stopPropagation(); const m = document.getElementById('mmodel'); if (m) m.hidden = !m.hidden; };
+    cw.querySelectorAll('#mmodel button').forEach(b => b.onclick = () => { const m = MODELS.filter(x => x.id === b.dataset.model)[0]; if (m) { S.model = m.id; S.modelBy = m.by; } render(); });
+    const box = document.getElementById('cbox');
+    if (box && box.isContentEditable) {
+      box.oninput = () => { S.draft = box.innerText; };
+      box.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); } };
+    }
+    const se = document.getElementById('csend');
+    if (se) se.onclick = () => doSend();
+  }
+  function doSend() {
+    const box = document.getElementById('cbox');
+    const text = box ? (box.innerText || '').trim() : '';
+    if (!text && !S.attach.length) { if (box) box.focus(); return; }
+    const files = S.attach.map(a => ({ label: a.label, url: a.url }));
+    THREAD.push({ k: 'u', t: text || '(attachment)', tm: 'now', files: files.length ? files : undefined });
+    THREAD.push({ k: 'a', t: files.length ? 'Got it \u2014 looking at ' + files.map(f => f.label).join(', ') + ' now.' : 'On it \u2014 running that down now.' });
+    S.attach = []; S.draft = ''; voiceText = '';
+    render();
+    const rp = document.querySelector('.right'); if (rp) rp.scrollTop = rp.scrollHeight;
+  }
+  function bind_labels(btn) { render(); }
+  function bindVoiceMode() {
+    const vm = document.getElementById('vmic');
+    if (vm) vm.onclick = () => { S.listening ? voiceStop() : voiceListen(); };
+  }
+  function voiceListen() {
+    S.listening = true; render();
+    const cap = document.getElementById('vcap');
+    if (cap) cap.textContent = 'Listening\u2026 tap mic to stop';
+    clearTimeout(vmTimer);
+    vmTimer = setTimeout(() => voiceThink(), 3000);
+  }
+  function voiceThink() {
+    const cap = document.getElementById('vcap');
+    if (cap) cap.textContent = 'Working on it\u2026';
+    clearTimeout(vmTimer);
+    vmTimer = setTimeout(() => voiceAnswer(), 1500);
+  }
+  function voiceAnswer() {
+    S.listening = false;
+    const cap = document.getElementById('vcap');
+    if (cap) cap.textContent = 'Done \u2014 p95 down to 1.4 seconds.';
+    if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); window.speechSynthesis.speak(new SpeechSynthesisUtterance('Done. p95 down to 1.4 seconds.')); }
+    render();
+  }
+  function voiceStop() {
+    clearTimeout(vmTimer);
+    S.listening = false;
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    render();
+  }
+  const PRESETS = {
+    ghost: { style: 'u-plain', speak: false, copy: true, time: false, reason: false, tools: false, agents: false, compact: true, comp: 'c-line', dense: true, detail: 'quiet', goals: false, compactHist: true, status: false, toolbar: false, mic: false, voicemode: false, rmode: 'text', fsize: 'm', roomy: false, wide: false, motion: false, contrast: false, rich: false, autoread: false, voicenotes: false, transcript: true, attachOn: true },
+    calm: { style: 'u-wash', speak: true, copy: true, time: false, reason: true, tools: true, agents: true, compact: true, comp: 'c-pill', dense: true, detail: 'collapsed', goals: false, compactHist: false, status: false, toolbar: false, mic: true, voicemode: false, rmode: 'text', fsize: 'm', roomy: true, wide: false, motion: false, contrast: false, rich: true, autoread: false, voicenotes: true, transcript: true, attachOn: true },
+    classic: { style: 'u-pill', speak: true, copy: true, time: true, reason: true, tools: true, agents: true, compact: false, comp: 'c-card', dense: false, detail: 'full', goals: true, compactHist: false, status: true, toolbar: false, mic: true, voicemode: false, rmode: 'text', fsize: 'm', roomy: false, wide: false, motion: false, contrast: false, rich: true, autoread: false, voicenotes: true, transcript: true, attachOn: true },
+    operator: { style: 'u-rail', speak: true, copy: true, time: true, reason: true, tools: true, agents: true, compact: false, comp: 'c-toolbox', dense: false, detail: 'full', goals: true, compactHist: false, status: true, toolbar: true, mic: true, voicemode: false, rmode: 'text', fsize: 'm', roomy: false, wide: true, motion: false, contrast: false, rich: true, autoread: false, voicenotes: true, transcript: true, attachOn: true },
+    terminal: { style: 'u-bar', speak: false, copy: true, time: true, reason: true, tools: true, agents: true, compact: true, comp: 'c-term', dense: false, detail: 'collapsed', goals: true, compactHist: false, status: true, toolbar: false, mic: false, voicemode: false, rmode: 'text', fsize: 's', roomy: false, wide: false, motion: true, contrast: false, rich: false, autoread: false, voicenotes: false, transcript: true, attachOn: true },
+    voice: { style: 'u-plain', speak: true, copy: false, time: false, reason: false, tools: false, agents: false, compact: true, comp: 'c-card', dense: false, detail: 'quiet', goals: false, compactHist: false, status: false, toolbar: false, mic: true, voicemode: true, rmode: 'text', fsize: 'm', roomy: false, wide: false, motion: false, contrast: false, rich: false, autoread: false, voicenotes: true, transcript: true, attachOn: true },
+    listen: { style: 'u-plain', speak: true, copy: false, time: false, reason: false, tools: false, agents: false, compact: true, comp: 'c-card', dense: true, detail: 'quiet', goals: false, compactHist: true, status: false, toolbar: false, mic: false, voicemode: false, rmode: 'podcast', fsize: 'm', roomy: true, wide: false, motion: true, contrast: false, rich: false, autoread: true, voicenotes: true, transcript: true, attachOn: true },
+  };
+  const PRESET_NAMES = { ghost: 'Ghost', calm: 'Calm', classic: 'Classic', operator: 'Operator', terminal: 'Terminal', voice: 'Voice', listen: 'Listen' };
+  function syncControls() {
+    document.querySelectorAll('input[name="st"]').forEach(r => r.checked = r.value === S.style);
+    document.querySelectorAll('input[name="co"]').forEach(r => r.checked = r.value === S.comp);
+    document.querySelectorAll('input[name="dt"]').forEach(r => r.checked = r.value === S.detail);
+    document.querySelectorAll('input[name="rm"]').forEach(r => r.checked = r.value === S.rmode);
+    document.querySelectorAll('input[name="fs"]').forEach(r => r.checked = r.value === S.fsize);
+    const map = { speak: 'c-speak', copy: 'c-copy', time: 'c-time', reason: 'c-reason', tools: 'c-tools', agents: 'c-agents', compact: 'c-compact', goals: 'c-goals', compactHist: 'c-compacthist', status: 'c-status', toolbar: 'c-toolbar', dense: 'c-dense', mic: 'c-voice', voicemode: 'c-voicemode', roomy: 'c-roomy', wide: 'c-wide', motion: 'c-motion', contrast: 'c-contrast', rich: 'c-rich', autoread: 'c-autoread', voicenotes: 'c-voicenotes', transcript: 'c-transcript', attachOn: 'c-attach' };
+    for (const k in map) { const el = document.getElementById(map[k]); if (el) el.checked = !!S[k]; }
+    const m = document.getElementById('c-mic'); if (m) m.checked = S.mic;
+  }
+  function setActivePreset(name) {
+    document.querySelectorAll('#g-preset .preset').forEach(b => b.classList.toggle('on', b.dataset.p === name));
+    const tag = document.getElementById('preset-now');
+    if (tag) tag.textContent = name ? PRESET_NAMES[name] : 'Custom';
+  }
+  function applyPreset(name) {
+    if (S.listening) stopVoice();
+    Object.assign(S, PRESETS[name]);
+    syncControls(); setActivePreset(name); render();
+    if (S.autoread) setTimeout(speakLatest, 400);
+  }
+  document.getElementById('g-preset').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) applyPreset(b.dataset.p); });
+  document.querySelector('.left').addEventListener('change', e => { if (!e.target.closest('#g-preset')) setActivePreset(null); });
+  document.getElementById('g-style').addEventListener('change', e => { S.style = e.target.value; render(); });
+  document.getElementById('g-comp').addEventListener('change', e => {
+    if (e.target.name === 'co') S.comp = e.target.value;
+    else if (e.target.id === 'c-toolbar') S.toolbar = e.target.checked;
+    else if (e.target.id === 'c-dense') S.dense = e.target.checked;
+    else if (e.target.id === 'c-voice') { S.mic = e.target.checked; const m = document.getElementById('c-mic'); if (m) m.checked = S.mic; if (!S.mic && S.listening) stopVoice(); }
+    else if (e.target.id === 'c-voicemode') { S.voicemode = e.target.checked; if (S.voicemode && S.listening) stopVoice(); }
+    render();
+  });
+  document.getElementById('g-mode').addEventListener('change', e => { if (S.listening) stopVoice(); S.rmode = e.target.value; render(); });
+  document.getElementById('g-read').addEventListener('change', e => { if (e.target.name === 'fs') S.fsize = e.target.value; else if (e.target.id === 'c-roomy') S.roomy = e.target.checked; else if (e.target.id === 'c-wide') S.wide = e.target.checked; render(); });
+  document.getElementById('g-access').addEventListener('change', e => { if (e.target.id === 'c-motion') S.motion = e.target.checked; else if (e.target.id === 'c-contrast') S.contrast = e.target.checked; render(); });
+  document.getElementById('g-detail').addEventListener('change', e => { S.detail = e.target.value; render(); });
+  [['c-speak', 'speak'], ['c-copy', 'copy'], ['c-time', 'time'], ['c-reason', 'reason'], ['c-tools', 'tools'], ['c-agents', 'agents'], ['c-compact', 'compact'], ['c-goals', 'goals'], ['c-compacthist', 'compactHist'], ['c-status', 'status'], ['c-roomy', 'roomy'], ['c-wide', 'wide'], ['c-motion', 'motion'], ['c-contrast', 'contrast'], ['c-rich', 'rich'], ['c-voicenotes', 'voicenotes'], ['c-transcript', 'transcript'], ['c-attach', 'attachOn']]
+    .forEach(([id, k]) => document.getElementById(id).addEventListener('change', e => { S[k] = e.target.checked; render(); }));
+  document.getElementById('c-autoread').addEventListener('change', e => { S.autoread = e.target.checked; render(); if (S.autoread) setTimeout(speakLatest, 300); });
+  document.getElementById('c-mic').addEventListener('change', e => { S.mic = e.target.checked; const v = document.getElementById('c-voice'); if (v) v.checked = S.mic; if (!S.mic && S.listening) stopVoice(); render(); });
+  document.getElementById('c-listen').addEventListener('change', e => { e.target.checked ? (startVoice(), render()) : (stopVoice(), render()); });
+  render();
+</script>
+</body>
+</html>

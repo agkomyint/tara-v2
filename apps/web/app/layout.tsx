@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Script from "next/script";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -65,17 +64,16 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Blocking: applies the saved look before first paint, so a reload never flashes the default.
+            Plain <script> in <head> per https://nextjs.org/docs/app/guides/preventing-flash-before-hydration#themes —
+            NOT next/script (its beforeInteractive wrapper re-renders a <script> on the client, which is
+            exactly what React 19 warns about). Attributes set here persist across client navigations. */}
+        <script dangerouslySetInnerHTML={{ __html: appearanceBootScript() }} />
+        <script dangerouslySetInnerHTML={{ __html: orbitBootScript() }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(siteJsonLd) }} />
+      </head>
       <body>
-        {/* Blocking: applies the saved look before first paint, so a reload never flashes the default. */}
-        <script id="tara-appearance" dangerouslySetInnerHTML={{ __html: appearanceBootScript() }} />
-        <script id="tara-orbit" dangerouslySetInnerHTML={{ __html: orbitBootScript() }} />
-        <Script
-          id="organization-json-ld"
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: serializeJsonLd(siteJsonLd),
-          }}
-        />
         <ThemeProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </ThemeProvider>

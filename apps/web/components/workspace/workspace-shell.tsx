@@ -9,13 +9,13 @@ import { useViewer } from "@/hooks/use-viewer";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 /** Rendered once by the workspace layout, so moving between pages never remounts or closes the sidebar. */
-export function WorkspaceShell({ children }: { children: ReactNode }) {
+export function WorkspaceShell({ sidebarOpen: openAtStart, children }: { sidebarOpen: boolean; children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const guest = useViewer().status === "guest";
   // Signed out, there is only the new-chat screen and booking links, and no sidebar to open.
   const allowed = !guest || pathname === "/chat" || pathname.startsWith("/book/");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(openAtStart);
   useEffect(() => {
     if (!allowed) router.replace("/chat");
   }, [allowed, router]);
@@ -57,7 +57,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }, [guest, router, startNewChat]);
 
   return <SidebarProvider open={!guest && sidebarOpen} onOpenChange={setSidebarOpen} className="h-dvh min-h-0 overflow-hidden bg-background text-foreground">
-    {guest ? null : <Sidebar variant="overlay" collapsible="offcanvas" className="z-50 border-r border-sidebar-border bg-sidebar shadow-xl">
+    {/* A column of its own, like shadcn: opening it moves the chat and Orbit over, nothing is covered. */}
+    {guest ? null : <Sidebar variant="sidebar" collapsible="offcanvas" className="border-sidebar-border bg-sidebar">
       <WorkspaceSidebar
         pathname={pathname}
         activeId={activeId}

@@ -1,0 +1,38 @@
+import { describe, expect, test } from "bun:test";
+
+import { changesNotes, titleFrom } from "@/lib/notes/client";
+import { createPanelStore } from "@/stores/panel-store";
+
+const fresh = () => createPanelStore(() => undefined, () => undefined);
+
+describe("Notes", () => {
+  test("a title comes from the first line", () => {
+    expect(titleFrom("\n## Bagan\thotels\nmore")).toBe("Bagan hotels");
+    expect(titleFrom("   ")).toBe("Untitled note");
+    expect(Array.from(titleFrom("é".repeat(200)))).toHaveLength(120);
+    expect([changesNotes("write_note"), changesNotes("read_note")]).toEqual([true, false]);
+  });
+
+  test("a report Tara saved is opened; an archived one leaves the list", () => {
+    const store = fresh();
+    store.getState().reveal({ app: "notes", id: "n1" }, true);
+    expect(store.getState()).toMatchObject({ active: "notes", note: "n1", open: true });
+    store.getState().reveal({ app: "notes", id: "" }, true);
+    expect(store.getState().note).toBeNull();
+  });
+});
+
+describe("Tara opening and closing apps", () => {
+  test("opening switches and keeps what was selected; closing closes the tab", () => {
+    const store = fresh();
+    store.getState().reveal({ app: "reviews", id: "food-sakura", action: "open" }, true);
+    store.getState().reveal({ app: "calendar", id: "", action: "open" }, true);
+    store.getState().reveal({ app: "reviews", id: "", action: "open" }, true);
+    expect(store.getState()).toMatchObject({ tabs: ["reviews", "calendar"], active: "reviews", item: "food-sakura" });
+    store.getState().reveal({ app: "settings", id: "", action: "open" }, false);
+    expect(store.getState()).toMatchObject({ active: "settings" });
+    store.getState().reveal({ app: "settings", id: "", action: "close" }, true);
+    store.getState().reveal({ app: "later-app", id: "", action: "open" }, true);
+    expect(store.getState()).toMatchObject({ tabs: ["reviews", "calendar"], active: "calendar" });
+  });
+});

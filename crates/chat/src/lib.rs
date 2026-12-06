@@ -1,14 +1,19 @@
 //! Chats that finish whether or not anyone is watching. This crate owns `core.chat`, `core.turn`,
-//! `core.message`, `core.tool_run` and `core.ask`.
+//! `core.message`, `core.tool_run`, `core.ask` and `core.chat_style`.
 //!
 //! A message becomes a row (a turn). Workers in any copy of the core take turns from Postgres, call the model
 //! through the gateway and the tools through [`Tools`], and save each step. Redis carries the reply to whoever
 //! is watching right now; it is never the record. Nothing about a chat lives only in a process's memory.
 #![forbid(unsafe_code)]
 
+mod context;
+mod device;
 mod live;
+mod profile;
 mod routes;
 mod store;
+mod style;
+mod upstream;
 mod worker;
 
 use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
@@ -21,6 +26,7 @@ use tokio::sync::{Notify, watch};
 use uuid::Uuid;
 
 pub use live::Live;
+pub use profile::report;
 pub use routes::router;
 pub use worker::work;
 
@@ -42,6 +48,10 @@ pub type ToolFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, String>> + S
 pub trait Tools: Send + Sync {
     fn list(&self) -> Vec<ToolSpec>;
     fn call<'a>(&'a self, account: Uuid, name: &'a str, arguments: Value, once: &'a str) -> ToolFuture<'a>;
+    /// What the model is told before a chat's messages: how to work with these tools.
+    fn brief(&self) -> Option<String> {
+        None
+    }
     /// What a screen should open after this call went well, sent with the live event. The model does not see it.
     fn show(&self, _name: &str, _arguments: &Value, _result: &Value) -> Option<Value> {
         None

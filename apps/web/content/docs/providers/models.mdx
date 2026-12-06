@@ -1,0 +1,37 @@
+---
+title: Models
+description: The models in TaraSpace, how they are priced, and thinking levels.
+---
+
+TaraSpace serves models of several kinds, from several makers, behind one API and one balance.
+
+| Kind | Used for |
+| --- | --- |
+| `chat` | Chat with Tara, and `/v1/chat/completions` |
+| `embedding` | Turning text into vectors, `/v1/embeddings` |
+| `rerank` | Ordering documents by relevance, `/v1/rerank` |
+| `image` | Making pictures, `/v1/images` |
+| `speech` | Turning text into speech, `/v1/audio/speech` |
+| `search` | Web search, `/v1/search` |
+
+## Which models, at what price
+
+The list changes, so it is not copied here. See it, with each model's price, in any of these:
+
+- **Settings → Models** on the web, with a button to try each one and a copyable API example
+- `tara models` in a terminal
+- `GET /v1/models` from code: each model has `id`, `owned_by`, `kind`, `pricing`, and `efforts` or `voices` where
+  they apply
+
+## Thinking levels
+
+Some chat models can think before they answer. Those list the levels they accept in `efforts`, such as `low`,
+`medium` or `high`, and the chat shows a switch for them. A model with no `efforts` takes none, and sending one is
+refused with `400`. A level is only offered once it has been shown to change the reply.
+
+In chat, send `effort`. On `/v1/chat/completions`, send `reasoning_effort`. In a terminal, `tara do "…" --effort high`.
+
+## Choosing a model
+
+Pick the model per message in the chat's model menu, or with `--model` on `tara do`. To have chat served by a model
+account of your own, see [Bring your own](/docs/providers/bring-your-own#models-for-chat).

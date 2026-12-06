@@ -2,7 +2,8 @@
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export type Balance = { paid: number; free: number; free_limit: number; free_resets_in: number | null };
-export type ApiKey = { id: string; name: string; prefix: string; created_at: string };
+/** `locked` is the built-in key Taraspace's own chat uses: shown, never revoked. */
+export type ApiKey = { id: string; name: string; prefix: string; created_at: string; kind?: string; locked?: boolean };
 
 export const browserFetch: Fetch = (url, init) => fetch(url, init);
 

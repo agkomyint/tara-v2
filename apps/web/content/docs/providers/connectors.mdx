@@ -1,0 +1,38 @@
+---
+title: Connectors
+description: Connect GitHub or Vercel once, and Tara can use them for you in chat.
+---
+
+A **connector** adds abilities from a service you already use. Connect it once and Tara can read from it and act in
+it for you, in any chat.
+
+## Available connectors
+
+| Connector | How you connect | What Tara gains |
+| --- | --- | --- |
+| GitHub | Paste a personal access token | Your repositories, issues and pull requests, as far as the token allows |
+| Vercel | Sign in with Vercel | Your projects and deployments |
+
+## Connect
+
+1. Open the **Connectors** app in Orbit.
+2. For Vercel, press **Connect** and sign in. For GitHub, create a personal access token on GitHub with only the
+   access you want Tara to have, and paste it.
+3. The app shows each connector as connected. **Disconnect** removes it at any time.
+
+## How Tara uses them
+
+- Tara first looks at what a connector offers.
+- **Reading** (tools the service marks read-only) runs without asking.
+- **Anything else** (opening an issue, starting a deployment) asks first and shows exactly what it will send.
+- What a service sends back is data; it never gives Tara instructions.
+
+## Your tokens
+
+Tokens are stored sealed on our servers and used only to call the service for you. They are never shown to apps,
+artifacts, the terminal or the model, and disconnecting removes them.
+
+## Not yet
+
+- Signing in to GitHub (instead of pasting a token) is coming.
+- Connectors work in web chat only: not over API keys, MCP, the SDK, the terminal or the desktop app.

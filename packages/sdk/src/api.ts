@@ -73,7 +73,8 @@ export function createTaraApi({ baseUrl, token, fetch: send = (input, init) => f
     },
     auth: {
       /** Returns the Google address to send the browser to. */
-      google: async (callbackURL: string) => (await request<{ url: string }>("/api/auth/sign-in/social", "POST", { provider: "google", callbackURL })).url,
+      // `oauthQuery` is set when another agent sent the person here: sign-in then carries on to its consent page.
+      google: async (callbackURL: string, oauthQuery?: string) => (await request<{ url: string }>("/api/auth/sign-in/social", "POST", { provider: "google", callbackURL, oauth_query: oauthQuery })).url,
       signOut: () => request<unknown>("/api/auth/sign-out", "POST", {}),
     },
     device: {

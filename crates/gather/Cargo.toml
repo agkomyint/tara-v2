@@ -1,0 +1,20 @@
+[package]
+name = "tara-gather"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+hmac.workspace = true
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tara-db.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

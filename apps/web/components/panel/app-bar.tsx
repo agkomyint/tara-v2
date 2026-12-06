@@ -2,31 +2,51 @@
 
 import { Fragment, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Ellipsis, type LucideIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export type AppAction = { label: string; icon: LucideIcon; onSelect: () => void; disabled?: boolean; separated?: boolean };
 
+/** One step of where the person is. Every step but the last can be gone back to. */
+export type Crumb = { label: string; onSelect?: () => void };
+/** Two to four ways of seeing the same thing. */
+export type AppViews<T extends string> = { value: T; options: readonly (readonly [T, string])[]; onChange: (next: T) => void };
+
 /**
- * The shown app's part of Orbit's top bar: its ⋯ menu, then what is used too often to hide.
+ * The shown app's part of Orbit's header. The app says what is there and this draws it, so every app looks alike:
+ * the path (`App › Item`, in place of the app's name), its views, what is used too often to hide, then ⋯ for the rest.
+ * Where there is little room the path becomes ‹ and the item, and the views take a second row (`globals.css`).
  * `slot` is null while the app is not the one shown. The slot is a size container.
  */
-export function AppBar({ slot, menu, children }: { slot: HTMLElement | null; menu: AppAction[]; children?: ReactNode }) {
+export function AppBar<T extends string>({ slot, crumbs, views, menu, children }: { slot: HTMLElement | null; crumbs?: Crumb[]; views?: AppViews<T>; menu: AppAction[]; children?: ReactNode }) {
   if (!slot) return null;
+  const here = crumbs?.at(-1);
+  const before = crumbs?.at(-2);
   return createPortal(<>
-    <DropdownMenu>
+    {here ? <nav aria-label="Path" data-orbit-path className="flex min-w-0 flex-1 items-center gap-1">
+      {before?.onSelect ? <Button type="button" variant="ghost" size="icon-xs" className="orbit-crumb-back" aria-label={`Back to ${before.label}`} onClick={before.onSelect}><ChevronLeft aria-hidden="true" /></Button> : null}
+      {crumbs?.slice(0, -1).map((crumb) => <span key={crumb.label} className="orbit-crumb-before flex shrink-0 items-center gap-1 text-base text-muted-foreground">
+        <button type="button" onClick={crumb.onSelect} className="rounded-md bg-transparent px-1 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{crumb.label}</button>
+        <ChevronRight className="size-3.5" aria-hidden="true" />
+      </span>)}
+      <h2 aria-current="page" title={here.label} className="min-w-0 truncate text-base font-semibold">{here.label}</h2>
+    </nav> : null}
+    {views ? <div role="group" aria-label="View" className="orbit-views flex items-center gap-0.5">
+      {views.options.map(([id, label]) => <Button key={id} type="button" size="xs" variant={views.value === id ? "secondary" : "ghost"} aria-pressed={views.value === id} onClick={() => views.onChange(id)}>{label}</Button>)}
+    </div> : null}
+    <div className="ml-auto flex items-center gap-1">{children}</div>
+    {menu.length ? <DropdownMenu>
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label="More actions" title="More actions" />}>
         <Ellipsis aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent>
-        {menu.map(({ label, icon: Icon, onSelect, disabled, separated }) => <Fragment key={label}>
+        {menu.map(({ label, icon: ItemIcon, onSelect, disabled, separated }) => <Fragment key={label}>
           {separated ? <DropdownMenuSeparator /> : null}
-          <DropdownMenuItem disabled={disabled} onClick={onSelect}><Icon aria-hidden="true" />{label}</DropdownMenuItem>
+          <DropdownMenuItem disabled={disabled} onClick={onSelect}><ItemIcon aria-hidden="true" />{label}</DropdownMenuItem>
         </Fragment>)}
       </DropdownMenuContent>
-    </DropdownMenu>
-    <div className="ml-auto flex items-center gap-1">{children}</div>
+    </DropdownMenu> : null}
   </>, slot);
 }

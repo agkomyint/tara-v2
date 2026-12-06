@@ -1,0 +1,33 @@
+---
+title: Search
+description: Web search for Tara and for your code.
+---
+
+## In chat
+
+When search is available, Tara can look things up on the web while it replies. Each search is paid from your credit
+without asking, and a search is never repeated if a reply is interrupted. Tara reads the results' snippets, not
+whole pages.
+
+## In a terminal
+
+```sh
+tara search "solar panel prices 2026"
+tara search "solar panel prices 2026" --json
+```
+
+## From code
+
+```sh
+curl "$TARA_BASE_URL/search?q=solar+panel+prices&limit=5" -H "Authorization: Bearer $TARA_API_KEY"
+```
+
+| Parameter | Meaning |
+| --- | --- |
+| `q` | What to search for |
+| `limit` | How many results |
+| `provider` | `tara` or `exa`; leave it out for the default |
+
+The answer has `results`, and `billed` with how many requests were charged and what they cost.
+
+With the SDK: `createTaraModels(...).search("words")`. See [Models API](/docs/build/models-api).

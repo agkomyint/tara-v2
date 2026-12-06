@@ -80,9 +80,9 @@ pub async fn complete(gateway: Arc<Gateway>, user: User, body: Value, limit: boo
         .ok_or_else(|| bad("Request is too large"))?
         .max(1);
     let id = Uuid::new_v4();
-    // Free weekly credit is for people in Tara's apps; programs with API keys spend paid credit.
+    // There is no free credit any more (tara_wallet::FREE_WEEKLY is 0); `use_free` only names where the call came from.
     let (source, use_free) = match user.via {
-        Via::Session => ("app", true),
+        Via::Session | Via::Service => ("app", true),
         Via::Key => ("api", false),
     };
     let operation = tara_wallet::hold(&gateway.db, user.id, &format!("ai:{id}"), "ai", held, use_free).await?;

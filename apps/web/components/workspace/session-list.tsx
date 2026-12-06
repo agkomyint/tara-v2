@@ -16,6 +16,7 @@ export function SessionList({ activeId, onNavigate, onDeleted }: { activeId?: st
   const sessions = useWorkspaceStore((state) => state.sessions);
   const rename = useWorkspaceStore((state) => state.rename);
   const remove = useWorkspaceStore((state) => state.remove);
+  const prefetch = useWorkspaceStore((state) => state.prefetch);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<ChatSummary | null>(null);
   const [deleting, setDeleting] = useState<ChatSummary | null>(null);
@@ -29,12 +30,12 @@ export function SessionList({ activeId, onNavigate, onDeleted }: { activeId?: st
   };
 
   return <>
-    <SidebarMenu>{sessions.map((session) => <SidebarMenuItem key={session.id} data-active={activeId === session.id} className="flex flex-wrap items-center rounded-lg data-[active=true]:bg-sidebar-accent">
-      <SidebarMenuButton className="h-10 min-w-0 flex-1 rounded-lg px-3 text-[15px] sm:h-8 sm:text-sm" render={<Link href={`/chat/${session.id}`} onClick={onNavigate} aria-current={activeId === session.id ? "page" : undefined} />}>
+    <SidebarMenu>{sessions.map((session) => <SidebarMenuItem key={session.id} data-active={activeId === session.id} className="group/row flex flex-wrap items-center rounded-lg hover:bg-sidebar-accent/60 data-[active=true]:bg-sidebar-accent">
+      <SidebarMenuButton className="h-10 min-w-0 flex-1 rounded-lg bg-transparent px-3 hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent text-[15px] sm:h-8 sm:text-sm" render={<Link href={`/chat/${session.id}`} onClick={onNavigate} onPointerEnter={() => prefetch(session.id)} onPointerDown={() => prefetch(session.id)} onFocus={() => prefetch(session.id)} aria-current={activeId === session.id ? "page" : undefined} />}>
         <span className="min-w-0 flex-1 truncate">{session.title}</span>
         {session.asking ? <span className="size-2 shrink-0 rounded-full bg-accent" role="img" aria-label="Needs your answer" title="Needs your answer" /> : session.working ? <LoaderCircle className="ml-auto size-3.5 shrink-0 animate-spin text-accent" aria-label="Tara is working" /> : null}
       </SidebarMenuButton>
-      <button type="button" aria-label={`More options for ${session.title}`} aria-expanded={menuId === session.id} onClick={() => setMenuId(menuId === session.id ? null : session.id)} className="mr-1 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring sm:size-8">
+      <button type="button" aria-label={`More options for ${session.title}`} aria-expanded={menuId === session.id} onClick={() => setMenuId(menuId === session.id ? null : session.id)} className={`mr-1 grid size-10 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-sidebar-accent focus-visible:outline-2 focus-visible:outline-ring sm:size-8 ${menuId === session.id || activeId === session.id ? "" : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100 [@media(hover:hover)]:group-focus-within/row:opacity-100"}`}>
         <Ellipsis className="size-4" aria-hidden="true" />
       </button>
       {menuId === session.id ? <div role="menu" className="absolute right-1 top-full z-50 mt-1 w-44 rounded-lg border border-sidebar-border bg-sidebar p-1 shadow-lg">

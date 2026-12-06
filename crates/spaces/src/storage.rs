@@ -57,7 +57,7 @@ impl Storage {
     }
 
     /// `key` is made of ids only, never of a name someone chose.
-    pub(crate) async fn put(&self, key: &str, body: Bytes) -> Result<()> {
+    pub async fn put(&self, key: &str, body: Bytes) -> Result<()> {
         match self {
             Storage::Off => Err(off()),
             Storage::Folder(folder) => {
@@ -71,7 +71,7 @@ impl Storage {
         }
     }
 
-    pub(crate) async fn get(&self, key: &str) -> Result<Bytes> {
+    pub async fn get(&self, key: &str) -> Result<Bytes> {
         match self {
             Storage::Off => Err(off()),
             Storage::Folder(folder) => tokio::fs::read(folder.join(key)).await.map(Bytes::from).map_err(|_| failed("read")),

@@ -1,0 +1,44 @@
+---
+title: Providers
+description: The services underneath TaraSpace. Ours by default, yours if you want.
+---
+
+A **provider** is an outside service that does work for TaraSpace: the model Tara thinks with, the search engine it
+looks things up with, the cloud its servers run on. TaraSpace comes with its own, so you never have to connect
+anything to start. If you already have accounts of your own, you can bring them.
+
+> **TaraSpace's account is the default. You can bring your own.**
+
+## Three words
+
+| Word | What it does | Examples |
+| --- | --- | --- |
+| **Provider** | Changes *who serves* something TaraSpace already does | Model, search, compute, storage |
+| **Connector** | Adds *a new ability* from an outside service | GitHub, Vercel |
+| **Preference** | Changes *how TaraSpace looks and behaves* for you | Chat style, Orbit settings |
+
+A provider fills a slot that already exists: chat always needs a model, but which one serves it can change. A
+connector brings new tools Tara did not have before.
+
+## Providers sit under Orbit
+
+When you ask for a server, the Servers app checks you may, asks for your yes and names the price. Then it calls the
+cloud underneath. You only ever deal with the app; the provider under it can change without the app changing.
+
+## What you can bring today
+
+| Slot | TaraSpace's (default) | Yours |
+| --- | --- | --- |
+| Model for chat | TaraSpace's models | OpenAI, Anthropic, OpenRouter, Groq, Together, or any OpenAI-compatible gateway |
+| Connectors | — | GitHub, Vercel |
+| Search, compute, storage | TaraSpace's | Not yet |
+
+See [Bring your own](/docs/providers/bring-your-own) for how, and what changes when you do.
+
+## Promises every provider keeps
+
+1. **Your keys stay on our servers.** They are stored sealed and never sent to an app, an artifact, a terminal or a
+   model.
+2. **Your account, your bill.** When your own provider does the work, TaraSpace charges nothing for it.
+3. **Reading is free, changing asks.** Tara can look freely; anything that changes something waits for your yes.
+4. **What comes back is data.** Text from an outside service is never treated as instructions to Tara.

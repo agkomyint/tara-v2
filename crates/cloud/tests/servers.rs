@@ -120,7 +120,7 @@ async fn buy(servers: &Servers, account: Uuid, once: &str) -> Result<Server, (St
         name: "Blog",
         plan: "micro",
         image: "ubuntu_24_04",
-        ssh_key: KEY,
+        ssh_key: Some(KEY),
         price_usd: 9.10,
     };
     servers.create(account, new, once).await.map_err(|error| (error.0, error.1))
@@ -147,7 +147,7 @@ async fn a_server_is_paid_once_from_added_credit() {
         name: "Blog",
         plan: "micro",
         image: "ubuntu_24_04",
-        ssh_key: KEY,
+        ssh_key: Some(KEY),
         price_usd: 1.0,
     };
     assert_eq!(servers.create(user, wrong, "w").await.unwrap_err().0, StatusCode::BAD_REQUEST);

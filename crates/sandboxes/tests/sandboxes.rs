@@ -90,6 +90,7 @@ async fn setup() -> Option<(PgPool, Sandboxes, Auth, Provider)> {
         envd_url: url,
         domain: "preview.test".into(),
         max_per_account: 2,
+        templates: [Some("base".into()), None, None],
     };
     let sandboxes = Sandboxes::new(db.clone(), auth.clone(), reqwest::Client::new(), config);
     Some((db, sandboxes, auth, seen))
@@ -276,9 +277,9 @@ async fn the_cap_holds_when_starts_race_and_one_call_starts_one() {
     let (owner, _) = sign_in(&db).await;
     tara_wallet::grant(&db, owner, 10_000, "a", "test").await.unwrap();
     let (a, b, c) = tokio::join!(
-        sandboxes.start(owner, Source::App, Some(60)),
-        sandboxes.start(owner, Source::App, Some(60)),
-        sandboxes.start(owner, Source::App, Some(60)),
+        sandboxes.start(owner, Source::App, Some(60), None),
+        sandboxes.start(owner, Source::App, Some(60), None),
+        sandboxes.start(owner, Source::App, Some(60), None),
     );
     assert_eq!([a.is_ok(), b.is_ok(), c.is_ok()].iter().filter(|ok| **ok).count(), 2);
 
@@ -295,7 +296,7 @@ async fn clean_up_settles_what_expired_and_a_long_hold_is_not_given_back_early()
     let Some((db, sandboxes, _, _)) = setup().await else { return };
     let (owner, _) = sign_in(&db).await;
     tara_wallet::grant(&db, owner, 1_000, "a", "test").await.unwrap();
-    let made = sandboxes.start(owner, Source::App, Some(3600)).await.unwrap();
+    let made = sandboxes.start(owner, Source::App, Some(3600), None).await.unwrap();
     sqlx::query("UPDATE core.operation SET created_at = now() - interval '50 minutes' WHERE account_id = $1")
         .bind(owner)
         .execute(&db)
@@ -328,9 +329,10 @@ async fn a_start_the_provider_refuses_costs_nothing() {
         envd_url: nowhere,
         domain: "preview.test".into(),
         max_per_account: 2,
+        templates: [Some("base".into()), None, None],
     };
     let broken = Sandboxes::new(db.clone(), auth, reqwest::Client::new(), config);
-    assert_eq!(broken.start(owner, Source::App, Some(3600)).await.unwrap_err().0, StatusCode::BAD_GATEWAY);
+    assert_eq!(broken.start(owner, Source::App, Some(3600), None).await.unwrap_err().0, StatusCode::BAD_GATEWAY);
     assert_eq!(left(&db, owner).await, FREE_WEEKLY + 1_000);
     assert_eq!(broken.list(owner).await.unwrap()[0].status, "failed");
 }

@@ -42,6 +42,7 @@ async fn info(State(app): State<Sandboxes>, headers: HeaderMap) -> Result<Json<V
         "max_seconds": MAX_SECONDS,
         "max_command_seconds": MAX_COMMAND_SECONDS,
         "max_per_account": app.config.max_per_account,
+        "sizes": app.sizes(),
     })))
 }
 
@@ -54,11 +55,13 @@ async fn list(State(app): State<Sandboxes>, headers: HeaderMap) -> Result<Json<V
 #[serde(deny_unknown_fields)]
 struct Start {
     timeout_seconds: Option<i64>,
+    /// small (the default), medium or large, where offered.
+    size: Option<String>,
 }
 
 async fn start(State(app): State<Sandboxes>, headers: HeaderMap, Json(input): Json<Start>) -> Result<(StatusCode, Json<Sandbox>)> {
     let user = app.auth.caller(&headers).await?;
-    Ok((StatusCode::CREATED, Json(app.start(user.id, user.via.into(), input.timeout_seconds).await?)))
+    Ok((StatusCode::CREATED, Json(app.start(user.id, user.via.into(), input.timeout_seconds, input.size.as_deref()).await?)))
 }
 
 async fn one(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Sandbox>> {

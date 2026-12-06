@@ -1,11 +1,15 @@
-import { isOpen, TaraError, type ActionShow, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type TaraChat, type User } from "@tara/sdk";
+import { isOpen, TaraError, type ActionShow, type ChatEffort, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type LiveReply, type TaraChat, type User } from "@tara/sdk";
 import { create } from "zustand";
 
 import { chatClient } from "@/lib/chat/client";
+import { effortFor } from "@/lib/chat/efforts";
 import { listModels, type Model } from "@/lib/chat/models";
-import { changesArtifacts } from "@/lib/artifacts/client";
+import { changesArtifacts, forgetArtifacts } from "@/lib/artifacts/client";
 import { changesCalendar } from "@/lib/calendar/client";
 import { changesReviews } from "@/lib/reviews/client";
+import { changesLeaderboard } from "@/lib/leaderboard/client";
+import { changesNotes } from "@/lib/notes/client";
+import { stopLinux } from "@/lib/orbit/linux";
 import { changesMessages } from "@/lib/messages/client";
 import { changesSpaces } from "@/lib/spaces/client";
 import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
@@ -13,12 +17,16 @@ import { isWide, usePanelStore } from "@/stores/panel-store";
 
 export type Viewer = { status: "loading" } | { status: "guest" } | { status: "user"; user: User } | { status: "error"; message: string };
 
-type Storage = Pick<globalThis.Storage, "getItem" | "setItem">;
+type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
 const MODEL_KEY = "tara:v2:model";
+const EFFORT_KEY = "tara:v2:effort";
+
+export { EFFORTS, effortFor } from "@/lib/chat/efforts";
 
 /** What is arriving right now for the open chat and is not saved yet. */
-export type Live = { text: string; tool: string | null };
+/** A reply as it is being made; what of it shows is `liveParts` in `@tara/sdk`. */
+export type Live = LiveReply;
 
 export type WorkspaceState = {
   viewer: Viewer;
@@ -35,10 +43,18 @@ export type WorkspaceState = {
   /** The chat model picked in this browser. */
   model: string | undefined;
   setModel: (model: string) => void;
+  /** How hard the next message asks the model to think. Auto (undefined) sends nothing. */
+  effort: ChatEffort | undefined;
+  setEffort: (effort: ChatEffort | undefined) => void;
+  /** The thinking levels each model takes, from the model list. A model not in it gets none. */
+  levels: Record<string, ChatEffort[] | undefined>;
+  setLevels: (list: readonly Model[]) => void;
   setViewer: (viewer: Viewer) => void;
   refresh: () => Promise<void>;
   /** Shows a chat and watches its reply. The returned function stops watching; the reply carries on. */
   open: (id: string) => () => void;
+  /** Reads a chat ahead of opening it (a pointer over its row), so it shows at once. Does nothing if it is known. */
+  prefetch: (id: string) => void;
   /** `sent` resolves to what went wrong, or null once the server has the message. */
   send: (sessionId: string | null, text: string, pictures?: Picture[]) => { id: string; sent: Promise<string | null> };
   stop: (id: string) => Promise<void>;
@@ -77,6 +93,10 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
   const shown = new Set<string>();
   let watcher: { id: string; controller: AbortController } | null = null;
   const sending = new Map<string, Promise<string | null>>();
+  const fetching = new Set<string>();
+  // The newest few chats are read once the list arrives, when the browser has nothing else to do.
+  let warmed = false;
+  const idle = (run: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 2000 }) : setTimeout(run, 300));
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return create<WorkspaceState>()((set, get) => {
@@ -94,13 +114,31 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
 
     /** Follows one reply. True once it has ended; false when the stream closed first. */
     async function follow(id: string, turn: string, signal: AbortSignal) {
-      const empty: Live = { text: "", tool: null };
+      const empty: Live = { text: "", reasoning: "", steps: [] };
       let live = empty;
-      const show = (next: Live) => {
-        live = next;
-        set({ live: { ...get().live, [id]: next } });
+      // Pieces come many to a millisecond; the screen takes them at most once a frame, or each piece would
+      // redraw the reply (and its Markdown) on its own.
+      let frame: ReturnType<typeof setTimeout> | number | undefined;
+      const flush = () => {
+        frame = undefined;
+        set({ live: { ...get().live, [id]: live } });
       };
-      show(empty);
+      const cancel = () => {
+        if (frame === undefined) return;
+        if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(frame as number);
+        else clearTimeout(frame);
+        frame = undefined;
+      };
+      const show = (next: Live, now = false) => {
+        live = next;
+        if (now) {
+          cancel();
+          flush();
+        } else if (frame === undefined) {
+          frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : setTimeout(flush, 16);
+        }
+      };
+      show(empty, true);
       // The stream can go quiet without ending (a stalled SSE connection delivers nothing),
       // so a reply being made is read again now and then: anything finished shows up regardless.
       let lastRunningRead = 0;
@@ -119,19 +157,26 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         for await (const event of api.events(turn, signal)) {
           if (signal.aborted) return false;
           if (event.type === "text") show({ ...live, text: live.text + event.text });
+          else if (event.type === "reasoning") show({ ...live, reasoning: live.reasoning + event.text });
           else if (event.type === "tool") {
-            show({ ...live, tool: event.status === "started" ? event.name : null });
+            const state: Live["steps"][number]["state"] = event.status === "started" ? "running" : event.status;
+            const steps = live.steps.some((step) => step.call === event.call)
+              ? live.steps.map((step) => (step.call === event.call ? { ...step, state } : step))
+              : [...live.steps, { call: event.call, name: event.name, state }];
+            show({ ...live, steps });
             if (event.status === "done") onToolDone?.(event.name);
             if (event.show) {
-              const key = `${turn}:${event.show.app}:${event.show.id}`;
+              const key = `${turn}:${event.show.action ?? ""}:${event.show.app}:${event.show.id}`;
               if (!shown.has(key)) {
                 shown.add(key);
                 onShow?.(event.show);
               }
             }
           }
-          else if (event.type === "step") show(empty);
+          else if (event.type === "step") show(empty, true);
           else {
+            // A frame still waiting would put the old words back over the saved reply.
+            cancel();
             await load(id, signal, empty);
             live = empty;
             if (event.type === "end") return true;
@@ -139,6 +184,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         }
         return false;
       } finally {
+        cancel();
         clearInterval(timer);
       }
     }
@@ -180,20 +226,35 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
       startedChatId: null,
       newChatNonce: 0,
       model: undefined,
+      effort: undefined,
+      levels: {},
+      setLevels: (list) => set({ levels: Object.fromEntries(list.map((model) => [model.id, model.efforts ?? []])) }),
       setModel: (model) => {
         set({ model });
         try {
           storage()?.setItem(MODEL_KEY, model);
         } catch {}
       },
+      setEffort: (effort) => {
+        set({ effort });
+        try {
+          if (effort === undefined) storage()?.removeItem(EFFORT_KEY);
+          else storage()?.setItem(EFFORT_KEY, effort);
+        } catch {}
+      },
       setViewer: (viewer) => {
         let model = get().model;
+        let effort = get().effort;
         try {
           model ??= storage()?.getItem(MODEL_KEY) ?? undefined;
+          effort ??= (storage()?.getItem(EFFORT_KEY) as ChatEffort | null) ?? undefined;
         } catch {}
         watcher?.controller.abort();
         watcher = null;
-        set({ viewer, model, sessions: [], chats: {}, live: {}, errors: {}, missing: {} });
+        warmed = false;
+        const before = get().viewer;
+        if (before.status !== viewer.status || (before.status === "user" && viewer.status === "user" && before.user.id !== viewer.user.id)) forgetArtifacts();
+        set({ viewer, model, effort, sessions: [], chats: {}, live: {}, errors: {}, missing: {} });
         if (viewer.status === "user") void get().refresh();
       },
       refresh: async () => {
@@ -204,9 +265,22 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
           // A message on its way is not on the server's list yet.
           const pending = get().sessions.filter((session) => sending.has(session.id) && !sessions.some((other) => other.id === session.id));
           set({ sessions: [...pending, ...sessions] });
+          if (!warmed) {
+            warmed = true;
+            idle(() => sessions.slice(0, 3).forEach((session) => get().prefetch(session.id)));
+          }
         } catch {
           // The list stays as it was; the next refresh tries again.
         }
+      },
+      prefetch: (id) => {
+        if (!signedIn() || get().chats[id] || fetching.has(id) || sending.has(id)) return;
+        fetching.add(id);
+        void api.read(id).then(
+          // Opening it may have read it meanwhile, and that copy is as new or newer.
+          (view) => { if (signedIn() && !get().chats[id]) set({ chats: { ...get().chats, [id]: view } }); },
+          () => {},
+        ).finally(() => fetching.delete(id));
       },
       open: (id) => {
         start(id);
@@ -219,14 +293,19 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         const id = sessionId ?? crypto.randomUUID();
         const clean = text.trim();
         const view = get().chats[id];
-        if ((!clean && !pictures.length) || sending.has(id) || isBusy(view)) return { id, sent: Promise.resolve("Wait for the reply, or stop it.") };
+        if (!clean && !pictures.length) return { id, sent: Promise.resolve(null) };
+        // While a reply runs, a new message waits its turn in the core (one reply at a time, in order, per chat).
+        // Messages still on their way here go out one after another, so the core numbers them as they were sent.
+        const before = sending.get(id);
+        const following = isBusy(view) || before !== undefined;
         const turn = crypto.randomUUID();
         const listed = get().sessions.find((session) => session.id === id);
         const base: ChatView = view ?? { id, title: listed?.title ?? (clean.slice(0, 64) || "New session"), messages: [], turns: [] };
+        const now = new Date().toISOString();
         const shown: ChatView = {
           ...base,
-          messages: [...base.messages, { id: turn, turn, role: "user", text: clean, tools: [], ...(pictures.length ? { images: pictures.map((picture) => picture.url) } : {}) }],
-          turns: [...base.turns, { id: turn, status: "queued", error: null, agents: [], asks: [] }],
+          messages: [...base.messages, { id: turn, turn, role: "user", text: clean, tools: [], at: now, ...(pictures.length ? { images: pictures.map((picture) => picture.url) } : {}) }],
+          turns: [...base.turns, { id: turn, status: "queued", error: null, agents: [], asks: [], model: get().model ?? "", effort: effortFor(get().effort, get().levels[get().model ?? ""]) ?? null, created_at: now, finished_at: null }],
         };
         set({
           chats: { ...get().chats, [id]: shown },
@@ -236,10 +315,19 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         });
 
         const post = async () => {
+          await before;
           const model = get().model ?? (await models())[0]?.id;
           if (!model) throw new Error("No model is available right now.");
           const images = await Promise.all(pictures.map((picture) => upload(picture.url, pictureBudget(pictures.length))));
-          const body = { id: turn, text: clean, model, ask: true, ...(images.length ? { images } : {}) };
+          // A level the model does not take is not sent: the core would refuse it, and the switch is hidden there.
+          let levels = get().levels[model];
+          if (!levels) {
+            const list = await models().catch(() => []);
+            get().setLevels(list);
+            levels = get().levels[model];
+          }
+          const effort = effortFor(get().effort, levels);
+          const body = { id: turn, text: clean, model, ask: true, ...(effort ? { effort } : {}), ...(images.length ? { images } : {}) };
           try {
             await api.send(id, body);
           } catch (problem) {
@@ -251,16 +339,20 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         const sent = post().then(
           () => null,
           (problem: unknown) => {
+            // Only this message is taken back; others queued with it stay.
+            const now = get().chats[id];
+            const rest = now?.messages.some((other) => other.turn !== turn) ? { ...now, messages: now.messages.filter((other) => other.turn !== turn), turns: now.turns.filter((other) => other.id !== turn) } : view;
             const others = get().sessions.filter((session) => session.id !== id);
-            set({ chats: { ...get().chats, [id]: view }, sessions: listed ? [listed, ...others] : others, errors: { ...get().errors, [id]: message(problem) } });
+            set({ chats: { ...get().chats, [id]: rest }, sessions: rest ? get().sessions : listed ? [listed, ...others] : others, errors: { ...get().errors, [id]: message(problem) } });
             return message(problem);
           },
         );
         sending.set(id, sent);
         void sent.then((problem) => {
-          sending.delete(id);
+          if (sending.get(id) === sent) sending.delete(id);
           if (problem) return;
-          if (watcher?.id === id && !watcher.controller.signal.aborted) start(id);
+          // A reply already being followed leads on to this one when it ends.
+          if (!following && watcher?.id === id && !watcher.controller.signal.aborted) start(id);
           void get().refresh();
         });
         return { id, sent };
@@ -322,8 +414,14 @@ export const useWorkspaceStore = createWorkspaceStore({
     if (changesArtifacts(name)) usePanelStore.getState().artifactsChanged();
     if (changesSpaces(name)) usePanelStore.getState().spacesChanged();
     if (changesMessages(name)) usePanelStore.getState().messagesChanged();
-    if (changesCalendar(name)) usePanelStore.getState().calendarChanged();
-    if (changesReviews(name)) usePanelStore.getState().reviewsChanged();
+    if (changesCalendar(name)) usePanelStore.getState().appChanged("calendar");
+    if (changesReviews(name)) usePanelStore.getState().appChanged("reviews");
+    if (changesLeaderboard(name)) usePanelStore.getState().appChanged("leaderboard");
+    if (changesNotes(name)) usePanelStore.getState().appChanged("notes");
   },
-  onShow: (show) => usePanelStore.getState().reveal(show, isWide()),
+  onShow: (show) => {
+    // Its machine lives outside the panel, so closing the tab alone would leave it running.
+    if (show.app === "linux" && show.action === "close") stopLinux();
+    usePanelStore.getState().reveal(show, isWide());
+  },
 });

@@ -22,16 +22,6 @@
     },
     "openrouter": {
       "base_url": "https://openrouter.ai/api/v1"
-    },
-    "modal_tara_c1": {
-      "base_url": "https://myintkoaung4--tara-models-serve.us-east.modal.run/v1",
-      "first_byte_timeout_secs": 240,
-      "serverless": true
-    },
-    "modal_tara_c1_pro": {
-      "base_url": "https://myintkoaung4--tara-models-serve.us-east.modal.run/v1",
-      "first_byte_timeout_secs": 240,
-      "serverless": true
     }
   },
   "prices": {
@@ -199,16 +189,6 @@
     "nemotron-3.5-lightning-30b": {
       "input_usd_per_million": "0.0920",
       "output_usd_per_million": "0.2300",
-      "request_millicredits": null
-    },
-    "tara-c1": {
-      "input_usd_per_million": "0.9000",
-      "output_usd_per_million": "16.5000",
-      "request_millicredits": null
-    },
-    "tara-c1-pro": {
-      "input_usd_per_million": "0.6000",
-      "output_usd_per_million": "8.5000",
       "request_millicredits": null
     }
   },
@@ -699,34 +679,6 @@
           "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
           "input": "0.00",
           "output": "0.00"
-        }
-      ]
-    },
-    {
-      "alias": "tara-c1",
-      "provider": "modal_tara_c1",
-      "upstream_model": "tara-c1",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "Self-hosted on Modal: Unified A100-80GB ($2.50/h active, $0 idle), 128K context",
-          "input": "0.75",
-          "output": "14.50"
-        }
-      ]
-    },
-    {
-      "alias": "tara-c1-pro",
-      "provider": "modal_tara_c1_pro",
-      "upstream_model": "tara-c1-pro",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "Self-hosted on Modal: Unified A100-80GB ($2.50/h active, $0 idle), 128K context",
-          "input": "0.50",
-          "output": "7.50"
         }
       ]
     }

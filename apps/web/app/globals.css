@@ -772,6 +772,20 @@ body.tara-dashboard-shell {
   --orbit-settings-to: #464D59;
   --orbit-spaces-from: #3B8BD0;
   --orbit-spaces-to: #1F548F;
+  --orbit-messages-from: #2FA862;
+  --orbit-messages-to: #177046;
+  --orbit-calendar-from: #E0524C;
+  --orbit-calendar-to: #A32F33;
+  --orbit-reviews-from: #B8900C;
+  --orbit-reviews-to: #826006;
+  --orbit-leaderboard-from: #A85BD0;
+  --orbit-leaderboard-to: #7A2F8F;
+  --orbit-gather-from: #2A9FC9;
+  --orbit-gather-to: #12678F;
+  --orbit-shop-from: #E46F5C;
+  --orbit-shop-to: #AE4136;
+  --orbit-noise-from: #4F8A8B;
+  --orbit-noise-to: #2C5560;
 }
 
 /* Variables, not fixed values, so the nearest choice wins: Settings previews other choices inside Orbit. */
@@ -793,6 +807,29 @@ body.tara-dashboard-shell {
 .orbit-icon-bag { --orbit-tint: var(--orbit-bag-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-bag-from), var(--orbit-bag-to)); }
 .orbit-icon-linux { --orbit-tint: var(--orbit-linux-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-linux-from), var(--orbit-linux-to)); }
 .orbit-icon-settings { --orbit-tint: var(--orbit-settings-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-settings-from), var(--orbit-settings-to)); }
+.orbit-icon-messages { --orbit-tint: var(--orbit-messages-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-messages-from), var(--orbit-messages-to)); }
+.orbit-icon-calendar { --orbit-tint: var(--orbit-calendar-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-calendar-from), var(--orbit-calendar-to)); }
+.orbit-icon-reviews { --orbit-tint: var(--orbit-reviews-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-reviews-from), var(--orbit-reviews-to)); }
+.orbit-icon-leaderboard { --orbit-tint: var(--orbit-leaderboard-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-leaderboard-from), var(--orbit-leaderboard-to)); }
+.orbit-icon-gather { --orbit-tint: var(--orbit-gather-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-gather-from), var(--orbit-gather-to)); }
+.orbit-icon-shop { --orbit-tint: var(--orbit-shop-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-shop-from), var(--orbit-shop-to)); }
+.orbit-icon-noise { --orbit-tint: var(--orbit-noise-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-noise-from), var(--orbit-noise-to)); }
+
+/* The accent a person picked for Orbit, taken from the app colours. "tara" leaves the theme's own. */
+:root { --orbit-tara-accent: var(--accent); }
+.orbit-swatch-tara { background-color: var(--orbit-tara-accent); }
+[data-orbit-accent="violet"] { --accent: var(--orbit-artifacts-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-artifacts-from); }
+.orbit-swatch-violet { background-color: var(--orbit-artifacts-from); }
+[data-orbit-accent="blue"] { --accent: var(--orbit-spaces-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-spaces-from); }
+.orbit-swatch-blue { background-color: var(--orbit-spaces-from); }
+[data-orbit-accent="green"] { --accent: var(--orbit-messages-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-messages-from); }
+.orbit-swatch-green { background-color: var(--orbit-messages-from); }
+[data-orbit-accent="pink"] { --accent: var(--orbit-paint-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-paint-from); }
+.orbit-swatch-pink { background-color: var(--orbit-paint-from); }
+[data-orbit-accent="orange"] { --accent: var(--orbit-notes-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-notes-from); }
+.orbit-swatch-orange { background-color: var(--orbit-notes-from); }
+[data-orbit-accent="red"] { --accent: var(--orbit-calendar-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-calendar-from); }
+.orbit-swatch-red { background-color: var(--orbit-calendar-from); }
 
 /* The person's choices, set on Orbit and nowhere else. */
 [data-orbit-icons="colour"] { --orbit-blur: initial; --orbit-image: initial; --orbit-fill: initial; --orbit-ink: initial; --orbit-edge: initial; }
@@ -830,6 +867,18 @@ body.tara-dashboard-shell {
 .orbit-wallpaper-ocean { background-image: linear-gradient(165deg, color-mix(in oklab, var(--orbit-pictures-to) 45%, var(--background)), color-mix(in oklab, var(--orbit-artifacts-to) 30%, var(--background))); }
 .orbit-wallpaper-forest { background-image: linear-gradient(165deg, color-mix(in oklab, var(--orbit-pictures-from) 35%, var(--background)), var(--background)); }
 .orbit-wallpaper-dusk { background-image: linear-gradient(165deg, color-mix(in oklab, var(--orbit-artifacts-from) 40%, var(--background)), color-mix(in oklab, var(--orbit-paint-to) 30%, var(--background))); }
+
+/* Orbit's header. A path stands in for the app's name; with little room it is ‹ and the item, views below. */
+[data-orbit-header]:has([data-orbit-path]) > h2,
+[data-orbit-header]:has([data-orbit-path]) .orbit-switcher-name { display: none; }
+.orbit-header-slot:has(.orbit-views) { flex-wrap: wrap; }
+.orbit-views { order: 1; width: 100%; }
+.orbit-crumb-before { display: none; }
+@container (min-width: 28rem) {
+  .orbit-views { order: 0; width: auto; }
+  .orbit-crumb-before { display: flex; }
+  .orbit-crumb-back { display: none; }
+}
 
 /* A soft arrival and passing light for the workspace greeting. */
 @media (prefers-reduced-motion: no-preference) {
@@ -898,4 +947,13 @@ body.tara-dashboard-shell {
   html[data-orbit-boot] .orbit-boot { display: flex; width: var(--orbit-boot-w, 44%); max-width: calc(100% - 22.5rem); border-left-width: 1px; }
   html[data-orbit-boot="left"] .orbit-boot { order: -9999; border-left-width: 0; border-right-width: 1px; }
   html[data-orbit-boot] .orbit-boot-hide { display: none; }
+}
+@import 'fumadocs-ui/css/generated/spacious.css';
+@import 'fumadocs-ui/css/shadcn.css';
+@import 'fumadocs-ui/css/preset.css';
+
+/* Orbit's Dock while it is being changed, like icons on a phone's home screen. */
+@keyframes orbit-wiggle {
+  from { transform: rotate(-1.5deg); }
+  to { transform: rotate(1.5deg); }
 }

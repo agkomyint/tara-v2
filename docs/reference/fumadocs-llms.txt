@@ -1,0 +1,147 @@
+<!-- Source: https://www.fumadocs.dev/llms.txt (downloaded 2026-12-06) -->
+<!-- Reference only — Fumadocs docs index for AI agents. Full pages are linked inside. -->
+
+# Docs
+
+- Framework: The docs framework
+  - [Introduction](/docs.md): The documentation framework for React
+  - [Next.js](/docs/next/llms.txt)
+  - [React Router](/docs/react-router/llms.txt)
+  - [TanStack Start](/docs/tanstack-start/llms.txt)
+  - [Waku](/docs/waku/llms.txt)
+  - [Astro](/docs/astro/llms.txt)
+- [Fumadocs UI](/docs/ui/llms-full.txt): The default theme
+
+  - **Introduction**
+  - [Overview](/docs/ui.md): The default theme of Fumadocs
+  - [Component Library](/docs/ui/component-library.md): The underlying headless component library.
+  - [Themes](/docs/ui/theme.md): Add Theme to Fumadocs UI
+
+  - **References**
+  - [Search UI](/docs/ui/search.md): The UI for document search
+  - [Translations](/docs/ui/translations.md): Adding Translations to UI
+  - [Components](/docs/ui/components/llms-full.txt)
+    - [Components](/docs/ui/components.md): Additional components to improve your docs
+    - [Accordion](/docs/ui/components/accordion.md): Add Accordions to your documentation
+    - [Auto Type Table](/docs/ui/components/auto-type-table.md): Auto-generated type table
+    - [Banner](/docs/ui/components/banner.md): Add a banner to your site
+    - [Code Block](/docs/ui/components/codeblock.md): Displaying Shiki highlighted code blocks
+    - [Code Block (Dynamic)](/docs/ui/components/dynamic-codeblock.md): A codeblock that also highlights code
+    - [Files](/docs/ui/components/files.md): Display file structure in your documentation
+    - [GitHub Info](/docs/ui/components/github-info.md): Display your GitHub repository information
+    - [Graph View](/docs/ui/components/graph-view.md): A graph of all pages.
+    - [Zoomable Image](/docs/ui/components/image-zoom.md): Allow zoom-in images in your documentation
+    - [Inline TOC](/docs/ui/components/inline-toc.md): Add Inline TOC into your documentation
+    - [Steps](/docs/ui/components/steps.md): Adding steps to your docs
+    - [Tabs](/docs/ui/components/tabs.md): A Tabs component built with Base UI, with additional features such as persistent and shared value.
+    - [Type Table](/docs/ui/components/type-table.md): A table for documenting types
+  - [Layouts](/docs/ui/layouts/llms-full.txt)
+    - [Layouts](/docs/ui/layouts.md): A list of layout components.
+
+    - **Configurations**
+    - [Layout Links](/docs/ui/layouts/links.md): Navigation configurations on all layouts.
+    - [Navbar](/docs/ui/layouts/nav.md): Navbar/header configurations.
+
+    - **Components**
+    - [Docs Layout](/docs/ui/layouts/docs.md): The layout of documentation
+    - [Flux Layout](/docs/ui/layouts/flux.md): An aggressively minimal layout for docs
+    - [Glass Layout](/docs/ui/layouts/glass.md): A docs layout with a floating, translucent sidebar and header
+    - [Home Layout](/docs/ui/layouts/home-layout.md): Shared layout for other pages
+    - [Notebook Layout](/docs/ui/layouts/notebook.md): A compact version of Docs Layout
+    - [Spacious Layout](/docs/ui/layouts/spacious.md): A less compact version of Docs Layout
+    - [Docs Page](/docs/ui/layouts/page.md): A page in your documentation
+    - [Root Provider](/docs/ui/layouts/root-provider.md): The context provider of Fumadocs UI.
+- [Fumadocs Core](/docs/headless/llms-full.txt): The headless library
+
+  - **Guide**
+  - [Introduction](/docs/headless.md): Getting started with core library
+  - [Search](/docs/headless/search/llms-full.txt)
+    - [Search](/docs/headless/search.md): Configure Search in Fumadocs
+    - [Algolia Search](/docs/headless/search/algolia.md): Integrate Algolia Search with Fumadocs
+    - [FlexSearch](/docs/headless/search/flexsearch.md): Fast & minimal document search
+    - [Meilisearch](/docs/headless/search/meilisearch.md): Integrate Meilisearch with Fumadocs
+    - [Mixedbread](/docs/headless/search/mixedbread.md): Integrate Mixedbread Search with Fumadocs
+    - [Orama Cloud](/docs/headless/search/orama-cloud.md): Integrate with Orama Cloud
+    - [Built-in Search](/docs/headless/search/orama.md): Built-in document search of Fumadocs
+    - [Trieve Search](/docs/headless/search/trieve.md): Integrate Trieve Search with Fumadocs
+    - [Typesense Search](/docs/headless/search/typesense.md): Integrate Typesense Search with Fumadocs
+
+  - **API References**
+  - [Page Tree](/docs/headless/page-tree.md): The structure of page tree.
+  - [Internationalization](/docs/headless/internationalization/llms-full.txt)
+    - [Configuration](/docs/headless/internationalization/config.md): Shared i18n configuration
+    - [Middleware](/docs/headless/internationalization/middleware.md): Next.js proxy for implementing i18n routing
+  - [Components](/docs/headless/components/llms-full.txt)
+    - [Components](/docs/headless/components.md): Blocks for your docs
+    - [Breadcrumb](/docs/headless/components/breadcrumb.md): The navigation component at the top of the screen
+    - [Link](/docs/headless/components/link.md): A Link component that handles external links
+    - [TOC](/docs/headless/components/toc.md): Table of Contents
+  - [Utilities](/docs/headless/utils/llms-full.txt)
+    - [Utilities](/docs/headless/utils.md): Utilities to provide extra functionality to your docs
+    - [Get TOC](/docs/headless/utils/get-toc.md): Parse Table of contents from markdown/mdx content
+    - [Last Modified Time](/docs/headless/utils/git-last-edit.md): Get the last edit time of a file in Github repository
+    - [Markdown Rendering](/docs/headless/utils/markdown.md): Render React elements into Markdown.
+    - [MCP](/docs/headless/utils/mcp.md): Expose your docs to AI agents as MCP tools.
+    - [Negotiation](/docs/headless/utils/negotiation.md): Content negotiation utilities.
+    - [Page Tree Utils](/docs/headless/utils/page-tree.md): Common utilities to interact with page tree.
+    - [Highlighter](/docs/headless/utils/shiki.md): Highlight code with Shiki, or a highlighter of your choice.
+  - [MDX Plugins](/docs/headless/mdx/llms-full.txt)
+    - [MDX Plugins](/docs/headless/mdx.md): Useful remark & rehype plugins for your docs.
+    - [Headings](/docs/headless/mdx/headings.md): Process headings from your document
+    - [Package Install](/docs/headless/mdx/install.md): Generate code blocks for installing packages
+    - [Rehype Code](/docs/headless/mdx/rehype-code.md): Code syntax highlighter
+    - [Remark Admonition](/docs/headless/mdx/remark-admonition.md): Use Admonition in Fumadocs
+    - [Remark Image](/docs/headless/mdx/remark-image.md): Adding size attributes to images.
+    - [Remark Include](/docs/headless/mdx/remark-include.md): Reuse content from other files.
+    - [Remark LLMs](/docs/headless/mdx/remark-llms.md): Export the Markdown of your documents for LLMs.
+    - [Remark Files](/docs/headless/mdx/remark-mdx-files.md): Generate files from codeblocks.
+    - [Remark NPM](/docs/headless/mdx/remark-npm.md): Generate code blocks for package managers
+    - [Remark Show](/docs/headless/mdx/remark-show.md): Show content on a condition.
+    - [Remark Steps](/docs/headless/mdx/remark-steps.md): Generate steps from headings
+    - [Remark TS to JS](/docs/headless/mdx/remark-ts2js.md): A remark plugin to transform TypeScript codeblocks into two tabs of codeblock with its JavaScript variant.
+    - [Stringification](/docs/headless/mdx/stringification.md): How Fumadocs turns your documents into Markdown.
+    - [Remark Structure](/docs/headless/mdx/structure.md): Extract search records from your documents.
+
+  - **Sources**
+  - [Loader API](/docs/headless/source-api/llms-full.txt)
+    - [Loader API](/docs/headless/source-api.md): Turn content sources into a unified interface
+    - [Loader Plugins](/docs/headless/source-api/plugins.md): Extend Loader API
+    - [Source](/docs/headless/source-api/source.md): Setup sources for Loader API
+  - [Page Slugs & Page Tree](/docs/headless/page-conventions.md): Customize generated page slugs and page tree.
+  - [Content Collections](/docs/headless/content-collections.md): Use Content Collections for Fumadocs
+- [Fumadocs MDX](/docs/mdx/llms-full.txt): The official content source
+
+  - **Guide**
+  - [Getting Started](/docs/mdx.md): Introducing Fumadocs MDX, the official content source of Fumadocs.
+  - [Performance](/docs/mdx/performance.md): The performance of Fumadocs MDX
+  - [Accessing Collections](/docs/mdx/entry/llms-full.txt)
+    - [Accessing Collections](/docs/mdx/entry.md): Access collection outputs from entry files.
+    - [Browser Entry](/docs/mdx/entry/browser.md): Access collections from browser/client environment.
+    - [Dynamic Entry](/docs/mdx/entry/dynamic.md): Accessing your collections with on-demand compilation.
+    - [Import MDX Files](/docs/mdx/entry/import.md): Importing MDX files directly.
+    - [Server Entry](/docs/mdx/entry/server.md): Accessing collection outputs from server.
+  - [Macro API](/docs/mdx/macro.md): Define collections in your app with fumadocs-mdx/macro.
+
+  - **Integrations**
+  - [Next.js](/docs/mdx/next.md): Use Fumadocs MDX with Next.js
+  - [Vite](/docs/mdx/vite.md): Use Fumadocs MDX with Vite
+  - [Runtime Loader](/docs/mdx/loader/llms-full.txt)
+    - [Runtime Loader](/docs/mdx/loader.md): Fumadocs MDX loader integration.
+    - [Bun](/docs/mdx/loader/bun.md): Access content in Bun.
+    - [Node.js](/docs/mdx/loader/node.md): Access content in Node.js runtime.
+
+  - **Configuration**
+  - [Collections](/docs/mdx/collections.md): Collection of content data for your app
+  - [Global Options](/docs/mdx/global.md): Customize Fumadocs MDX
+  - [MDX Presets](/docs/mdx/mdx.md): Customize the default configurations for MDX processor.
+
+  - **Features**
+  - [Include](/docs/mdx/include.md): Reuse content from other files.
+  - [Last Modified Time](/docs/mdx/last-modified.md): Output the last modified time of a document
+  - [Lazy Loading](/docs/mdx/async.md): Configure lazy loading on collection outputs.
+  - [Generate Types](/docs/mdx/typegen.md): Generate types without running dev/build server
+  - [Workspace](/docs/mdx/workspace.md): Use Fumadocs MDX in multiple workspace.
+- [Fumadocs CLI](/docs/cli/llms-full.txt): CLI tools for docs & automation
+  - [User Guide](/docs/cli.md): The CLI tool that automates setups and installs components.
+  - [create-fumadocs-app](/docs/cli/create-fumadocs-app.md): The CLI to create new Fumadocs apps
+  - [Preview](/docs/cli/preview.md): A light tool to view Markdown files.

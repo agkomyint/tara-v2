@@ -36,6 +36,8 @@ struct Model {
     offered: Mutex<Vec<String>>,
     /// The messages of every request, so tests can see what the model was shown.
     seen: Mutex<Vec<Value>>,
+    /// The `reasoning_effort` of every request.
+    efforts: Mutex<Vec<Value>>,
 }
 
 fn call(index: usize, name: &str, arguments: &Value) -> [Value; 2] {
@@ -53,6 +55,7 @@ async fn provider(State(model): State<Arc<Model>>, Json(body): Json<Value>) -> R
     model.calls.fetch_add(1, Ordering::SeqCst);
     let messages = body["messages"].as_array().unwrap();
     model.seen.lock().unwrap().push(json!(messages));
+    model.efforts.lock().unwrap().push(body["reasoning_effort"].clone());
     let asked = messages.iter().filter_map(|m| m["tool_calls"].as_array()).map(Vec::len).sum::<usize>();
     let answered = messages.iter().filter(|m| m["role"] == "tool").count();
     if asked != answered {
@@ -87,6 +90,13 @@ async fn provider(State(model): State<Arc<Model>>, Json(body): Json<Value>) -> R
         deltas.extend(call(0, name, &json!({"q": "x"})));
     } else if let Some(question) = said.strip_prefix("ask ") {
         deltas.extend(call(0, "ask_user", &json!({"question": question, "options": ["red", "blue"]})));
+    } else if said.starts_with("think") {
+        deltas.push(json!({"reasoning_content": "weighing "}));
+        deltas.push(json!({"reasoning": "it up", "citations": ["a"]}));
+        deltas.push(json!({"citations": ["b"]}));
+        deltas.push(json!({"content": "decided"}));
+    } else if said == "long look" {
+        deltas.extend(call(0, "look", &json!({"q": "x".repeat(6000)})));
     } else if said == "delegate" {
         deltas.extend(call(0, "spawn_agent", &json!({"task": "use pay"})));
     } else if let Some(count) = said.strip_prefix("split ") {
@@ -387,6 +397,90 @@ async fn tools_run_once_on_the_server_and_their_answers_reach_the_model() {
     send(&s, &token, chat, "use missing").await;
     let value = settled(&s, &token, chat).await;
     assert_eq!(*said(&value).last().unwrap(), "got There is no such tool.");
+}
+
+#[tokio::test]
+async fn reasoning_and_how_the_call_went_reach_screens_and_not_the_model() {
+    let Some(s) = setup().await else { return };
+    let (_, token) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let turns = format!("/v1/chats/{chat}/turns");
+    let turn = Uuid::new_v4();
+    let mut message = json!({"id": turn, "text": "think apples", "model": "m", "effort": "loads"});
+    assert_eq!(request(&s.app, &token, "POST", &turns, Some(message.clone())).await.0, StatusCode::BAD_REQUEST);
+    // `m` has no thinking control, so a level that exists is refused too: a switch is never for show.
+    message["effort"] = json!("high");
+    assert_eq!(request(&s.app, &token, "POST", &turns, Some(message.clone())).await.0, StatusCode::BAD_REQUEST);
+    message.as_object_mut().unwrap().remove("effort");
+    assert_eq!(request(&s.app, &token, "POST", &turns, Some(message)).await.0, StatusCode::ACCEPTED);
+    let value = settled(&s, &token, chat).await;
+
+    let reply = &value["messages"][1];
+    assert_eq!((&reply["text"], &reply["reasoning"]), (&json!("decided"), &json!("weighing it up")), "{value}");
+    assert_eq!((&reply["model"], &reply["finish_reason"]), (&json!("m"), &json!("stop")));
+    assert_eq!(reply["usage"]["total_tokens"], 15, "{reply}");
+    // What a provider sends that has no field of its own is kept too.
+    assert_eq!(reply["extra"]["citations"], json!(["a", "b"]), "{reply}");
+    assert!(
+        reply["request_id"].is_string() && reply["ms"].is_u64() && reply["reasoning_ms"].is_u64(),
+        "{reply}"
+    );
+    assert!(reply["at"].as_str().unwrap().ends_with('Z'));
+    let shown = &value["turns"][0];
+    assert_eq!((&shown["model"], &shown["effort"]), (&json!("m"), &Value::Null));
+    assert!(shown["created_at"].is_string() && shown["finished_at"].is_string());
+    let (_, events) = request(&s.app, &token, "GET", &format!("/v1/turns/{turn}/events"), None).await;
+    assert!(events.contains(r#""type":"reasoning""#), "{events}");
+
+    send(&s, &token, chat, "and pears").await;
+    settled(&s, &token, chat).await;
+    let efforts = s.model.efforts.lock().unwrap().clone();
+    assert_eq!(efforts, [Value::Null, Value::Null]);
+    let sent = s.model.seen.lock().unwrap().last().unwrap().to_string();
+    assert!(!sent.contains("tara_") && !sent.contains("weighing"), "{sent}");
+}
+
+#[tokio::test]
+async fn a_tool_call_is_shown_with_what_it_was_given_and_gave_back() {
+    let Some(s) = setup().await else { return };
+    let (owner, token) = sign_in(&s.db).await;
+    let (_, theirs) = sign_in(&s.db).await;
+    let chat = Uuid::new_v4();
+    s.worker();
+    let turn = send(&s, &token, chat, "long look").await;
+    let value = settled(&s, &token, chat).await;
+
+    let shown = &value["messages"][1]["calls"][0];
+    assert_eq!(
+        (&shown["name"], &shown["ok"], &shown["cut"]),
+        (&json!("look"), &json!(true), &json!(true)),
+        "{value}"
+    );
+    assert_eq!(shown["arguments"].as_str().unwrap().len(), 4000);
+    assert_eq!(shown["result"].as_str().unwrap().len(), 4000);
+    assert!(shown["started_at"].is_string() && shown["finished_at"].is_string());
+
+    let path = format!("/v1/turns/{turn}/calls/{}", shown["id"].as_str().unwrap());
+    let (status, whole) = request(&s.app, &token, "GET", &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{whole}");
+    let whole: Value = serde_json::from_str(&whole).unwrap();
+    assert!(whole["arguments"].as_str().unwrap().len() > 6000 && whole["result"].as_str().unwrap().len() > 6000);
+    assert_eq!(whole["ok"], true);
+
+    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    for (who, expected) in [
+        (theirs.as_str(), StatusCode::NOT_FOUND),
+        (key.as_str(), StatusCode::FORBIDDEN),
+        ("nobody", StatusCode::UNAUTHORIZED),
+    ] {
+        assert_eq!(request(&s.app, who, "GET", &path, None).await.0, expected);
+    }
+    let unknown = format!("/v1/turns/{turn}/calls/nothing");
+    assert_eq!(request(&s.app, &token, "GET", &unknown, None).await.0, StatusCode::NOT_FOUND);
+
+    let (_, events) = request(&s.app, &token, "GET", &format!("/v1/turns/{turn}/events"), None).await;
+    assert!(events.contains(r#""arguments":"#) && events.contains(r#""result":"#), "events carry both");
 }
 
 #[tokio::test]
@@ -814,4 +908,37 @@ async fn uploads_from_someone_else_or_in_a_bad_shape_are_refused() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_chat_style_is_kept_for_its_owner_and_only_what_the_spec_allows() {
+    let Some(s) = setup().await else { return };
+    let (owner, mine) = sign_in(&s.db).await;
+    let (_, theirs) = sign_in(&s.db).await;
+    let style = |token: String, method: &'static str, body: Option<Value>| {
+        let app = s.app.clone();
+        async move {
+            let (status, text) = request(&app, &token, method, "/v1/chat-style", body).await;
+            (status, serde_json::from_str::<Value>(&text).unwrap_or(Value::Null))
+        }
+    };
+    // Nothing saved: the default.
+    let (status, first) = style(mine.clone(), "GET", None).await;
+    assert_eq!((status, &first["style"]["tools"]), (StatusCode::OK, &json!("names")), "{first}");
+
+    style(mine.clone(), "PUT", Some(json!({"tools": "off", "time": true}))).await;
+    let (status, saved) = style(mine.clone(), "PUT", Some(json!({"textSize": "l"}))).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let kept = &style(mine.clone(), "GET", None).await.1["style"];
+    assert_eq!((&kept["tools"], &kept["time"], &kept["textSize"]), (&json!("off"), &json!(true), &json!("l")));
+    assert_eq!(style(theirs, "GET", None).await.1["style"]["tools"], "names");
+
+    for refused in [json!({"tools": "all"}), json!({"theme": "dark"}), json!({"time": "yes"}), json!(["tools"])] {
+        let status = style(mine.clone(), "PUT", Some(refused.clone())).await.0;
+        assert!(status.is_client_error(), "{refused} {status}");
+    }
+    // Not for a program holding a key, nor for nobody.
+    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    assert_eq!(style(key, "GET", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(style("nobody".into(), "PUT", Some(json!({"tools": "off"}))).await.0, StatusCode::UNAUTHORIZED);
 }

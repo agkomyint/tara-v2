@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Prototype — Conversation customization</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f2f0eb; font: 14px/1.55 -apple-system, "Segoe UI", Inter, sans-serif; }
+  .page { max-width: 1060px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: #a8a29e; margin: 0 0 20px; max-width: 72ch; }
+  h2 { font-size: 15px; margin: 26px 0 4px; }
+  .hint { color: #a8a29e; font-size: 13px; margin: 0 0 12px; }
+  .styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 760px) { .styles { grid-template-columns: 1fr 1fr; } }
+  .pick { position: relative; border: 1px solid #2a2a30; background: #131316; border-radius: 12px; padding: 12px; cursor: pointer; }
+  .pick:has(input:checked) { border-color: #7c6cf0; background: #17171f; }
+  .pick input { position: absolute; opacity: 0; }
+  .pick b { display: block; font-size: 13px; margin-bottom: 8px; }
+  .pick b span { color: #7c6cf0; }
+  .mini { min-height: 64px; display: flex; flex-direction: column; justify-content: center; }
+  .mu { display: flex; justify-content: flex-end; margin: 4px 0; }
+  .ma { color: #cfccc7; font-size: 12.5px; margin: 4px 0; }
+  .pill { background: #7c6cf0; color: #fff; padding: 5px 11px; border-radius: 10px; font-size: 12.5px; max-width: 90%; }
+  .plain { color: #f2f0eb; font-weight: 600; font-size: 13.5px; text-align: right; max-width: 90%; }
+  .outline { border: 1px solid #3d3d47; padding: 5px 11px; border-radius: 10px; font-size: 12.5px; max-width: 90%; }
+  .bar { border-right: 3px solid #7c6cf0; padding-right: 9px; text-align: right; font-size: 12.5px; max-width: 90%; }
+  .wash { background: rgba(255,255,255,.07); padding: 5px 11px; border-radius: 9px; font-size: 12.5px; max-width: 90%; }
+  .rail { border-right: 3px solid #7c6cf0; padding: 1px 10px 1px 0; text-align: right; font-size: 12.5px; color: #d8d4ce; max-width: 90%; }
+  .toggles { display: grid; gap: 8px; max-width: 560px; }
+  .tog { display: flex; align-items: center; gap: 10px; border: 1px solid #2a2a30; background: #131316; border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .tog:has(input:checked) { border-color: #7c6cf0; }
+  .tog input { accent-color: #7c6cf0; width: 16px; height: 16px; }
+  .tog small { display: block; color: #a8a29e; }
+  .preview { margin-top: 8px; border: 1px solid #2a2a30; border-radius: 14px; overflow: hidden; background: #131316; }
+  .preview header { padding: 10px 14px; border-bottom: 1px solid #26262c; font-size: 12px; color: #a8a29e; }
+  .chat { padding: 16px; }
+  .row { display: flex; margin: 12px 0; }
+  .row.r { justify-content: flex-end; }
+  .assistant { color: #e8e4de; max-width: 90%; }
+  .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .chip { font-size: 11px; border: 1px solid #34343c; color: #b9b6b0; border-radius: 7px; padding: 2px 8px; }
+  .who { font-size: 11px; color: #8e8b86; text-align: right; }
+  .P-pill .u { background: #7c6cf0; color: #fff; padding: 8px 14px; border-radius: 12px; max-width: 85%; }
+  .P-plain .u { font-weight: 600; font-size: 15px; }
+  .P-outline .u { border: 1px solid #3d3d47; padding: 7px 13px; border-radius: 12px; max-width: 85%; }
+  .P-bar .u { border-right: 3px solid #7c6cf0; padding-right: 10px; }
+  .P-wash .u { background: rgba(255,255,255,.07); padding: 8px 13px; border-radius: 10px; max-width: 85%; }
+  .P-rail .u { border-right: 3px solid #7c6cf0; padding: 2px 12px 2px 0; color: #d8d4ce; max-width: 88%; }
+  .no-speak .speak, .no-copy .copy { display: none; }
+  .no-time .tm { display: none; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Prototype — Conversation customization</h1>
+  <p class="sub">Mock of <b>Settings → Appearance → Conversation</b>. Pick a message style, flip feature toggles, watch the live preview. Nothing here touches the app — pure HTML. Stored per device, default = today, so nobody's chat changes until they choose.</p>
+
+  <h2>Message style</h2>
+  <p class="hint">Single choice, Opencode-theme style. Your messages on the right, Tara on the left, always.</p>
+  <div class="styles" id="styles">
+    <label class="pick"><input type="radio" name="msg" value="P-pill" checked /><b><span>●</span> Solid pill</b><div class="mini"><div class="mu"><div class="pill">where are my orbis?</div></div></div></label>
+    <label class="pick"><input type="radio" name="msg" value="P-plain" /><b><span>●</span> Plain text</b><div class="mini"><div class="mu"><div class="plain">where are my orbis?</div></div></div></label>
+    <label class="pick"><input type="radio" name="msg" value="P-outline" /><b><span>●</span> Outline pill</b><div class="mini"><div class="mu"><div class="outline">where are my orbis?</div></div></div></label>
+    <label class="pick"><input type="radio" name="msg" value="P-bar" /><b><span>●</span> Accent bar</b><div class="mini"><div class="mu"><div class="bar">where are my orbis?</div></div></div></label>
+    <label class="pick"><input type="radio" name="msg" value="P-wash" /><b><span>●</span> Soft wash</b><div class="mini"><div class="mu"><div class="wash">where are my orbis?</div></div></div></label>
+    <label class="pick"><input type="radio" name="msg" value="P-rail" /><b><span>●</span> Agent rail</b><div class="mini"><div class="mu"><div class="rail">where are my orbis?</div></div></div></label>
+  </div>
+
+  <h2>Features</h2>
+  <p class="hint">Every message — yours and Tara's — gets the same treatment. No more “some have voice, some don't”.</p>
+  <div class="toggles">
+    <label class="tog"><input type="checkbox" id="t-speak" checked /><span>Read aloud button<small>♪ on every message, yours included. Uses the device voice.</small></span></label>
+    <label class="tog"><input type="checkbox" id="t-copy" checked /><span>Copy button<small>⧉ on every message, one tap to clipboard.</small></span></label>
+    <label class="tog"><input type="checkbox" id="t-time" /><span>Timestamps<small>Tiny time under your messages (needs stored times).</small></span></label>
+  </div>
+
+  <h2>Tool activity states</h2>
+  <p class="hint">Everything Tara can do mid-reply, each with its own quiet row. Real tool names from the core.</p>
+  <div class="preview">
+    <header>Preview — activity rows as they'd appear in a reply</header>
+    <div class="chat">
+      <div class="row"><div style="width:100%">
+        <details style="border:1px solid #2a2a30;border-radius:10px;padding:8px 12px;margin-bottom:8px">
+          <summary style="cursor:pointer;color:#a8a29e;font-size:13px">✻ Thought for 4s <span style="font-size:11px">(reasoning — collapsed by default)</span></summary>
+          <p style="color:#cfccc7;font-size:13px;margin:8px 0 0">Weighing two caching strategies before listing spaces…</p>
+        </details>
+        <div style="border:1px solid #2a2a30;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">
+          <div>✓ <b>spaces.list_spaces</b> <span style="color:#8e8b86">· 1.2s</span></div>
+        </div>
+        <div style="border:1px solid #2a2a30;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">
+          <div>✓ <b>sandboxes.run_command</b> <span style="color:#8e8b86">· npm test · 40s</span></div>
+          <div style="color:#8e8b86;font-size:12px;margin-top:4px">212 passed</div>
+        </div>
+        <div style="border:1px solid #5a2b2b;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">
+          <div>✕ <b>artifacts.read_artifact</b> <span style="color:#e5638c">· failed — file was deleted</span> <span class="chip">↻ retry</span></div>
+        </div>
+        <details style="border:1px solid #2a2a30;border-radius:10px;padding:8px 12px;margin-bottom:8px;font-size:13px">
+          <summary style="cursor:pointer;color:#a8a29e">2 subagents · 1 done</summary>
+          <div style="margin-top:6px;color:#cfccc7">✓ Summarize reviews<br /><span style="color:#7c6cf0">◌</span> Compare prices</div>
+        </details>
+        <div style="border:1px solid #7c6cf0;border-radius:10px;padding:8px 12px;font-size:13px">
+          <div style="margin-bottom:6px">Tara wants to run <b>spaces.open_door</b></div>
+          <span class="chip">Allow</span> <span class="chip">Don't allow</span>
+        </div>
+      </div></div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:16px">Full real set behind these rows: <b>reasoning</b> (collapsed thought), <b>artifacts</b> (create/read/edit/list/delete), <b>sandboxes</b> (start_sandbox, run_command), <b>spaces</b> (list/read/open/door), <b>spawn_agent</b> (subagent ledger), <b>ask_user</b> (question or approval). Rule: reasoning explains the mind, tool cards explain the world — never hide an action that changed something inside a collapsed block.</p>
+  <h2>Live preview</h2>
+  <div class="preview">
+    <header>Preview — updates as you pick</header>
+    <div class="chat P-pill" id="chat">
+      <div class="row r"><div><div class="u">can u see what orbis are there?</div><div class="who tm">3:41 AM</div><div class="actions" style="justify-content:flex-end"><span class="chip copy">⧉ copy</span><span class="chip speak">♪ read</span></div></div></div>
+      <div class="row"><div><div class="assistant">Yes — open Orbit on the right. You have Pictures, Paint, Notes and Linux.</div><div class="actions"><span class="chip copy">⧉ copy</span><span class="chip speak">♪ read</span></div></div></div>
+      <div class="row r"><div><div class="u">and export this chat?</div><div class="who tm">3:42 AM</div><div class="actions" style="justify-content:flex-end"><span class="chip copy">⧉ copy</span><span class="chip speak">♪ read</span></div></div></div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:16px">Bake plan when you approve: one stored key per choice (messageStyle, showSpeak, showCopy, showTime), defaults = today, so current users see zero change until they opt in.</p>
+</div>
+<script>
+  const chat = document.getElementById('chat');
+  document.getElementById('styles').addEventListener('change', e => {
+    chat.classList.remove('P-pill','P-plain','P-outline','P-bar','P-wash','P-rail');
+    chat.classList.add(e.target.value);
+  });
+  const tS = document.getElementById('t-speak'), tC = document.getElementById('t-copy'), tT = document.getElementById('t-time');
+  function sync() {
+    chat.classList.toggle('no-speak', !tS.checked);
+    chat.classList.toggle('no-copy', !tC.checked);
+    chat.classList.toggle('no-time', !tT.checked);
+  }
+  [tS, tC, tT].forEach(t => t.addEventListener('change', sync));
+  sync();
+</script>
+</body>
+</html>

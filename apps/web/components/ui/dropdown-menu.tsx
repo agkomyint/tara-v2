@@ -7,10 +7,10 @@ import { cn } from "@/lib/utils";
 const DropdownMenu = Menu.Root;
 const DropdownMenuTrigger = Menu.Trigger;
 
-function DropdownMenuContent({ className, align = "start", ...props }: Menu.Popup.Props & { align?: "start" | "center" | "end" }) {
+function DropdownMenuContent({ className, align = "start", side = "bottom", ...props }: Menu.Popup.Props & { align?: "start" | "center" | "end"; side?: "top" | "bottom" | "left" | "right" }) {
   return <Menu.Portal>
     {/* Above the sheet Orbit becomes on small screens. */}
-    <Menu.Positioner className="z-[70] outline-none" align={align} sideOffset={4}>
+    <Menu.Positioner className="z-[70] outline-none" align={align} side={side} sideOffset={4}>
       <Menu.Popup data-slot="dropdown-menu-content" className={cn("min-w-44 rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg outline-none", className)} {...props} />
     </Menu.Positioner>
   </Menu.Portal>;

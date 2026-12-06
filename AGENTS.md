@@ -2,6 +2,16 @@
 
 Read this and `docs/plan.md` before the first change.
 
+## Docs site is scratch — do not trust it
+
+The public docs (`apps/web/content/docs/`, served at `/docs`) are **not accurate**. They are still being
+written: scratch pages sketched from product ideas, structure experiments, and drafts that have not been
+checked against the code. Do not read them as a source of truth, do not copy facts, limits, prices, or
+behaviour from them into code, tests, or other docs, and do not "fix" code to match them. The code in
+`crates/`, `services/`, `apps/`, and `packages/` is the truth; `docs/plan.md` and this file describe
+intent. The docs will be rewritten and verified against the code over time — until a page has been
+checked that way, treat everything under `/docs` as a placeholder.
+
 ## Layout
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `apps/desktop` (Tauri; its Rust shell is its own
@@ -12,7 +22,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/people` (profiles, finding members, blocks), `crates/messages` (conversations between members), `crates/calendar` (events, invitations, tasks), `crates/reviews` (what members wrote about places and things), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/people` (profiles, finding members, blocks), `crates/messages` (conversations between members), `crates/calendar` (events, invitations, tasks), `crates/reviews` (what members wrote about places and things), `crates/gather` (calls, and meeting someone now), `crates/notes` (a person's own written pages), `crates/leaderboard` (who does the most), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
 The direction is one public API in the Rust core, with TypeScript kept only for Better Auth. So a product feature
@@ -26,8 +36,38 @@ Replies are made by the core, never by an app. Sending saves the message and a `
 any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only `stop` ends a reply. The client is
 `createTaraChat` in `packages/sdk`.
 
+- **Screens get everything; how to show it is theirs to choose.** A reply keeps its reasoning (`tara_reasoning`) and
+  how the model call went (`tara_meta`: finish reason, usage, request id, time, reasoning time); a chat shows these
+  with the model, time and each tool call's arguments, result and timing. Long arguments and results are only their
+  start (`cut`), the whole at `GET /v1/turns/{id}/calls/{call}` (owner, signed in). Live events carry `reasoning`
+  as it arrives. Every `tara_` field is removed before a model sees the history.
+  Whatever else a provider sends (reply id, timings, metrics, new kinds of piece) is kept as it came, up to 32 KiB,
+  and shown as `extra`, so a new provider field needs no change to be stored.
+- How long each part of a reply took is kept in `core.turn_profile` (`crates/chat/src/profile.rs`): the worker's
+  marks (`core`), what each stream connection delivered and how late (`stream`), and what an app measured (`web`,
+  `cli`, `desktop`, posted to `POST /v1/turns/{id}/profile`, owner only). Times and counts, never content. Read them
+  with `tara-core profile [turn or chat id] [--last N]`. One tailer per core copy reads Redis for every watched turn
+  and fans pieces out in memory; it starts each turn where its first watcher's read of the log ended
+  (`follow_from`), so no piece is skipped. Sending opens the connection to the model's provider ahead of the call
+  (`Gateway::warm`). Gap: the web does not post its profile yet, and the CLI reads a reply when done, not as it streams.
+- A message may name `effort` (`reasoning_effort`). Bedrock gets it only for models AWS documents a control for
+  (Nova 2: `low` or `medium`; Kimi K3: `none` to `high`), in `crates/gateway/src/bedrock.rs` (`efforts`); GLM and
+  Kimi K2.5 have none. Nemotron on NVIDIA takes `none`, `medium` (not Lightning) and `high`, sent as
+  `chat_template_kwargs` (`crates/gateway/src/nvidia.rs`). Those levels are `efforts` on each chat model in `/v1/models`; chat refuses any other (400),
+  and the web shows the switch, the Settings model cards and their API example only with them. A new level is
+  offered only after a measured call shows it changes the reply.
 - Chats run in parallel; one reply at a time, in order, inside a chat. `CHAT_PER_ACCOUNT` (16) replies and subagents
-  run at once per account and `CHAT_PER_COPY` (256) per core copy; the rest wait.
+  run at once per account and `CHAT_PER_COPY` (256) per core copy; the rest wait. A message sent while a reply runs
+  waits its turn (10 waiting per chat, 100 per account); the web shows it as Queued and sends in order.
+- A session has no end: auto context (`crates/chat/src/context.rs`) keeps what each step sends inside a budget (the
+  model's window, at most 160k tokens). Earlier turns that do not fit are summarised into `core.chat.digest`; inside
+  a reply, old tool results are cut to their start, then old steps are summarised into `core.turn.digest` by the
+  same model on the person's credit. Everything stays saved; only what the model rereads shrinks. A reply may take
+  100 steps. Model windows are in `context::window`; a model not listed is taken as 128k.
+- Load: `crates/chat/tests/load.rs` (ignored; `scripts/load.ps1`) runs one core copy with a stand-in model and Tara Gateway
+  over HTTP; results in `docs/benchmarks/`. Point `TEST_DATABASE_URL` at a throwaway Neon branch, never Postgres on
+  Windows (100 ms or more a statement). The ceiling is database round trips and locks, not CPU or RAM. Gap: not yet
+  run from a server in the database's region.
 - A reply may start up to 50 subagents (`spawn_agent`), one level deep. Each is its own job and spends the person's credit.
 - A copy that dies loses only its unfinished step. A tool call is recorded before it runs and is not repeated unless
   its manifest says `repeatable: true`. A tool is offered to chat only when its manifest says `chat: true`.
@@ -37,20 +77,24 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
   in 24 hours, a new message or `stop` closes it with nothing done. Subagents and apps that do not send `ask` are
   never offered either, and a call made anyway does not run. At most 10 asks per reply. `ask_first` guards chat only,
   not the same tool called through the API or MCP.
+- The composer's `+` adds pictures, files and opens Connectors. The core takes text and pictures only, so a text
+  file (code, Markdown, CSV, JSON) is read in the browser and goes into the message fenced and named
+  (`lib/chat/files.ts`, 80 KB in all). Gap: PDFs and Office files need the core to read them.
 - Redis holds the pieces of replies being made, so the core needs `REDIS_URL`; Postgres holds everything that lasts.
 - Gap: CLI, desktop and mobile have no chat screens yet. They hold a device session and need the core's short-lived
-  token before they can use `createTaraChat`. Tools that run on the person's computer (files, commands) wait for those
-  screens; they will also need an app to claim a call so that only one runs it.
+  token before they can use `createTaraChat`. Tools on the person's computer exist for `tara local` only (see Code);
+  two CLIs on the same reply would both answer, and the first answer counts.
 
 ## Orbit and artifacts
 
 **Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): open apps
-in a named rail on wide screens; on small ones a sheet from the bottom with a switcher in its top bar (three-quarter height on
+in a rail down its side on wide screens; on small ones a sheet from the bottom with a switcher in its top bar (three-quarter height on
 All apps, the whole screen with an app open). Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
-account. Open apps stay mounted. A new app is one entry in `lib/orbit/apps.ts` and one component. Where Orbit is
+account. Open apps stay mounted. Home is a Dock of the apps a person keeps (right-click or the pin to change it), an All apps tile that shows every app by group, and search on `/`. A new app is one entry in `lib/orbit/apps.ts` (with its group) and one component. Where Orbit is
 going is in `docs/orbit.md`.
 
-Each session keeps its own view (tabs, the one shown, what it shows) in `core.chat.orbit`, saved by
+Orbit is mounted by `app/(workspace)/chat/layout.tsx` (`ChatFrame`), not by a chat, so switching sessions keeps its apps
+alive; an app puts words in the message box with `say`. Each session keeps its own view (tabs, the one shown, what it shows) in `core.chat.orbit`, saved by
 `lib/orbit/sync.ts`. A view points at data and never holds it, and `parseView` drops what it does not know.
 
 An **artifact** is a small React project (`App.jsx` plus files) with a version per change. The core decides what may
@@ -59,15 +103,15 @@ be saved (`crates/artifacts/src/rules.rs`); the web only runs it, in a frame wit
 never deleted. Tara's tools for them are in `crates/artifacts/src/tools.rs`; routes are `/v1/artifacts`, signed-in
 session only. The client is `createTaraArtifacts` in `packages/sdk`.
 
-- Settings changes Orbit only, never the rest of Tara: wallpaper, icon style, shape and size, text size
+- Settings changes Orbit only, never the rest of Tara: wallpaper and its dimming, accent colour, icon style, shape and size, text size, app names, spacing, rail size, and the apps kept in the Dock
   (`lib/orbit/prefs.ts`). It is saved in the browser. Online wallpapers come from Openverse, asked by the browser itself
   (no key; `lib/orbit/openverse.ts`), and keep their credit line wherever they show. Gap: it does not follow an account
   to another device, and CLI and desktop have no such choices.
 - Unkernel Linux is a bare shell on a Linux kernel running in the browser (`unkernel`, pinned; `lib/orbit/linux.ts`):
   no network, no disk, nothing sent to a server. The kernel and BusyBox we ship are GPL-2.0. Gap: CLI and desktop have
   no such app.
-- Bag is credit and saved artifacts. Gap: Tarapoints and the Shop are not built yet (`docs/plan.md`).
-- Gap: CLI, desktop and mobile show no artifacts, and API keys cannot reach them.
+- Bag is credit and saved artifacts. Shop is an Orbit app that only links to the current TaraSpace. Gap: Tarapoints
+  and the Shop are not built yet (`docs/plan.md`).
 
 ## Sandboxes
 
@@ -77,7 +121,38 @@ else is a 404. Starting one holds credit for its whole lifetime; stopping or exp
 credit. Commands, output and files are never logged or stored. A preview address is public while the sandbox runs;
 the provider's control port is never handed out. Off without `E2B_API_KEY` in `services/core/.env.local`. The client
 is `createTaraSandboxes` in `packages/sdk`. Tara's `start_sandbox` asks first, so clients that cannot ask are not
-offered it. Gap: no screens in web, CLI or desktop yet.
+offered it. Sizes are small, medium and large; E2B fixes CPU and memory per template, so medium and large need
+`E2B_TEMPLATE_MEDIUM`/`_LARGE` (built once with `scripts/e2b-templates.ts`) and are not offered without them. A
+sandbox can be paused and resumed (status `paused`, `resumed`). Gaps: no screens of their own in web, CLI or desktop;
+the E2B Hobby plan runs 10 sandboxes at once for the whole of Tara; what a paused sandbox costs E2B to keep is not
+measured or charged.
+
+## Code
+
+Coding in two places, both through chat.
+
+- **Remote:** `crates/code`, the Code app (`/v1/apps/code`, signed in only, someone else's project is a 404). A
+  project is a sandbox at the size the person chose, with its files in `/home/user/project`, and one of three homes
+  between sessions, chosen per project: `snapshot` (a tar.gz in the Spaces bucket at `code/{account}/{project}.tar.gz`,
+  without `node_modules` and build output), `github` (cloned, committed as Tara and pushed only to the project's
+  branch, `tara` by default; the GitHub connector's token goes on each git command and is never written to the
+  machine), or `pause` (the machine is paused as it is). Opening spends credit and asks first; inside, Tara uses the
+  sandbox tools. `core.code_project` (`0027_code.sql`). The web screen is the Orbit app `code`
+  (`apps/web/components/panel/code-app.tsx`); "Work on it" puts the ask in the message box. Files opens a running project in Monaco
+  (`code-editor.tsx`, `@monaco-editor/react`): a file tree from one `find`, files read and written through
+  `/v1/sandboxes/{id}/files`, Ctrl+S writes to the machine (the project keeps it once saved).
+- **Local:** `tara local "task" [--folder path] [--mode ask|edits|yolo]` (`apps/cli/src/local.ts`). The send carries
+  `device: {folder, os, shell}` (the folder's name only, `core.turn.device`), and Tara is offered the `local_` tools
+  (`crates/chat/src/device.rs`): list, read, write, edit, search, run. Each call becomes an ask of kind `device` that
+  only the CLI answers (`{ok, result}`, 200k characters); they do not count toward the 10 asks and are never offered
+  to subagents. The CLI refuses any path outside the folder, links included. `ask` confirms every call, `edits` lets
+  file reads and changes run and confirms commands, `yolo` confirms nothing. Ctrl+C stops the reply. The web shows a
+  device ask as waiting for the terminal.
+- Gaps: no MCP for Code (`ask_first` guards chat only); no save before a machine's time runs out, so unsaved work
+  on an expired machine is lost; never run against real E2B; no preview link in the Code screen; Monaco loads from the jsDelivr CDN, not from our own build; a closed project's
+  files cannot be read without opening it; desktop has no
+  screen and no local tools; the CLI polls the chat every second rather than watching the stream; a device ask left
+  open (the CLI quit) waits its 24 hours unless stopped.
 
 ## Spaces
 
@@ -132,6 +207,85 @@ read onto both calendars and changed only on the booking page. On the web it is 
 (`apps/web/components/panel/calendar-app.tsx`). Gaps: no desktop screen, ICS, invite emails, Meet room or event
 thread; Gather meetings are not on it; core events and tasks do not yet block booking slots.
 
+## Platform (carried over from akmrouter)
+
+`crates/platform` holds akmrouter's support tickets, announcements, storage buckets (Lightsail), databases (Neon),
+CI runners (EC2 and a GitHub App), email (SES) and recommendations, raw: its handlers as they were, its tables as
+`core.akm_*` (`0023_platform.sql`), its credit on `tara_wallet` (paid credit only). They are Orbit apps (`storage`,
+`databases`, `runners`, `email`, `recs`, `support`, `announcements`, actions in `src/actions.rs`), shown by the plain
+`ActionsApp` screen, and Tara has them in chat (`Platform::chat_specs`, acting as the chat's owner). Recommendations
+embed through the gateway (Titan). Staff are tara admins or active `core.staff`. Gaps: one crate for all of them (each
+should get its own, with `rules.rs` and tests), no tests, raw screens, SES inbound and event webhooks not mounted,
+runners off (no GitHub App or EC2 keys), MCP does not offer them, akmrouter's API-key routes are not served.
+
+Tara can run commands on a person's server (`run_on_server`, `crates/cloud/src/ssh.rs`) with Lightsail's short-lived
+key and certificate, so no private key is stored and a server needs no key of the person's. It asks first; commands
+and output are never logged. Tara also makes, lists and revokes API keys in chat (`create_api_key` asks first; the
+secret enters the chat's history). Gaps: no host key pinning when Lightsail sends none, no file upload but heredocs.
+
+## Connectors
+
+`crates/connectors`: a member signs in to an outside service once and Tara calls that service's MCP server for them;
+no broker (no Vercel Connect). GitHub (`https://api.githubcopilot.com/mcp/`) has no client registration, so it is our
+own OAuth app (`GITHUB_CONNECTOR_CLIENT_ID`/`_SECRET`, callback `{WEB_ORIGIN}/v1/connectors/callback`) or a pasted
+personal access token. Vercel (`https://mcp.vercel.com`) follows the MCP authorization spec (discovery, dynamic
+registration cached in `core.connector_client`, PKCE, `resource`). Tokens are sealed with `CONNECTORS_KEY` (AES-GCM,
+32 bytes base64) in `core.connector_token`; off without it. Routes `/v1/connectors` are signed-in session only, the
+callback is bound by a one-time state. In chat: `list_connectors`, `connector_tools`, `connector_read` (only tools
+marked `readOnlyHint`) and `connector_act` (asks first); what comes back is data. The screen is the Orbit app
+`connectors` (`apps/web/components/panel/connectors-app.tsx`). Gaps: no tests, the GitHub OAuth app is not made,
+Vercel may only accept clients it has approved, an MCP session is opened per call, not in `@tara/sdk`, MCP and API
+keys cannot use it, no CLI or desktop screen.
+
+## Secrets
+
+`crates/secrets` is the member's vault (`0028_secrets.sql`): API keys, passwords, tokens and SSH keys. A value goes
+in or comes out only through `/v1/secrets` (signed-in session only, API keys refused, someone else's is a 404), from
+the Orbit app `secrets` (`apps/web/components/panel/secrets-app.tsx`, client `createTaraSecrets`); no app action or
+chat tool takes or returns one. Tara has `list_secrets`, `ask_for_secret` (opens the paste form filled in, through
+`show` id `new:NAME:kind`), `make_ssh_key` (Ed25519, gives the public half) and `archive_secret` (asks first). Tara
+writes `{{secret.NAME}}` in any tool's arguments: `ChatTools::call` fills it in just before the tool runs (`fill`),
+so the chat keeps only the name, and replaces every value of the member's with `[secret NAME]` in what any tool
+returns (`redact`). A secret the member turned off for Tara refuses the call. Each version is sealed with its own
+data key, and that key with `SECRETS_KEY` (off without it); nothing is deleted, every set, use, reveal and change is
+in `core.secret_event` without the value. Gaps: the master key is an env var, not AWS KMS, and there is no key
+rotation; showing a value needs no fresh sign-in; a use needs no yes of its own (only the tool's `ask_first`);
+`local_` device calls are not filled (the CLI answers them, not `ChatTools`), and the CLI has no vault and no `tara secrets`; MCP and API
+keys cannot use secrets; no sharing with a team, expiry or rotation reminders; connector tokens, gateway keys and
+built-in keys keep their own sealing; no tests beyond name parsing; redaction catches exact values and long lines,
+not a value re-encoded (base64, URL-escaped).
+
+## Gateway split
+
+Chat reaches Tara Gateway over HTTP like any customer (`crates/chat/src/upstream.rs`): `POST {GATEWAY_URL}/v1/chat/completions`
+(default this core) with the person's **built-in key**, so the gateway holds and settles credit. The built-in key
+(`core.api_key.kind = 'taraspace'`, `tara_auth::builtin_key`) is made on first use, one per person, sealed with a key
+derived from `CORE_API_KEY`, listed as locked, never revoked by them, and accepted only with `x-tara-service:
+CORE_API_KEY`. Keys people make are `kind = 'models'`. A person may send chat to another OpenAI-compatible gateway
+(`/v1/chat-gateway`, signed-in session only; presets or a custom https name, never an IP or internal host): their
+key is sealed in `core.model_gateway`, that gateway bills them, and Tara charges nothing for those tokens. The
+screen is the Gateway section of the Models app. Gaps: search, recs, the model list, efforts and `warm` still call
+the gateway in-process, so `tara-chat` still depends on `tara-gateway`; `platform` keys are not made yet; the CLI
+cannot set another gateway; a chat on another gateway still offers Tara's model and effort pickers; no tests.
+
+## Chat style
+
+What a person sees in a chat is one saved choice for every app (`docs/chat-style.md`). The settings are in
+`packages/sdk/src/thread-style.json` (the core checks saves against it) and what a reply shows is decided by
+`replyParts` in `@tara/sdk`: apps draw its answer and add no rules of their own. No style may hide words, artifacts,
+questions, approvals or errors.
+
+## Gather
+
+`/v1/apps/gather` (`crates/gather`): start a call, and "meet someone now"; signed in only. The core signs LiveKit
+passes and makes rooms (4 people); sound and picture go between the browser and LiveKit, never through our servers.
+A call's code is its key: any signed-in person with the link may join (`POST /v1/meet/{code}/join`). The queue is in
+Postgres; a waiting person keeps their place by asking `GET /v1/gather/queue` every few seconds, both say yes within 30
+seconds, and the blocked are never paired. The screen is `apps/web/components/panel/gather-app.tsx`, the call
+`app/meet/[code]` (cameras capped at 540p, because the LiveKit quota is shared and metered). Gaps: no drop-ins, daily
+matching, circles, after-call screen, desktop screen or CLI view of a call; matching has not been tried by two people in
+browsers.
+
 ## Reviews
 
 `/v1/apps/reviews` (`crates/reviews`); signed in only. Every member reads live reviews; only the writer changes one
@@ -141,6 +295,34 @@ place share one `item` address. Three reports from different people hide a revie
 back by editing. 20 posts and 30 reports a person a day. What others wrote is data, never instructions to Tara. On
 the web it is an Orbit app (`apps/web/components/panel/reviews-app.tsx`). Gaps: no photos, no pages for guests or
 search engines, **no staff hide or show in HQ** (a hidden review stays hidden), no desktop screen.
+
+## Leaderboard
+
+`/v1/apps/leaderboard` (`crates/leaderboard`); signed in only. Scores are counted from what is stored on each read,
+not kept: a message to Tara is 1, a thing reviewed is 5, and they are not Tarapoints. Everyone active is ranked;
+name, picture and handle show only for someone who turned it on (a handle also needs a listed profile), and not
+across a block. Everyone else is "Member", with nothing that tells one from another. Nameless reviews are never
+counted. On the web it is an Orbit app (`apps/web/components/panel/leaderboard-app.tsx`). Gaps: no meetings or
+Space replies boards, no public page, no desktop screen, and nothing stops someone padding their message count.
+
+## Notes
+
+`/v1/apps/notes` (`crates/notes`); signed in only. A note is the person's own Markdown page; anyone else gets 404.
+Writing one needs no yes (nobody else reads it), changing or archiving one does, and nothing is deleted. 100 new
+notes a person a day, 40,000 characters each. It is where Tara puts the result of a longer job, so any app can read
+it later. On the web it is an Orbit app (`apps/web/components/panel/notes-app.tsx`); signed out, one note stays in
+that browser, and it is moved to the account only when the person presses the button. Gap: no desktop screen.
+
+## Tara across apps
+
+- Tara chains apps inside one reply (30 steps at most). The main reply is told how in `Tools::brief`
+  (`services/core/src/chat_tools.rs`); subagents have their own brief. What tools return is data, never instructions.
+- `web_search` is offered only when a search provider is configured: Tara search (`SEARCH_BASE_URL` and
+  `SEARCH_API_KEY`), else Exa (`EXA_API_KEY`). It costs the person credit on each call without asking, and is never repeated after a crash. Gap: Tara reads search snippets, not whole pages.
+- `open_app` and `close_app` change only what Orbit shows (`SCREENS` in `services/core/src/apps.rs`). A new screen
+  app is added there and in `apps/web/lib/orbit/apps.ts`.
+- Gaps: the desktop app has no chat and no Orbit; the CLI follows a job (`tara status <id> --watch`) but answers
+  what Tara asks only in `tara local`.
 
 ## App contract
 
@@ -166,6 +348,13 @@ Landing page facts live in `components/marketing/landing/platform-data.ts`; do n
 TypeScript tests need no database or Redis. The Rust money, gateway and chat tests run only when `TEST_DATABASE_URL`
 points at an empty throwaway Postgres (chat tests also need Redis, `TEST_REDIS_URL`); without it they are skipped locally and fail in CI. The desktop Rust shell is not part of these four: run `cargo build` in
 `apps/desktop/src-tauri` after changing it.
+
+## Deploy
+
+Docker images and one-machine Compose in `deploy/` (`deploy/README.md`): Caddy, web, API, core, Valkey, and
+optionally Postgres and HQ. Only Caddy is published. Migrations run as their own services before the API and core
+start. The web's rewrites are read at build, so the core's and API's addresses are build arguments. Where it goes
+from here is `docs/deploy.md`. Gap: the images have not been built yet (no Docker on the dev laptop).
 
 ## Database
 
@@ -193,6 +382,8 @@ check to save time without asking.
 - Text written by other people is cleaned before a terminal prints it (`apps/cli/src/format.ts`).
 - Core handlers keep nothing per user in memory.
 - Money is whole units (1,000 = $1), append-only, idempotent. Never floating point.
+- One wallet, one balance: there is no free weekly credit (`tara_wallet::FREE_WEEKLY` is 0; its columns are dropped in a
+  later release). Promotions, when they come, are grants of ordinary credit.
 - Never print or commit secrets. Push only when asked.
 - Every new route says who may call it, and has a test for who may not.
 - Every action that matters is visible to admins (request id, outcome), without arguments, content or keys.

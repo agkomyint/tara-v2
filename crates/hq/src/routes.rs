@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod accounts;
+mod gather;
 mod models;
 mod traffic;
 
@@ -56,6 +57,9 @@ pub const ROUTES: &[Access] = &[
     change("/hq/accounts/{id}/active", Permission::DisableAccounts),
     see("/hq/traffic", Permission::SeeTraffic),
     see("/hq/models", Permission::SeeTraffic),
+    see("/hq/gather", Permission::SeeTraffic),
+    // Proposes meetings to members now.
+    change("/hq/gather/round", Permission::Owner),
     // What people are routed to and charged is the owners' to change.
     change("/hq/models/route", Permission::Owner),
     change("/hq/models/price", Permission::Owner),
@@ -78,6 +82,8 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("POST", "/hq/accounts/{id}/active") => post(accounts::set_active),
         ("GET", "/hq/traffic") => get(traffic::traffic),
         ("GET", "/hq/models") => get(models::list),
+        ("GET", "/hq/gather") => get(gather::view),
+        ("POST", "/hq/gather/round") => post(gather::run_round),
         ("POST", "/hq/models/route") => post(models::set_route),
         ("POST", "/hq/models/price") => post(models::set_price),
         ("GET", "/hq/audit") => get(audit_log),

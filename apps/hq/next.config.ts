@@ -1,7 +1,10 @@
+import { join } from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Docker images (deploy/web.Dockerfile) run the standalone server; traced from the repository root, so the SDK comes along.
+  ...(process.env.NEXT_STANDALONE ? { output: "standalone" as const, outputFileTracingRoot: join(import.meta.dirname, "../..") } : {}),
   turbopack: {
     rules: {
       "*.css": { condition: { not: "foreign" }, loaders: ["@tailwindcss/turbopack"], as: "*.css" },

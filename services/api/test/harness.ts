@@ -26,14 +26,15 @@ export async function testApp(storage?: Storage) {
 export async function testServer(storage?: Storage) {
   const pglite = new PGlite();
   const db = drizzle(pglite, { schema });
+  // The API's tables first: some of the core's views read them.
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
   // HQ sign-in reads who is staff, which the core owns.
   const core = new URL("../../../crates/db/migrations/", import.meta.url);
   await pglite.exec("CREATE SCHEMA core");
   for (const file of readdirSync(core).sort()) await pglite.exec(readFileSync(new URL(file, core), "utf8"));
-  await migrate(db, { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
   const kv = memoryKv();
   const auth = createAuth(db as unknown as Db, kv, { secret: SECRET, webOrigin: WEB, trustedOrigins: [WEB, DESKTOP], ipHeader: "x-tara-ip", passwords: true });
   const hqAuth = createHqAuth(db as unknown as Db, kv, { secret: SECRET, origin: HQ, ipHeader: "x-tara-ip" });
   const app = createApp({ db: db as unknown as Db, auth, hqAuth, kv, storage, config: { webOrigin: WEB, appOrigins: [DESKTOP], adminKey: "test-admin-key-123456" }, log: () => {} });
-  return { app, pglite };
+  return { app, pglite, auth };
 }

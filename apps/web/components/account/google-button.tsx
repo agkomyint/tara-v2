@@ -13,7 +13,9 @@ export function GoogleButton({ next, compact = false }: { next: string; compact?
     setBusy(true);
     setError("");
     try {
-      window.location.assign(await api.auth.google(next));
+      // Sent here by another agent's sign-in: the signed query goes along so it can carry on afterwards.
+      const query = window.location.search.slice(1);
+      window.location.assign(await api.auth.google(next, new URLSearchParams(query).has("sig") ? query : undefined));
     } catch (problem) {
       setError(errorText(problem));
       setBusy(false);

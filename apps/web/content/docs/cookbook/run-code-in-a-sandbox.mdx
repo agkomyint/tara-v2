@@ -1,0 +1,59 @@
+---
+title: Run code in a sandbox
+description: Start a sandbox from code, run a script, read the result and stop it.
+---
+
+**You need:** an API key and added credit. Set `TARA_BASE_URL` (ending in `/v1`) and `TARA_API_KEY` as in
+[First API call](/docs/overview/first-api-call).
+
+<Steps>
+<Step>
+### Start it for up to 10 minutes
+
+```sh
+curl -X POST "$TARA_BASE_URL/sandboxes" \
+  -H "Authorization: Bearer $TARA_API_KEY" -H "Content-Type: application/json" \
+  -d '{"timeout_seconds": 600}'
+```
+
+Note the `id`. Ten minutes of credit is held now.
+</Step>
+<Step>
+### Write a file
+
+```sh
+printf 'print(sum(range(1_000_001)))\n' | curl -X PUT "$TARA_BASE_URL/sandboxes/<id>/files?path=/tmp/sum.py" \
+  -H "Authorization: Bearer $TARA_API_KEY" -H "Content-Type: application/octet-stream" --data-binary @-
+```
+</Step>
+<Step>
+### Run it
+
+```sh
+curl -X POST "$TARA_BASE_URL/sandboxes/<id>/exec" \
+  -H "Authorization: Bearer $TARA_API_KEY" -H "Content-Type: application/json" \
+  -d '{"command": "python3 /tmp/sum.py"}'
+```
+
+The answer has `stdout`, `stderr`, `exit_code`, `duration_ms`, and `truncated` if the output was cut.
+</Step>
+<Step>
+### Stop it
+
+```sh
+curl -X DELETE "$TARA_BASE_URL/sandboxes/<id>" -H "Authorization: Bearer $TARA_API_KEY"
+```
+
+Only the seconds it ran are charged; the rest of the hold comes back.
+</Step>
+</Steps>
+
+## Serving a preview
+
+Start a server on a port inside the sandbox, then ask for its address:
+
+```sh
+curl "$TARA_BASE_URL/sandboxes/<id>/ports/8000" -H "Authorization: Bearer $TARA_API_KEY"
+```
+
+Anyone with that address can open it while the sandbox runs.

@@ -1,0 +1,153 @@
+{
+  "alias": "nova-2-lite",
+  "provider": "bedrock",
+  "upstream": "global.amazon.nova-2-lite-v1:0",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Work out 17 * 23, then call save_answer with the result."
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 1024
+    },
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "save_answer",
+            "description": "Save the result",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "additionalModelRequestFields": {
+      "reasoningConfig": {
+        "type": "enabled",
+        "maxReasoningEffort": "low"
+      }
+    }
+  },
+  "status": 200,
+  "header_names": [
+    "connection",
+    "content-type",
+    "date",
+    "transfer-encoding",
+    "x-amzn-requestid"
+  ],
+  "events": [
+    {
+      "type": "messageStart",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzAB",
+        "role": "assistant"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "[REDACTED]"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQR"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "reasoningContent": {
+            "text": "."
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwx"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 0,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOP"
+      }
+    },
+    {
+      "type": "contentBlockStart",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV",
+        "start": {
+          "toolUse": {
+            "name": "save_answer",
+            "toolUseId": "tooluse_MSzbEddPRvdBXpP52wEbig"
+          }
+        }
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "{\"answer\":391.0}"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGH"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"
+      }
+    },
+    {
+      "type": "messageStop",
+      "payload": {
+        "p": "abcde",
+        "stopReason": "tool_use"
+      }
+    },
+    {
+      "type": "metadata",
+      "payload": {
+        "metrics": {
+          "latencyMs": 1206
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ",
+        "usage": {
+          "inputTokens": 970,
+          "outputTokens": 147,
+          "serverToolUsage": {},
+          "totalTokens": 1117
+        }
+      }
+    }
+  ],
+  "ms": 1985
+}

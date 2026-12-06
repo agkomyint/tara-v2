@@ -2,35 +2,48 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, ImagePlus, Orbit, Play, Square, X } from "lucide-react";
+import { ArrowUp, FileText, Orbit, Play, Square, X } from "lucide-react";
+import { isOpen, liveParts, replyParts, type ThreadStyle } from "@tara/sdk";
 
 import { GoogleButton } from "@/components/account/google-button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputActions, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { AgentList } from "@/components/chat/agent-list";
+import { AttachMenu } from "@/components/chat/attach-menu";
+import { isPicture, readTextFiles, withFiles, type TextFile } from "@/lib/chat/files";
 import { AskCard } from "@/components/chat/ask-card";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
-import { MessageActions } from "@/components/chat/message-actions";
 import { ThinkingStatus } from "@/components/chat/thinking-status";
 import { ModelPicker } from "@/components/chat/model-picker";
 import { SignInCard } from "@/components/chat/sign-in-card";
+import { Bubble, LiveReply, THREAD_CONTINUES, THREAD_SPACING, THREAD_WIDTH, ThreadMessage } from "@/components/chat/thread-message";
 import { addPictureFiles } from "@/components/panel/add-pictures";
-import { OrbitPlaceholder } from "@/components/panel/orbit-placeholder";
-import { RightPanel } from "@/components/panel/right-panel";
-import { UploadButton } from "@/components/panel/upload-button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarMark } from "@/components/brand/sidebar-mark";
 import { TaraLogo } from "@/components/brand/tara-logo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useChatStyle } from "@/hooks/use-chat-style";
 import { orbitSync } from "@/lib/orbit/sync";
-import { pictureSrc } from "@/lib/pictures";
 import { isWide, usePanelStore } from "@/stores/panel-store";
 import { isBusy, useWorkspaceStore } from "@/stores/workspace-store";
 
-const toolName = (name: string) => name.replace("__", ".");
+// A little narrower than the thread, so the box lines up with the words above it.
+const COMPOSER_WIDTH = { normal: "max-w-2xl", wide: "max-w-4xl" } as const;
+
+/**
+ * The reply being made. Only this listens to the stream, so a new piece redraws the reply and not the thread,
+ * the composer or every earlier message's Markdown. What shows is the style's choice (`live`).
+ */
+function LiveTail({ id, look, working }: { id: string; look: ThreadStyle; working: boolean }) {
+  const live = useWorkspaceStore((state) => state.live[id]);
+  const shown = live ? liveParts(live, look) : undefined;
+  return <>
+    {shown ? <LiveReply parts={shown} look={look} /> : null}
+    <ThinkingStatus label={shown ? shown.status : "Tuning in…"} active={working} />
+  </>;
+}
 
 function MessageSkeleton() {
   return <div className="mx-auto mt-14 w-full max-w-3xl space-y-6 px-4 py-8 sm:px-8" aria-busy="true">
@@ -41,16 +54,13 @@ function MessageSkeleton() {
 
 /** The chat while the account is being read, with Orbit's place held beside it. */
 export function ConversationSkeleton() {
-  const ready = usePanelStore((state) => state.ready);
-  return <div className="flex min-h-0 flex-1 overflow-hidden">
-    <div className="min-w-0 flex-1"><MessageSkeleton /></div>
-    {ready ? null : <OrbitPlaceholder />}
-  </div>;
+  return <div className="min-h-0 min-w-0 flex-1"><MessageSkeleton /></div>;
 }
 
 /** One conversation. Without a `sessionId` it is the new-chat screen, and the first message makes the session. */
 export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?: string; initialPrompt?: string }) {
   const sidebar = useSidebar();
+  const look = useChatStyle();
   const viewer = useWorkspaceStore((state) => state.viewer);
   const send = useWorkspaceStore((state) => state.send);
   const stop = useWorkspaceStore((state) => state.stop);
@@ -60,7 +70,6 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
   const [createdId, setCreatedId] = useState<string>();
   const id = sessionId ?? createdId;
   const chat = useWorkspaceStore((state) => (id ? state.chats[id] : undefined));
-  const live = useWorkspaceStore((state) => (id ? state.live[id] : undefined));
   const working = isBusy(chat);
   const signedIn = viewer.status === "user";
   const guest = viewer.status === "guest";
@@ -76,23 +85,38 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
     setSeenPrompt(initialPrompt);
     if (initialPrompt && !input) setInput(initialPrompt);
   }
+  // What an Orbit app put into the message box; a remount does not take in what was said before it.
+  const said = usePanelStore((state) => state.said);
+  const [heard, setHeard] = useState(said);
+  if (said !== heard) {
+    setHeard(said);
+    if (said) setInput((now) => (now.trim() ? `${now}
+${said.text}` : said.text));
+  }
   const [loginOpen, setLoginOpen] = useState(false);
   // What a guest tried to send: it is shown with the way to sign in under it.
   const [held, setHeld] = useState<string | null>(null);
   const panelOpen = usePanelStore((state) => state.open);
   const panelReady = usePanelStore((state) => state.ready);
-  const initPanel = usePanelStore((state) => state.init);
   const setPanelOpen = usePanelStore((state) => state.setOpen);
   const showArtifact = usePanelStore((state) => state.showArtifact);
   const unseen = usePanelStore((state) => state.unseen);
   const attached = usePanelStore((state) => state.attached);
   const detach = usePanelStore((state) => state.detach);
   const setAttached = usePanelStore((state) => state.setAttached);
-  useLayoutEffect(() => initPanel(isWide()), [initPanel]);
   // Before the first paint, so another session's apps are not shown even for a moment.
   useLayoutEffect(() => void orbitSync.open(sessionId ?? null, signedIn), [sessionId, signedIn]);
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
-  const addFiles = (files: File[]) => void addPictureFiles(files).then(setPictureProblem);
+  // Files other than pictures go with the next message as text; they are not kept past a reload.
+  const [files, setFiles] = useState<TextFile[]>([]);
+  const addFiles = (chosen: File[]) => {
+    const pictures = chosen.filter(isPicture);
+    const others = chosen.filter((file) => !isPicture(file));
+    void Promise.all([
+      pictures.length ? addPictureFiles(pictures) : Promise.resolve(null),
+      others.length ? readTextFiles(others, files).then(({ added, problem }) => { setFiles((now) => [...now, ...added]); return problem; }) : Promise.resolve(null),
+    ]).then(([one, two]) => setPictureProblem(one ?? two));
+  };
   const composer = useRef<HTMLTextAreaElement>(null);
   const centered = !id;
 
@@ -101,14 +125,16 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
     const field = composer.current;
     if (!field) return;
     field.style.height = "auto";
-    field.style.height = `${field.scrollHeight}px`;
+    // One more than measured: line heights are fractions, and a rounded-down box shows a scrollbar.
+    field.style.height = `${field.scrollHeight + 1}px`;
   }, [input, centered]);
 
   const submit = () => {
-    const text = input.trim();
-    if ((!text && !attached.length) || working || viewer.status === "loading") return;
+    const typed = input.trim();
+    const text = withFiles(typed, files);
+    if ((!text && !attached.length) || viewer.status === "loading") return;
     if (viewer.status !== "user") {
-      if (guest) setHeld(text);
+      if (guest) setHeld(typed);
       else setLoginOpen(true);
       return;
     }
@@ -116,11 +142,14 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
     setUnsent(undefined);
     setPictureProblem(null);
     setAttached([]);
+    const sending = files;
+    setFiles([]);
     const { id: used, sent } = send(id ?? null, text, attached);
     // Not sent: the words go back into the box, and a session that never started is left.
     void sent.then((problem) => {
       if (!problem) return;
-      setInput((now) => now || text);
+      setInput((now) => now || typed);
+      setFiles((now) => (now.length ? now : sending));
       if (!usePanelStore.getState().attached.length) setAttached(attached);
       setUnsent(problem);
       if (id) return;
@@ -140,7 +169,7 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
   };
 
   const header = <header className="@container flex h-14 shrink-0 items-center gap-2 px-3 sm:px-5">
-    {guest ? <TaraLogo markClassName="size-6" className="shrink-0 [&>span]:hidden @md:[&>span]:inline" /> : <Button type="button" variant="ghost" size="icon-sm" className="group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8" aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
+    {guest ? <TaraLogo markClassName="size-6" className="shrink-0 [&>span]:hidden @md:[&>span]:inline" /> : <Button type="button" variant="ghost" size="icon-sm" className={`group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8 ${sidebar.open ? "md:hidden" : ""}`} aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
       <SidebarMark />
     </Button>}
     {guest ? null : chat ? <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{chat.title}</h1> : <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</h1>}
@@ -156,8 +185,6 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
       </Button>}
     </div>}
   </header>;
-
-  const backdrop = sidebar.open ? <button type="button" aria-label="Close chat sidebar" className="fixed inset-0 z-[49] hidden cursor-default bg-foreground/15 backdrop-blur-[1px] md:block" onClick={() => sidebar.setOpen(false)} /> : null;
 
   const last = chat?.turns.at(-1);
   const notice = viewer.status === "error" ? viewer.message
@@ -182,6 +209,13 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
           <button type="button" aria-label={`Remove ${picture.name}`} onClick={() => detach(picture.id)} className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border bg-background text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
         </li>)}
       </ul> : null}
+      {files.length ? <ul className="flex flex-wrap gap-2 px-2 pt-1 pb-2" aria-label="Files to send">
+        {files.map((file) => <li key={file.id} className="flex max-w-56 animate-in items-center gap-2 rounded-lg border border-border bg-background py-1.5 pr-1 pl-2 text-xs duration-150 fade-in zoom-in-95">
+          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 truncate" title={file.name}>{file.name}</span>
+          <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setFiles((now) => now.filter((other) => other.id !== file.id))} className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+        </li>)}
+      </ul> : null}
       <PromptInputTextarea
         ref={composer}
         value={input}
@@ -203,16 +237,14 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
         enterKeyHint="enter"
         autoComplete="off"
         rows={1}
-        className={centered
-          ? "max-h-[40dvh] min-h-10 overflow-y-auto px-3 text-base leading-snug sm:max-h-64 sm:text-sm"
-          : "max-h-[40dvh] min-h-12 overflow-y-auto px-3 text-base leading-relaxed sm:max-h-64 sm:text-sm"}
+        className="max-h-[40dvh] min-h-12 overflow-y-auto px-3 text-base leading-relaxed sm:max-h-64 sm:text-sm"
       />
       <PromptInputActions className="items-center justify-end px-1">
-        <UploadButton onFiles={addFiles} variant="ghost" size="icon" className="mr-auto size-10 rounded-full" aria-label="Upload pictures" title="Upload pictures"><ImagePlus aria-hidden="true" /></UploadButton>
+        <AttachMenu onFiles={addFiles} signedIn={viewer.status === "user"} />
         <ModelPicker disabled={working} />
-        {working && id
+        {working && id && !input.trim() && !attached.length && !files.length
           ? <Button key="stop" type="button" size="icon" variant="outline" className="size-10 animate-in rounded-full duration-200 fade-in zoom-in transition-transform active:scale-95" aria-label="Stop response" onClick={() => void stop(id)}><Square /></Button>
-          : <PromptInputSubmit key="send" size="icon" className="size-10 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label="Send message" title="Send message" disabled={(!input.trim() && !attached.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
+          : <PromptInputSubmit key="send" size="icon" className="size-10 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label={working ? "Queue message" : "Send message"} title={working ? "Queue: sent when this reply ends" : "Send message"} disabled={(!input.trim() && !attached.length && !files.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
       </PromptInputActions>
     </PromptInput>
     {pictureProblem ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{pictureProblem}</p> : null}
@@ -230,21 +262,21 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
   if (guest && held !== null) {
     main = <ScrollArea className="flex-1">
       <div className="mx-auto flex w-full max-w-3xl animate-in flex-col gap-4 px-4 py-6 duration-500 fade-in slide-in-from-bottom-3 sm:px-8">
-        <Bubble role="user" text={held} images={attached.map((picture) => picture.url)} />
+        <Bubble role="user" text={held} images={attached.map((picture) => picture.url)} look={look} />
         <SignInCard next={next} />
       </div>
     </ScrollArea>;
   } else if (centered) {
     main = <div className="flex min-h-0 flex-1 flex-col px-4 sm:px-8">
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="w-full max-w-3xl translate-y-[6dvh] animate-in duration-700 fade-in slide-in-from-bottom-3">
+        <div className="w-full max-w-2xl translate-y-[6dvh] animate-in duration-700 fade-in slide-in-from-bottom-3">
           <h1 className="mb-6 text-center font-sans text-2xl leading-snug font-normal tracking-normal text-foreground sm:text-3xl">Where should we start?</h1>
           <div className="mb-3 empty:hidden">{noticeBox}</div>
           {composerInput}
         </div>
       </div>
       <div className="w-full shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-        <div className="mx-auto max-w-3xl">{disclaimer}</div>
+        <div className="mx-auto max-w-2xl">{disclaimer}</div>
       </div>
     </div>;
   } else if (!chat) {
@@ -252,18 +284,16 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
   } else {
     main = <>
         <Conversation className="min-h-0 flex-1">
-          <ConversationContent className="mx-auto w-full max-w-3xl gap-6 px-4 py-6 sm:px-8">
+          <ConversationContent className={`mx-auto w-full px-4 py-6 sm:px-8 ${THREAD_WIDTH[look.width]} ${THREAD_SPACING[look.spacing]}`}>
             {chat?.messages.map((message, at) => {
               const turn = chat.turns.find((other) => other.id === message.turn);
-              // A reply's subagents are listed once, where it first asked for them.
-              const spawned = message.tools.includes("spawn_agent") && chat.messages.findIndex((other) => other.turn === message.turn && other.tools.includes("spawn_agent")) === at;
-              const used = message.tools.filter((name) => name !== "spawn_agent" && name !== "ask_user" && !turn?.asks.some((ask) => ask.kind === "approval" && ask.tool === name));
+              const parts = replyParts(chat, at, look);
               // What a reply asked sits after what it has said so far.
               const asks = chat.messages[at + 1]?.turn === message.turn ? [] : turn?.asks ?? [];
-              return <Fragment key={message.id}>
-                {message.text || message.images?.length ? <Bubble role={message.role} text={message.text} images={message.images} /> : null}
-                {message.role === "assistant" && message.text.trim() ? <MessageActions text={message.text} /> : null}
-                {used.length ? <p className="tara-ai-tool-row text-xs text-muted-foreground">Used {used.map(toolName).join(", ")}</p> : null}
+              // The words just sent are shown before the server has numbered them, so they are known by their turn.
+              // That keeps the bubble in place when the server's copy arrives.
+              return <Fragment key={message.role === "user" ? message.turn : message.id}>
+                <ThreadMessage message={message} parts={parts} look={look} continues={message.role === "assistant" && chat.messages[at - 1]?.role === "assistant" && chat.messages[at - 1].turn === message.turn}>
                 {message.role === "assistant" && message.artifacts?.map((artifact) => <button
                   key={artifact.id}
                   type="button"
@@ -276,50 +306,30 @@ export function ChatConversation({ sessionId, initialPrompt = "" }: { sessionId?
                     <span className="block text-xs text-muted-foreground">Version {artifact.version} · Click to open</span>
                   </span>
                 </button>)}
-                {spawned && turn ? <AgentList agents={turn.agents} /> : null}
+                {message.role === "user" && turn?.status === "queued" && chat.turns.some((other) => other !== turn && isOpen(other.status) && other.created_at <= turn.created_at)
+                  ? <p className="-mt-1 self-end text-xs text-muted-foreground" role="status">Queued · sent when the reply above ends</p> : null}
+                {parts.agents && turn ? <AgentList agents={turn.agents} /> : null}
                 {asks.map((ask) => <AskCard key={ask.call} ask={ask} onReply={(reply) => answer(chat.id, message.turn, ask.call, reply)} />)}
+                </ThreadMessage>
               </Fragment>;
             })}
-            {live?.text ? <Bubble role="assistant" text={live.text} isStreaming /> : null}
-            <ThinkingStatus tool={live?.tool} active={working && !live?.text} />
+            <div className={`flex flex-col gap-2 empty:hidden ${chat?.messages.at(-1)?.role === "assistant" && working ? THREAD_CONTINUES[look.spacing] : ""}`}>
+              {id ? <LiveTail id={id} look={look} working={working} /> : null}
+            </div>
             <span aria-live="polite" className="sr-only">{working ? "Tara is responding" : "Tara finished responding"}</span>
             {noticeBox}
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
         <div className="w-full shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
-          <div className="mx-auto max-w-3xl">{composerBox}</div>
+          <div className={`mx-auto ${COMPOSER_WIDTH[look.width]}`}>{composerBox}</div>
         </div>
     </>;
   }
 
-  return <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    {backdrop}
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {header}
-      {main}
-    </div>
-    {panelOpen ? <RightPanel onText={(text) => setInput((now) => (now.trim() ? `${now}\n${text}` : text))} /> : null}
-    {panelReady ? null : <OrbitPlaceholder />}
+  return <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+    {header}
+    {main}
     {login}
-  </div>;
-}
-
-function Bubble({ role, text, images, isStreaming }: { role: "user" | "assistant"; text: string; images?: string[]; isStreaming?: boolean }) {
-  const words = text ? <Message from={role} className={role === "assistant" ? "justify-start" : isStreaming ? "justify-start" : "animate-in justify-end duration-200 fade-in slide-in-from-bottom-2"}>
-    <MessageContent from={role} className={role === "user" ? "max-w-[85%] px-4 py-3" : "w-full max-w-full border-0 bg-transparent px-0 py-1 shadow-none ring-0"}>
-      <MessageResponse isStreaming={isStreaming}>{text}</MessageResponse>
-      {isStreaming ? <span aria-hidden="true" className="tara-ai-caret ml-1 inline-block h-4 w-2 translate-y-0.5 rounded-[1px] bg-foreground" /> : null}
-    </MessageContent>
-  </Message> : null;
-  if (!images?.length) return words;
-  return <div className="flex flex-col items-end gap-2">
-    <ul className="flex flex-wrap justify-end gap-2" aria-label="Pictures">
-      {images.map((image, at) => <li key={at}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- a private file, read with the sign-in cookie */}
-        <img src={pictureSrc(image)} alt={`Picture ${at + 1}`} className="max-h-56 max-w-56 rounded-xl border border-border object-contain" />
-      </li>)}
-    </ul>
-    {words}
   </div>;
 }

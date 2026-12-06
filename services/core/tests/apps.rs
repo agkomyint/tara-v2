@@ -38,6 +38,9 @@ fn app_on(db: PgPool) -> Router {
     });
     let calendar = tara_calendar::Calendar::new(db.clone());
     let reviews = tara_reviews::Reviews::new(db.clone());
+    let gather = tara_gather::Gather::new(db.clone());
+    let leaderboard = tara_leaderboard::Leaderboard::new(db.clone());
+    let notes = tara_notes::Notes::new(db.clone());
     let (people, messages) = (People::new(db.clone()), Messages::new(db));
     apps::router(
         app,
@@ -49,6 +52,9 @@ fn app_on(db: PgPool) -> Router {
             messages,
             calendar,
             reviews,
+            gather,
+            leaderboard,
+            notes,
             live: Realtime::off(),
         },
     )
@@ -107,6 +113,12 @@ async fn nobody_and_api_keys_are_refused() {
         ("POST", "/v1/apps/messages/list"),
         ("POST", "/v1/apps/messages/read"),
         ("POST", "/v1/apps/messages/send"),
+        ("POST", "/v1/apps/leaderboard/read"),
+        ("POST", "/v1/apps/leaderboard/name"),
+        ("POST", "/v1/apps/notes/write"),
+        ("POST", "/v1/apps/notes/read"),
+        ("POST", "/v1/apps/gather/start"),
+        ("POST", "/v1/apps/gather/meet"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(
@@ -220,4 +232,26 @@ async fn nothing_is_sent_without_the_persons_yes() {
     assert_eq!(call(&app, Some(&owner), "POST", path, yes, Some(message)).await.0, StatusCode::NOT_FOUND);
     let (status, listed) = call(&app, Some(&owner), "POST", "/v1/apps/messages/list", &[], Some(json!({}))).await;
     assert_eq!((status, &listed["result"]["threads"]), (StatusCode::OK, &json!([])));
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_gets_into_a_call_or_the_queue() {
+    // The refusals need no database, so none is connected.
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let app = tara_core::meet::router(auth, tara_gather::Gather::new(db));
+    for (method, path) in [
+        ("POST", "/v1/meet/abc-def-ghj/join"),
+        ("GET", "/v1/gather/queue"),
+        ("GET", "/v1/gather/room/abc-def-ghj"),
+        ("POST", "/v1/gather/room/abc-def-ghj"),
+    ] {
+        assert_eq!(call(&app, None, method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("tara_made-up-key"), method, path, &[], None).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(call(&app, Some("not-a-token"), method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+    }
 }

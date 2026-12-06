@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Conversation feel — 3 options</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f2f0eb; font: 14px/1.55 -apple-system, "Segoe UI", Inter, sans-serif; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: #a8a29e; margin: 0 0 20px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .opt { background: #131316; border: 1px solid #2a2a30; border-radius: 14px; overflow: hidden; }
+  .opt header { padding: 12px 14px; border-bottom: 1px solid #26262c; }
+  .opt header b { display: block; font-size: 14px; }
+  .opt header span { color: #a8a29e; font-size: 12px; }
+  .chat { padding: 18px 16px; min-height: 420px; }
+  .u { display: flex; justify-content: flex-end; margin: 10px 0; }
+  .u span { background: #7c6cf0; color: white; padding: 8px 14px; border-radius: 12px; max-width: 85%; }
+  .a { margin: 10px 0; }
+  .actions { display: flex; gap: 6px; margin-top: 6px; }
+  .chip { font-size: 11px; border: 1px solid #34343c; color: #b9b6b0; border-radius: 8px; padding: 3px 8px; }
+  .meta { font-size: 11px; color: #8e8b86; margin-top: 4px; }
+  /* A: tight document */
+  .a-doc p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.65; }
+  .a-doc .actions { opacity: .55; }
+  .tight .u { margin: 6px 0; }
+  .tight .u span { padding: 6px 12px; border-radius: 10px; }
+  .tight .a { margin: 14px 0; }
+  /* B: timeline rail */
+  .tl { display: grid; grid-template-columns: 22px 1fr; gap: 8px; }
+  .rail { display: flex; flex-direction: column; align-items: center; padding-top: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #7c6cf0; }
+  .dot.dim { background: #3a3a42; }
+  .line { width: 2px; flex: 1; background: #26262c; margin: 4px 0; min-height: 40px; }
+  /* C: boxes (today, tightened) */
+  .box { border: 1px solid #33333b; background: #1a1a1f; border-radius: 10px; padding: 10px 12px; }
+  .note { background: #101014; border-top: 1px solid #26262c; padding: 10px 14px; font-size: 12px; color: #a8a29e; }
+  .pad { display:inline-block; background: rgba(124,108,240,.18); border: 1px dashed rgba(124,108,240,.6); border-radius: 4px; padding: 0 5px; font-size: 11px; color: #c9c3ff; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Conversation feel — pick one</h1>
+  <p class="sub">Same messages in all three. Look at breathing room, boxes vs plain text, and where actions live.</p>
+  <div class="grid">
+    <div class="opt">
+      <header><b>A · Tight document (recommended)</b><span>No boxes · assistant = page text · user = small pill</span></header>
+      <div class="chat tight a-doc">
+        <div class="u"><span>hello</span></div>
+        <div class="a"><p>Hello! I'm here to help you build, play, and create. What would you like to do today?</p><div class="actions"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div>
+        <div class="u"><span>can u see what orbis are there?</span></div>
+        <div class="a"><p>Yes — open <b>Orbit</b> on the right. You have <b>Pictures, Paint, Notes, Linux</b> and <b>Settings</b> without sign-in.</p><div class="meta">Used spaces.list · 1.2s</div><div class="actions"><span class="chip">⧉ copy</span><span class="chip">♪ read</span><span class="chip">↺ retry</span></div></div>
+      </div>
+      <div class="note">Rhythm: <span class="pad">16px</span> between turns · user pill <span class="pad">6×12</span> · assistant <span class="pad">0 box</span>. Actions appear on hover.</div>
+    </div>
+    <div class="opt">
+      <header><b>B · Timeline rail</b><span>Left rail owns status · words stay clean</span></header>
+      <div class="chat tl">
+        <div class="rail"><div class="dot"></div><div class="line"></div><div class="dot dim"></div><div class="line"></div><div class="dot"></div></div>
+        <div>
+          <div class="u"><span>hello</span></div>
+          <div class="a"><p>Hello! I'm here to help you build, play, and create.</p><div class="meta">answered · just now</div></div>
+          <div class="u"><span>can u see what orbis are there?</span></div>
+          <div class="a"><p>Yes — Pictures, Paint, Notes, Linux, Settings.</p><div class="meta">spaces.list · agents 2/2 · 3s</div></div>
+        </div>
+      </div>
+      <div class="note">Best for long agent runs. Costs a <span class="pad">22px</span> left column forever.</div>
+    </div>
+    <div class="opt">
+      <header><b>C · Just fix padding (today, tightened)</b><span>Keep boxes · only tighten</span></header>
+      <div class="chat">
+        <div class="u"><span>hello</span></div>
+        <div class="a box">Hello! I'm here to help you build, play, and create. What would you like to do today?</div>
+        <div class="u"><span>can u see what orbis are there?</span></div>
+        <div class="a box">Yes — open Orbit on the right…<div class="actions"><span class="chip">⧉</span><span class="chip">♪</span></div></div>
+      </div>
+      <div class="note">Today = <span class="pad">24–32px gaps</span> + double boxes. This only drops to <span class="pad">16px</span>. Still feels like chat boxes.</div>
+    </div>
+  </div>
+  <p class="sub" style="margin-top:16px">My take from first principles: users care about <b>reading</b> (scan fast), <b>trust</b> (what did Tara do?), <b>control</b> (copy / read / stop / retry), <b>flow</b> (never lose place). Boxes hurt 1 and 4 — every reply in a card makes the page feel heavy and padded. A (document) wins because the assistant stops shouting “I’m a box” and the tools collapse to one quiet line.</p>
+</div>
+</body>
+</html>

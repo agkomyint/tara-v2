@@ -20,10 +20,28 @@ use uuid::Uuid;
 
 pub use e2b::Output;
 pub use routes::router;
-pub use tools::Spec;
+pub use tools::{Spec, quote};
 
+/// The smallest machine, E2B's own `base` template.
 pub const CPU_COUNT: i64 = 2;
 pub const MEMORY_MB: i64 = 512;
+/// The most a snapshot of a project may be, packed.
+pub const MAX_ARCHIVE: usize = 50 << 20;
+
+/// A machine size. E2B fixes CPU and memory per template when it is built (`scripts/e2b-templates.ts`), so each size
+/// is a template of ours; one is offered only when its template is set.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Size {
+    pub name: &'static str,
+    pub cpu_count: i64,
+    pub memory_mb: i64,
+}
+
+pub const SIZES: [Size; 3] = [
+    Size { name: "small", cpu_count: CPU_COUNT, memory_mb: MEMORY_MB },
+    Size { name: "medium", cpu_count: 4, memory_mb: 4096 },
+    Size { name: "large", cpu_count: 8, memory_mb: 8192 },
+];
 pub const MIN_SECONDS: i64 = 60;
 pub const MAX_SECONDS: i64 = 3600;
 pub const DEFAULT_SECONDS: i64 = 300;
@@ -38,7 +56,12 @@ const MARKUP_PERCENT: i64 = 115;
 /// Millionths of a dollar per second, rounded up. E2B's price (checked 2026-12-01): $0.000014 per vCPU-second and
 /// $0.0000045 per GiB-second.
 pub fn rate() -> i64 {
-    let nano_x1024 = (CPU_COUNT * 14_000 * 1024 + MEMORY_MB * 4_500) * MARKUP_PERCENT / 100;
+    rate_of(&SIZES[0])
+}
+
+/// The same, for any size.
+pub fn rate_of(size: &Size) -> i64 {
+    let nano_x1024 = (size.cpu_count * 14_000 * 1024 + size.memory_mb * 4_500) * MARKUP_PERCENT / 100;
     let per = 1024 * 1000;
     (nano_x1024 + per - 1) / per
 }
@@ -57,6 +80,8 @@ pub struct Config {
     /// Where ports answer when the provider does not say.
     pub domain: String,
     pub max_per_account: i64,
+    /// The template of each size, in the order of `SIZES`. Small is `base` unless set.
+    pub templates: [Option<String>; 3],
 }
 
 impl Config {
@@ -67,6 +92,11 @@ impl Config {
             envd_url: var("E2B_ENVD_URL").unwrap_or_else(|| "https://sandbox.e2b.app".into()),
             domain: var("E2B_DOMAIN").unwrap_or_else(|| "e2b.app".into()),
             max_per_account: var("SANDBOX_MAX_PER_ACCOUNT").and_then(|value| value.parse().ok()).unwrap_or(3),
+            templates: [
+                Some(var("E2B_TEMPLATE_SMALL").unwrap_or_else(|| "base".into())),
+                var("E2B_TEMPLATE_MEDIUM").filter(|name| !name.is_empty()),
+                var("E2B_TEMPLATE_LARGE").filter(|name| !name.is_empty()),
+            ],
         }
     }
 }
@@ -146,7 +176,7 @@ pub enum Source<'a> {
 impl<'a> From<Via> for Source<'a> {
     fn from(via: Via) -> Self {
         match via {
-            Via::Session => Source::App,
+            Via::Session | Via::Service => Source::App,
             Via::Key => Source::Key,
         }
     }
@@ -189,18 +219,62 @@ impl Sandboxes {
         Ok(rows.iter().map(sandbox).collect())
     }
 
-    pub async fn start(&self, account: Uuid, source: Source<'_>, seconds: Option<i64>) -> Result<Sandbox> {
+    /// The sizes that can be started here, with their price.
+    pub fn sizes(&self) -> Vec<serde_json::Value> {
+        SIZES
+            .iter()
+            .zip(&self.config.templates)
+            .filter(|(_, template)| template.is_some())
+            .map(|(size, _)| serde_json::json!({"name": size.name, "cpuCount": size.cpu_count, "memoryMb": size.memory_mb, "rate": rate_of(size), "usdPerHour": rate_of(size) as f64 * 3600.0 / 1_000_000.0}))
+            .collect()
+    }
+
+    /// A size and its template, or why it cannot be had.
+    fn size(&self, name: Option<&str>) -> Result<(Size, String)> {
+        let name = name.unwrap_or("small");
+        let at = SIZES.iter().position(|size| size.name == name).ok_or_else(|| bad("size is small, medium or large"))?;
+        let template = self.config.templates[at]
+            .clone()
+            .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, format!("The {name} size is not offered yet")))?;
+        Ok((SIZES[at], template))
+    }
+
+    pub async fn start(&self, account: Uuid, source: Source<'_>, seconds: Option<i64>, size: Option<&str>) -> Result<Sandbox> {
+        let (size, template) = self.size(size)?;
+        self.launch(account, source, seconds, size, Launch::New(template)).await
+    }
+
+    /// Wakes a paused one, as a new sandbox with its own hold; its files and running programs are as they were.
+    pub async fn resume(&self, account: Uuid, source: Source<'_>, paused: Uuid, seconds: Option<i64>) -> Result<Sandbox> {
+        let row = sqlx::query("SELECT cpu_count, memory_mb, provider_id FROM core.sandbox WHERE id = $1 AND account_id = $2 AND status = 'paused'")
+            .bind(paused)
+            .bind(account)
+            .fetch_optional(&self.db)
+            .await?
+            .ok_or_else(|| Error(StatusCode::CONFLICT, "That sandbox is not paused".into()))?;
+        let (cpu, memory): (i32, i32) = (row.get("cpu_count"), row.get("memory_mb"));
+        let size = SIZES
+            .into_iter()
+            .find(|size| size.cpu_count == cpu as i64 && size.memory_mb == memory as i64)
+            .unwrap_or(SIZES[0]);
+        let machine: Option<String> = row.get("provider_id");
+        let machine = machine.ok_or_else(missing)?;
+        self.launch(account, source, seconds, size, Launch::Resume { paused, machine }).await
+    }
+
+    async fn launch(&self, account: Uuid, source: Source<'_>, seconds: Option<i64>, size: Size, how: Launch) -> Result<Sandbox> {
         let seconds = seconds.unwrap_or(DEFAULT_SECONDS);
         if !(MIN_SECONDS..=MAX_SECONDS).contains(&seconds) {
             return Err(bad(&format!("timeout_seconds must be between {MIN_SECONDS} and {MAX_SECONDS}")));
         }
         let key = self.config.api_key.as_deref().ok_or_else(off)?;
         let (name, use_free, once) = match source {
-            Source::App => ("app", true, None),
+            // No free credit any more (see tara_wallet::FREE_WEEKLY): every start spends added credit.
+            Source::App => ("app", false, None),
             Source::Key => ("key", false, None),
-            Source::Chat { once } => ("chat", true, Some(once)),
+            Source::Chat { once } => ("chat", false, Some(once)),
         };
-        let rate = rate();
+        let rate = rate_of(&size);
         let reserve = charge(rate, seconds);
         let paid = tara_wallet::balance(&self.db, account).await?.paid;
         // Until paid credit could cover it alone, it is one machine for a short while. The wallet still spends
@@ -250,8 +324,8 @@ impl Sandboxes {
         )
         .bind(id)
         .bind(account)
-        .bind(CPU_COUNT as i32)
-        .bind(MEMORY_MB as i32)
+        .bind(size.cpu_count as i32)
+        .bind(size.memory_mb as i32)
         .bind(rate)
         .bind(reserve)
         .bind(name)
@@ -288,7 +362,31 @@ impl Sandboxes {
             .execute(&self.db)
             .await?;
 
-        let machine = match e2b::create(&self.client, &self.config, key, id, seconds).await {
+        let made = match &how {
+            Launch::New(template) => e2b::create(&self.client, &self.config, key, template, id, seconds).await,
+            Launch::Resume { paused, machine } => {
+                // Taken first, so two tries cannot both wake it.
+                let taken = sqlx::query("UPDATE core.sandbox SET status = 'resumed' WHERE id = $1 AND status = 'paused'")
+                    .bind(paused)
+                    .execute(&self.db)
+                    .await?
+                    .rows_affected();
+                if taken == 0 {
+                    Err(Error(StatusCode::CONFLICT, "That sandbox is not paused".into()))
+                } else {
+                    let woken = e2b::resume(&self.client, &self.config, key, machine, seconds).await;
+                    if woken.is_err() {
+                        // Still asleep at the provider, or gone: either way it can be tried or let go later.
+                        sqlx::query("UPDATE core.sandbox SET status = 'paused' WHERE id = $1 AND status = 'resumed'")
+                            .bind(paused)
+                            .execute(&self.db)
+                            .await?;
+                    }
+                    woken
+                }
+            }
+        };
+        let machine = match made {
             Ok(machine) => machine,
             Err(error) => {
                 self.give_up(id).await?;
@@ -338,6 +436,50 @@ impl Sandboxes {
         self.settle(id).await
     }
 
+    /// Puts a running one to sleep: what it ran is settled now, and while paused it costs nothing here. Its files and
+    /// programs stay at the provider until it is resumed or discarded. If the provider cannot pause it, it is stopped.
+    pub async fn pause(&self, account: Uuid, id: Uuid) -> Result<Sandbox> {
+        self.get(account, id).await?;
+        let machine: Option<Option<String>> = sqlx::query_scalar(
+            "UPDATE core.sandbox SET status = 'paused', ended_at = least(now(), expires_at)
+             WHERE id = $1 AND status = 'running' AND expires_at > now() RETURNING provider_id",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some(Some(machine)) = machine else {
+            return Err(Error(StatusCode::CONFLICT, "This sandbox is not running".into()));
+        };
+        let key = self.config.api_key.as_deref().ok_or_else(off)?;
+        if let Err(error) = e2b::pause(&self.client, &self.config, key, &machine).await {
+            sqlx::query("UPDATE core.sandbox SET status = 'stopped' WHERE id = $1 AND status = 'paused'")
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+            e2b::kill(&self.client, &self.config, &machine).await;
+            self.settle(id).await?;
+            return Err(error);
+        }
+        tracing::info!(sandbox = %id, "sandbox paused");
+        self.settle(id).await?;
+        self.get(account, id).await
+    }
+
+    /// Lets a paused one go for good, files and all.
+    pub async fn discard(&self, account: Uuid, id: Uuid) -> Result<()> {
+        let machine: Option<Option<String>> = sqlx::query_scalar(
+            "UPDATE core.sandbox SET status = 'stopped' WHERE id = $1 AND account_id = $2 AND status = 'paused' RETURNING provider_id",
+        )
+        .bind(id)
+        .bind(account)
+        .fetch_optional(&self.db)
+        .await?;
+        if let Some(Some(machine)) = machine {
+            e2b::kill(&self.client, &self.config, &machine).await;
+        }
+        Ok(())
+    }
+
     /// A start that did not work: marked failed, and the held credit goes back.
     async fn give_up(&self, id: Uuid) -> Result<()> {
         sqlx::query("UPDATE core.sandbox SET status = 'failed', ended_at = now() WHERE id = $1 AND status = 'starting'")
@@ -351,7 +493,7 @@ impl Sandboxes {
     async fn settle(&self, id: Uuid) -> Result<()> {
         let row = sqlx::query(
             "SELECT status, rate, operation_id, extract(epoch FROM ended_at - started_at)::bigint AS seconds
-             FROM core.sandbox WHERE id = $1 AND status IN ('stopped', 'failed') AND charged IS NULL",
+             FROM core.sandbox WHERE id = $1 AND status IN ('stopped', 'paused', 'resumed', 'failed') AND charged IS NULL",
         )
         .bind(id)
         .fetch_optional(&self.db)
@@ -359,7 +501,7 @@ impl Sandboxes {
         let Some(row) = row else { return Ok(()) };
         let operation: Option<Uuid> = row.get("operation_id");
         let charged = match operation {
-            Some(operation) if row.get::<String, _>("status") == "stopped" => {
+            Some(operation) if row.get::<String, _>("status") != "failed" => {
                 let ran = row.get::<Option<i64>, _>("seconds").unwrap_or(0);
                 tara_wallet::settle(&self.db, operation, charge(row.get("rate"), ran)).await?
             }
@@ -395,7 +537,7 @@ impl Sandboxes {
         for id in stuck {
             self.give_up(id).await?;
         }
-        let unsettled: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status IN ('stopped', 'failed') LIMIT 100")
+        let unsettled: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM core.sandbox WHERE charged IS NULL AND status IN ('stopped', 'paused', 'resumed', 'failed') LIMIT 100")
             .fetch_all(&self.db)
             .await?;
         for id in unsettled {
@@ -461,6 +603,20 @@ impl Sandboxes {
         self.envd(account, id).await?.write(path, body).await
     }
 
+    /// A packed project, up to `MAX_ARCHIVE`, for the code projects. Not offered to people directly.
+    pub async fn read_archive(&self, account: Uuid, id: Uuid, path: &str) -> Result<bytes::Bytes> {
+        check_path(path)?;
+        self.envd(account, id).await?.read_up_to(path, MAX_ARCHIVE).await
+    }
+
+    pub async fn write_archive(&self, account: Uuid, id: Uuid, path: &str, body: bytes::Bytes) -> Result<String> {
+        check_path(path)?;
+        if body.len() > MAX_ARCHIVE {
+            return Err(bad("The project is larger than 50 MB packed"));
+        }
+        self.envd(account, id).await?.write(path, body).await
+    }
+
     /// The public address of a server listening on `port`. Whoever has the address can open it while the
     /// sandbox runs.
     pub async fn preview(&self, account: Uuid, id: Uuid, port: u16) -> Result<String> {
@@ -471,6 +627,11 @@ impl Sandboxes {
         let (machine, domain) = self.machine(account, id).await?;
         Ok(format!("https://{port}-{machine}.{domain}"))
     }
+}
+
+enum Launch {
+    New(String),
+    Resume { paused: Uuid, machine: String },
 }
 
 fn check_path(path: &str) -> Result<()> {
@@ -492,5 +653,11 @@ mod tests {
         assert_eq!(charge(35, 0), 3);
         assert_eq!(charge(35, 60), 3);
         assert_eq!(charge(35, 3600), 126);
+        for size in SIZES {
+            // Never under cost, at any size.
+            assert!(rate_of(&size) * 1000 * 1024 >= size.cpu_count * 14_000 * 1024 + size.memory_mb * 4_500);
+        }
+        assert_eq!(rate_of(&SIZES[1]), 86);
+        assert_eq!(rate_of(&SIZES[2]), 171);
     }
 }

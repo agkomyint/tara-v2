@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 base64 = "0.22"
+russh = "0.66"
 hmac.workspace = true
 reqwest.workspace = true
 serde.workspace = true

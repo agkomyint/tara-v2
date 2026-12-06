@@ -1,0 +1,103 @@
+---
+title: Cloud apps
+description: Servers, Storage, Databases, Runners, Email and Recommendations.
+---
+
+These apps rent real infrastructure for you. They are paid from **added credit** only, and every action that spends,
+changes or deletes something asks first. Prices are shown in each app before you agree.
+
+## Servers
+
+A Linux server with Docker and its own public address, for sites and services that must keep running. For trying
+code out, use a [sandbox](/docs/providers/compute) instead.
+
+| Action | What it does |
+| --- | --- |
+| `plans` | Sizes, prices per 30 days and systems |
+| `list` | Your servers: status, address, when each term ends |
+| `create` | Rent a server, **asks first** and names the price |
+| `power` | Start, stop or reboot, **asks first** |
+| `renew` | Pay the next 30 days now, **asks first** and names the price |
+| `auto-renew` | Turn automatic renewal on or off, **asks first** |
+| `delete` | Delete a server and its disk for good, **asks first** |
+| `run` | Run a command on a server over SSH, **asks first** |
+| `firewall` | Which ports are open, and to whom |
+| `set-firewall` | Replace the firewall rules, **asks first** |
+
+- Servers are paid in **30-day terms**, in advance. Renewing is possible in the last 7 days of a term.
+- A stopped server still costs its term. Deleting early refunds nothing.
+- If a term ends unpaid, the server is stopped, and 3 days later deleted with its disk.
+- If a server is never made, you are refunded.
+- Tara signs in to your server with short-lived credentials, so no private key is stored. Add your own SSH public
+  key when you create it if you want to sign in yourself. Never paste a private key.
+- Keep port 22 open in the firewall, or nobody can sign in.
+- Commands and their output are never logged.
+
+## Storage
+
+File storage buckets you can reach with standard S3 tools.
+
+| Action | What it does |
+| --- | --- |
+| `info`, `list`, `get` | Plans, your buckets, one bucket |
+| `create` | A new bucket, **asks first** |
+| `new-key` | New access keys, **asks first** |
+| `renew`, `auto-renew` | Pay or renew a term, **asks first** |
+| `delete` | Delete a bucket, **asks first** |
+
+## Databases
+
+Postgres databases with a connection string.
+
+| Action | What it does |
+| --- | --- |
+| `info`, `list`, `get` | Plans, your databases, one database |
+| `create` | A new database, **asks first** |
+| `reset-password` | A new password, **asks first** |
+| `delete` | Delete a database, **asks first** |
+
+## Runners
+
+CI runners for your GitHub repositories.
+
+| Action | What it does |
+| --- | --- |
+| `info`, `install-url`, `installations`, `jobs` | Plans, how to install, your installations, recent jobs |
+| `link`, `unlink` | Link or unlink an installation, **asks first** |
+| `toggle` | Turn runners on or off, **asks first** |
+
+Runners are not switched on yet.
+
+## Email
+
+Send and receive email from domains you own.
+
+| Action | What it does |
+| --- | --- |
+| `info` | Plans and status |
+| `domains`, `domain` | Your domains, one domain and its DNS records |
+| `add-domain`, `remove-domain` | Add or remove a domain, **asks first** |
+| `verify-domain` | Check the DNS records |
+| `send` | Send an email, **asks first** |
+| `sent`, `email`, `inbox` | What you sent, one email, what you received |
+| `webhook`, `set-webhook`, `rotate-webhook-secret`, `test-webhook` | Where received email is posted; changing it **asks first** |
+| `unsuppress` | Allow an address that bounced again, **asks first** |
+| `toggle` | Turn email on or off, **asks first** |
+
+## Recommendations
+
+Similar items and personalised suggestions for the users of your own product.
+
+| Action | What it does |
+| --- | --- |
+| `info` | Plans and status |
+| `items`, `add-items`, `delete-item` | Your catalogue; changes **ask first** |
+| `add-events` | Record what your users did |
+| `similar`, `search`, `for-user` | Similar items, search, suggestions for one user |
+| `delete-user`, `delete-all` | Remove a user's data or everything, **asks first** |
+| `toggle` | Turn it on or off, **asks first** |
+
+## Not yet
+
+Storage, Databases, Runners, Email and Recommendations are early: their screens are plain, and they are not offered
+over MCP. Servers is not offered over MCP either.

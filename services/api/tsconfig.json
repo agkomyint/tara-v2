@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noEmit": true, "skipLibCheck": true, "types": ["bun"], "allowImportingTsExtensions": true },
+  "compilerOptions": { "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "resolveJsonModule": true, "noEmit": true, "skipLibCheck": true, "types": ["bun"], "allowImportingTsExtensions": true },
   "include": ["src", "test", "drizzle.config.ts"]
 }

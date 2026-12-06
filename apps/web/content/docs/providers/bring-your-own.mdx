@@ -1,0 +1,58 @@
+---
+title: Bring your own
+description: Use your own model account for chat, and what else is coming.
+---
+
+You never have to bring anything: TaraSpace's own providers fill every slot. Bring your own when you already pay for
+a service, want a model TaraSpace does not offer, or want the bill in your own account.
+
+## Models for chat
+
+Chat can be served by your own OpenAI-compatible gateway instead of TaraSpace's.
+
+<Steps>
+<Step>
+Open the **Models** app in Orbit. Under **Gateway**, press **Use another**.
+</Step>
+<Step>
+Pick a gateway: **OpenAI**, **Anthropic**, **OpenRouter**, **Groq**, **Together**, or **Custom** for any other
+OpenAI-compatible address.
+</Step>
+<Step>
+Paste that gateway's API key and name the model to use there, exactly as that gateway names it.
+</Step>
+<Step>
+Save. Your next message goes to your gateway. **Back to Tara** switches back at any time.
+</Step>
+</Steps>
+
+### What changes
+
+| | TaraSpace's gateway | Your gateway |
+| --- | --- | --- |
+| Who bills the tokens | TaraSpace, from your credit | Your gateway, in your account |
+| Tara's tools (search, apps) | From your credit | Still from your credit |
+| Your key | — | Stored sealed on our servers, never shown again |
+
+### Rules for a custom address
+
+It must be `https://` on a public name. Bare IP addresses, `localhost` and internal names are refused.
+
+### Good to know
+
+- While your gateway is on, the chat's model and thinking pickers still show TaraSpace's models; your gateway uses
+  the model you named.
+- The terminal cannot change the gateway yet; it follows what you set on the web.
+
+## Connectors
+
+GitHub and Vercel, see [Connectors](/docs/providers/connectors).
+
+## Coming
+
+These slots use TaraSpace's provider today. Bringing your own is planned, not built:
+
+- Search with your own search account
+- Storage for Spaces in your own bucket
+- Compute: your own cloud account for sandboxes and servers
+- Databases from your own provider, connected to Orbit

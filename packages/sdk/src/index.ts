@@ -41,3 +41,5 @@ export * from "./chat";
 export * from "./models";
 export * from "./sandboxes";
 export * from "./spaces";
+export * from "./secrets";
+export * from "./thread-style";

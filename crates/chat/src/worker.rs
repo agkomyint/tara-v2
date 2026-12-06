@@ -7,7 +7,7 @@ use std::{
 };
 
 use futures_util::{StreamExt, future::join_all};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use sqlx::Row;
 use tara_auth::{User, Via};
 use tara_db::{Error, Result, StatusCode};
@@ -17,7 +17,10 @@ use tokio::{
 };
 
 use crate::{
-    Chat,
+    Chat, context,
+    live::Publisher,
+    profile::{self, Profile},
+    device::is_device,
     store::{self, Asked, Call, Claimed, INTERRUPTED, MAX_AGENTS, MAX_ASKS, NewAsk},
 };
 
@@ -27,7 +30,11 @@ const DENIED: &str = "The person did not allow this, so it was not done.";
 const EXPIRED: &str = "The person did not answer in time. Nothing was done.";
 const SUPERSEDED: &str = "The person sent a new message instead of answering. Nothing was done.";
 const CANNOT_ASK: &str = "This needs the person's approval, which cannot be asked for here. It was not done.";
-const MAX_STEPS: usize = 30;
+/// Steps one reply (or one subagent) may take. Auto context keeps each step's input inside its budget, so the
+/// limit is about runaway loops and credit, not about the model's window.
+const MAX_STEPS: usize = 100;
+/// The answer asked for when summarising earlier work.
+const DIGEST_TOKENS: u64 = 4_096;
 /// Room for a whole file in one tool call: a reply cut off inside a call loses it.
 const MAX_OUTPUT_TOKENS: u64 = 16_384;
 const MAX_RESULT_CHARS: usize = 100_000;
@@ -92,28 +99,54 @@ enum Outcome {
     },
 }
 
-/// The reply's text that has been shown but not saved, kept so Stop does not throw it away.
-type Shown = Arc<Mutex<String>>;
+/// What has been shown of the message being made but not saved, kept so Stop does not throw it away.
+#[derive(Default)]
+struct Unsaved {
+    text: String,
+    reasoning: String,
+}
+
+/// One run of a turn: what it has shown, where its live events go, and how long each part took.
+struct Run {
+    shown: Mutex<Unsaved>,
+    out: Publisher,
+    profile: Profile,
+}
+
+impl Run {
+    fn shown(&self) -> std::sync::MutexGuard<'_, Unsaved> {
+        self.shown.lock().expect("never poisoned")
+    }
+}
 
 async fn run(chat: Chat, claimed: Claimed, mut hand_back: watch::Receiver<bool>) {
     let started = Instant::now();
-    let shown = Shown::default();
+    // Subagents and retries do not come through `send`; this does nothing when the connection was just opened.
+    chat.gateway.warm(&claimed.model);
+    let run = Run {
+        shown: Mutex::default(),
+        out: chat.live.publisher(claimed.turn),
+        profile: Profile::new(),
+    };
     let outcome = if claimed.stop {
         Outcome::Stopped
     } else if claimed.given_up() {
         Outcome::Failed("This reply was interrupted too many times.".into())
     } else {
         tokio::select! {
-            outcome = steps(&chat, &claimed, &shown) => outcome.unwrap_or_else(|error| Outcome::Retry { why: error.1, busy: false }),
+            outcome = steps(&chat, &claimed, &run) => outcome.unwrap_or_else(|error| Outcome::Retry { why: error.1, busy: false }),
             outcome = hold(&chat, &claimed) => outcome,
             _ = hand_back.wait_for(|stop| *stop) => Outcome::HandBack,
         }
     };
-    let partial = std::mem::take(&mut *shown.lock().expect("never poisoned"));
+    let partial = std::mem::take(&mut *run.shown());
     let (name, ended) = match &outcome {
-        Outcome::Done => ("done", claimed.finish(&chat.db, "done", None, "").await),
-        Outcome::Stopped => ("stopped", claimed.finish(&chat.db, "stopped", None, &partial).await),
-        Outcome::Failed(why) => ("failed", claimed.finish(&chat.db, "failed", Some(why), "").await),
+        Outcome::Done => ("done", claimed.finish(&chat.db, "done", None, None).await),
+        Outcome::Stopped => {
+            let message = (!partial.text.is_empty() || !partial.reasoning.is_empty()).then(|| assistant(&partial.text, &partial.reasoning));
+            ("stopped", claimed.finish(&chat.db, "stopped", None, message.as_ref()).await)
+        }
+        Outcome::Failed(why) => ("failed", claimed.finish(&chat.db, "failed", Some(why), None).await),
         Outcome::Retry { busy, .. } => {
             let seconds = if *busy { 5 } else { 2u64.pow(claimed.attempts.clamp(0, 4) as u32 + 1) };
             ("retry", claimed.put_back(&chat.db, Duration::from_secs(seconds), !busy).await.map(|()| false))
@@ -128,6 +161,7 @@ async fn run(chat: Chat, claimed: Claimed, mut hand_back: watch::Receiver<bool>)
     };
     tracing::info!(turn = %claimed.turn, account = %claimed.account, subagent = claimed.parent.is_some(), outcome = name, why,
         ms = started.elapsed().as_millis() as u64, "turn");
+    run.profile.mark("recorded", json!({"outcome": name}));
     match ended {
         Ok(true) => {
             let (status, error) = match &outcome {
@@ -135,13 +169,20 @@ async fn run(chat: Chat, claimed: Claimed, mut hand_back: watch::Receiver<bool>)
                 Outcome::Stopped => ("stopped", None),
                 _ => ("done", None),
             };
-            chat.live.push(claimed.turn, &json!({"type": "end", "status": status, "error": error})).await;
+            run.out.say(&json!({"type": "end", "status": status, "error": error}));
         }
         Ok(false) => {}
         // The lease runs out and another try is made.
         Err(error) => tracing::error!(turn = %claimed.turn, error = %error.1, "could not record how a turn ended"),
     }
     chat.wake.notify_one();
+    let Run { out, profile: timings, .. } = run;
+    let pushes = out.finish().await;
+    timings.mark("published", json!({}));
+    let body = json!({"attempt": claimed.attempts, "outcome": name, "why": (!why.is_empty()).then_some(why),
+        "waited_ms": (claimed.age * 1000.0) as u64, "subagent": claimed.parent.is_some(), "redis": chat.live.place(),
+        "pushes": pushes.json(), "marks": timings.marks()});
+    profile::save(&chat.db, claimed.turn, "core", &body).await;
 }
 
 /// Keeps the turn while it is worked on. Returns only when the work should end.
@@ -160,20 +201,22 @@ async fn hold(chat: &Chat, claimed: &Claimed) -> Outcome {
     }
 }
 
-async fn steps(chat: &Chat, claimed: &Claimed, shown: &Shown) -> Result<Outcome> {
+async fn steps(chat: &Chat, claimed: &Claimed, run: &Run) -> Result<Outcome> {
     let account = sqlx::query("SELECT role, active FROM core.account WHERE id = $1")
         .bind(claimed.account)
         .fetch_one(&chat.db)
         .await?;
+    run.profile.mark("account", json!({}));
     if !account.get::<bool, _>("active") {
         return Ok(Outcome::Failed("This account is turned off.".into()));
     }
     let role: String = account.get("role");
     loop {
         let messages = claimed.messages(&chat.db).await?;
+        run.profile.mark("messages", json!({"n": messages.len()}));
         let calls = store::unanswered(&messages);
         if !calls.is_empty() {
-            if let Some(outcome) = run_tools(chat, claimed, calls).await? {
+            if let Some(outcome) = run_tools(chat, claimed, run, calls).await? {
                 return Ok(outcome);
             }
             continue;
@@ -184,22 +227,111 @@ async fn steps(chat: &Chat, claimed: &Claimed, shown: &Shown) -> Result<Outcome>
         if messages.iter().filter(|m| m["role"] == "assistant").count() >= MAX_STEPS {
             return Ok(Outcome::Failed("The reply took too many steps.".into()));
         }
-        let history = claimed.history(&chat.db).await?;
         let user = User {
             id: claimed.account,
             role: role.clone(),
             via: Via::Session,
         };
-        let message = match ask(chat, claimed, user, history, shown).await {
+        let history = match fit(chat, claimed, &user, run).await {
+            Ok(history) => history,
+            Err(outcome) => return Ok(outcome),
+        };
+        let message = match ask(chat, claimed, user, history, run).await {
             Ok(message) => message,
             Err(outcome) => return Ok(outcome),
         };
         if !claimed.save(&chat.db, &message).await? {
             return Ok(Outcome::Lost);
         }
-        shown.lock().expect("never poisoned").clear();
-        chat.live.push(claimed.turn, &json!({"type": "saved"})).await;
+        run.profile.mark("saved", json!({}));
+        *run.shown() = Unsaved::default();
+        run.out.say(&json!({"type": "saved"}));
     }
+}
+
+/// What this step sends, kept inside the model's budget (`context.rs`): earlier turns, the chat's digest of what
+/// did not fit, then this turn with its own digest. Digests are written here, by the same model, on the person's
+/// credit, and saved so they are written once.
+async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::result::Result<Vec<Value>, Outcome> {
+    let db = |error: Error| Outcome::Retry { why: error.1, busy: false };
+    let budget = context::budget(&claimed.model);
+    let earlier_room = (budget as f64 * context::EARLIER_SHARE) as u64;
+    let found = claimed.history(&chat.db, earlier_room).await.map_err(db)?;
+    let mut system = Vec::new();
+    // A helper has its own brief.
+    match found.system {
+        Some(brief) => system.push(json!({"role": "system", "content": brief})),
+        None => {
+            if let Some(brief) = chat.tools.brief() {
+                system.push(json!({"role": "system", "content": brief}));
+            }
+        }
+    }
+    let mut digested = 0u32;
+    if let Some(newest_left_out) = found.left_out {
+        let saved = claimed.chat_digest(&chat.db).await.map_err(db)?;
+        let (upto, text) = match saved {
+            Some((upto, text)) if upto >= newest_left_out => (upto, Some(text)),
+            saved => {
+                let after = saved.as_ref().map_or(-1, |(upto, _)| *upto);
+                let part = claimed.turns_between(&chat.db, after, newest_left_out).await.map_err(db)?;
+                let request = context::digest_request(saved.as_ref().map(|(_, text)| text.as_str()), &part);
+                match summarise(chat, user, &claimed.model, request).await {
+                    Some(text) => {
+                        digested += 1;
+                        claimed.save_chat_digest(&chat.db, newest_left_out, &text).await.map_err(db)?;
+                        (newest_left_out, Some(text))
+                    }
+                    None => (after, saved.map(|(_, text)| text)),
+                }
+            }
+        };
+        if let Some(text) = text {
+            system.push(json!({"role": "system", "content": format!("Earlier in this chat (turns 1 to {}), as summarised by Tara to save room:
+{text}", upto + 1)}));
+        }
+    }
+    let room = budget.saturating_sub(context::tokens(&system) + context::tokens(&found.earlier));
+    let mut digest = claimed.digest(&chat.db).await.map_err(db)?;
+    let current = loop {
+        match context::plan_turn(&found.current, digest.as_ref().map(|(upto, text)| (*upto, text.as_str())), room, digested < 2) {
+            context::Plan::Send(messages) => break messages,
+            context::Plan::Digest { from, upto } => {
+                digested += 1;
+                let request = context::digest_request(digest.as_ref().map(|(_, text)| text.as_str()), &found.current[from..upto]);
+                let started = Instant::now();
+                match summarise(chat, user, &claimed.model, request).await {
+                    Some(text) => {
+                        run.profile.mark("digest", json!({"from": from, "upto": upto, "ms": started.elapsed().as_millis() as u64, "chars": text.len()}));
+                        if !claimed.save_digest(&chat.db, upto, &text).await.map_err(db)? {
+                            return Err(Outcome::Lost);
+                        }
+                        digest = Some((upto, text));
+                    }
+                    None => {
+                        run.profile.mark("digest_failed", json!({"from": from, "upto": upto}));
+                        // Planned again without writing one: it leaves the steps out and says so.
+                        digested = 2;
+                    }
+                }
+            }
+        }
+    };
+    let mut history = system;
+    history.extend(found.earlier);
+    history.extend(current);
+    run.profile.mark("history", json!({"n": history.len(), "tokens": context::tokens(&history), "budget": budget, "digests": digested}));
+    Ok(history)
+}
+
+/// One plain call for a digest. Nothing is streamed or shown; a failure only means no digest this time.
+async fn summarise(chat: &Chat, user: &User, model: &str, messages: Vec<Value>) -> Option<String> {
+    let target = crate::upstream::target(chat, user.id).await.ok()?;
+    let body = json!({"model": model, "stream": false, "max_tokens": DIGEST_TOKENS, "messages": messages});
+    let response = crate::upstream::complete(&target, body).await.ok()?;
+    let answer: Value = response.json().await.ok()?;
+    let text = answer["choices"][0]["message"]["content"].as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
@@ -220,6 +352,10 @@ fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
                 "options": {"type": "array", "items": {"type": "string"}, "maxItems": 4, "description": "Suggested answers. They may write their own."},
             }, "required": ["question"]},
         }}));
+    }
+    // The person's computer, where the app that sent the message runs these.
+    if let Some(device) = claimed.device.as_ref().filter(|_| claimed.parent.is_none()) {
+        tools.extend(crate::device::tools(device));
     }
     // Subagents do not start their own.
     if claimed.parent.is_none() {
@@ -245,37 +381,124 @@ fn provider_failed(error: Error, age: f64) -> Outcome {
     }
 }
 
+fn tools_count(body: &Value) -> usize {
+    body["tools"].as_array().map_or(0, Vec::len)
+}
+
+/// The message a model call made, as it is saved.
+fn assistant(text: &str, reasoning: &str) -> Value {
+    let mut message = json!({"role": "assistant", "content": text});
+    if !reasoning.is_empty() {
+        message["tara_reasoning"] = json!(reasoning);
+    }
+    message
+}
+
+/// The most of a provider's extras kept with one reply.
+const MAX_EXTRA_BYTES: usize = 32 * 1024;
+
+/// Keeps whatever a provider sends beyond what a reply already stores (its id, timings, logprobs and the like), so
+/// screens can show it. A later value replaces an earlier one, except in a delta, where text and lists grow.
+fn keep_extra(extra: &mut Map<String, Value>, event: &Value) {
+    let mut keep = |name: &str, value: &Value, grows: bool| {
+        if value.is_null() {
+            return;
+        }
+        let before = extra.get(name).cloned();
+        let next = match (&before, value) {
+            (Some(Value::String(a)), Value::String(b)) if grows => json!(format!("{a}{b}")),
+            (Some(Value::Array(a)), Value::Array(b)) if grows => json!([a.as_slice(), b.as_slice()].concat()),
+            _ => value.clone(),
+        };
+        extra.insert(name.to_owned(), next);
+        if serde_json::to_string(extra).is_ok_and(|all| all.len() > MAX_EXTRA_BYTES) {
+            match before {
+                Some(before) => extra.insert(name.to_owned(), before),
+                None => extra.remove(name),
+            };
+        }
+    };
+    let fields = |value: Option<&Value>| value.and_then(Value::as_object).cloned().unwrap_or_default();
+    for (name, value) in fields(Some(event)) {
+        // `model` is rewritten to our own name for it, and the rest is read elsewhere.
+        if !["choices", "usage", "object", "model"].contains(&name.as_str()) {
+            keep(&name, &value, false);
+        }
+    }
+    for (name, value) in fields(event.pointer("/choices/0")) {
+        if !["index", "delta", "finish_reason"].contains(&name.as_str()) {
+            keep(&name, &value, false);
+        }
+    }
+    for (name, value) in fields(event.pointer("/choices/0/delta")) {
+        if !["role", "content", "reasoning_content", "reasoning", "tool_calls"].contains(&name.as_str()) {
+            keep(&name, &value, true);
+        }
+    }
+}
+
 /// One model call. The charge and the request log are the gateway's, the same as for any other caller.
-async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, shown: &Shown) -> std::result::Result<Value, Outcome> {
+async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, run: &Run) -> std::result::Result<Value, Outcome> {
     let mut body = json!({"model": claimed.model, "stream": true, "max_tokens": MAX_OUTPUT_TOKENS, "messages": history});
     let tools = tools_offered(chat, claimed);
     if !tools.is_empty() {
         body["tools"] = json!(tools);
     }
-    shown.lock().expect("never poisoned").clear();
+    if let Some(effort) = &claimed.effort {
+        body["reasoning_effort"] = json!(effort);
+    }
+    *run.shown() = Unsaved::default();
     // Watchers drop the text of a try that did not finish.
-    chat.live.push(claimed.turn, &json!({"type": "step"})).await;
-    let response = tara_gateway::chat(chat.gateway.clone(), user, body)
-        .await
-        .map_err(|error| provider_failed(error, claimed.age))?;
+    run.out.say(&json!({"type": "step"}));
+    run.profile.mark("request", json!({"tools": tools_count(&body)}));
+    let started = Instant::now();
+    // Over HTTP with the person's built-in key, or to the gateway they chose instead.
+    let refused = |error: Error| {
+        run.profile.mark("refused", json!({"status": error.0.as_u16()}));
+        provider_failed(error, claimed.age)
+    };
+    let target = crate::upstream::target(chat, user.id).await.map_err(refused)?;
+    let response = crate::upstream::complete(&target, body).await.map_err(refused)?;
+    let request_id = response
+        .headers()
+        .get(tara_gateway::REQUEST_ID)
+        .and_then(|id| id.to_str().ok())
+        .map(str::to_owned);
+    // The gateway answers once the provider has: this is its first byte, after our wallet hold.
+    run.profile.mark("headers", json!({"request_id": request_id}));
+    let (mut chunks, mut first_chunk) = (0usize, true);
 
     let broke = || Outcome::Retry {
         why: "The reply was cut off.".into(),
         busy: false,
     };
-    let mut stream = response.into_body().into_data_stream();
+    let mut stream = response.bytes_stream();
     let mut pending = Vec::<u8>::new();
-    let mut text = String::new();
+    let (mut text, mut reasoning) = (String::new(), String::new());
     let mut calls = BTreeMap::<u64, (String, String)>::new();
+    let (mut finish_reason, mut usage) = (Value::Null, Value::Null);
+    let mut extra = Map::new();
+    // From the first piece of reasoning to the first of anything else.
+    let (mut reasoned_from, mut reasoned_ms) = (None::<Instant>, None::<u64>);
     let (mut finished, mut size) = (false, 0usize);
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|_| broke())?;
+        let chunk = chunk.map_err(|_| {
+            run.profile.mark("broken", json!({"chunks": chunks}));
+            broke()
+        })?;
+        chunks += 1;
+        if first_chunk {
+            first_chunk = false;
+            run.profile.mark("first_chunk", json!({}));
+        }
         size += chunk.len();
         if size > MAX_ANSWER_BYTES * 8 {
             return Err(Outcome::Failed("The reply was too long.".into()));
         }
         pending.extend_from_slice(&chunk);
-        let mut new_text = String::new();
+        // Emit per delta, not per network chunk: a chunk can hold dozens of tokens and
+        // holding them turns streaming into bursts. Redis batching downstream keeps writes
+        // efficient; the broadcast ring keeps slow watchers from slowing anyone else.
         while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
             let line: Vec<u8> = pending.drain(..=end).collect();
             let line = String::from_utf8_lossy(&line);
@@ -290,9 +513,39 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, sh
             if event.get("error").is_some_and(|e| !e.is_null()) {
                 return Err(broke());
             }
-            if let Some(piece) = event.pointer("/choices/0/delta/content").and_then(Value::as_str) {
-                new_text.push_str(piece);
+            // Providers name it one way or the other.
+            let thought = ["/choices/0/delta/reasoning_content", "/choices/0/delta/reasoning"]
+                .iter()
+                .find_map(|path| event.pointer(path).and_then(Value::as_str).filter(|piece| !piece.is_empty()));
+            if let Some(piece) = thought {
+                if reasoned_from.is_none() {
+                    run.profile.mark("first_reasoning", json!({}));
+                }
+                reasoned_from.get_or_insert_with(Instant::now);
+                reasoning.push_str(piece);
+                run.shown().reasoning.push_str(piece);
+                run.out.say(&json!({"type": "reasoning", "text": piece}));
             }
+            let said = event.pointer("/choices/0/delta/content").and_then(Value::as_str).unwrap_or("");
+            if !said.is_empty() && text.is_empty() {
+                run.profile.mark("first_text", json!({}));
+            }
+            if !said.is_empty() {
+                text.push_str(said);
+                run.shown().text.push_str(said);
+                run.out.say(&json!({"type": "text", "text": said}));
+            }
+            let calling = event.pointer("/choices/0/delta/tool_calls").is_some();
+            if calling && calls.is_empty() {
+                run.profile.mark("first_call", json!({}));
+            }
+            if (!said.is_empty() || calling) && reasoned_ms.is_none() {
+                reasoned_ms = reasoned_from.map(|from| from.elapsed().as_millis() as u64);
+            }
+            if event["usage"].is_object() {
+                usage = event["usage"].clone();
+            }
+            keep_extra(&mut extra, &event);
             for call in event.pointer("/choices/0/delta/tool_calls").and_then(Value::as_array).into_iter().flatten() {
                 let entry = calls.entry(call["index"].as_u64().unwrap_or(0)).or_default();
                 if let Some(name) = call.pointer("/function/name").and_then(Value::as_str)
@@ -302,20 +555,23 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, sh
                 }
                 entry.1.push_str(call.pointer("/function/arguments").and_then(Value::as_str).unwrap_or(""));
             }
-            if event.pointer("/choices/0/finish_reason").is_some_and(Value::is_string) {
+            if let Some(reason) = event.pointer("/choices/0/finish_reason").filter(|reason| reason.is_string()) {
+                finish_reason = reason.clone();
                 finished = true;
             }
         }
-        if !new_text.is_empty() {
-            text.push_str(&new_text);
-            shown.lock().expect("never poisoned").push_str(&new_text);
-            chat.live.push(claimed.turn, &json!({"type": "text", "text": new_text})).await;
-        }
     }
+    run.profile.mark("last_chunk", json!({"chunks": chunks, "bytes": size, "finished": finished}));
     if !finished {
         return Err(broke());
     }
-    let mut message = json!({"role": "assistant", "content": text});
+    let mut message = assistant(&text, &reasoning);
+    let reasoned_ms = reasoned_ms.or_else(|| reasoned_from.map(|from| from.elapsed().as_millis() as u64));
+    message["tara_meta"] = json!({"finish_reason": finish_reason, "usage": usage, "request_id": request_id,
+        "ms": started.elapsed().as_millis() as u64, "reasoning_ms": reasoned_ms});
+    if !extra.is_empty() {
+        message["tara_meta"]["extra"] = Value::Object(extra);
+    }
     if !calls.is_empty() {
         // Our own ids: providers reuse theirs from one step to the next.
         let calls: Vec<Value> = calls
@@ -332,14 +588,16 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, sh
 
 /// Answers the calls of one reply: tools side by side, then subagents, then what needs the person. `Some` ends
 /// this run of the turn.
-async fn run_tools(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<Option<Outcome>> {
+async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) -> Result<Option<Outcome>> {
     let (agents, rest): (Vec<Call>, Vec<Call>) = calls.into_iter().partition(|call| call.name == SPAWN && claimed.parent.is_none());
     // A model may call what it was not offered, so what needs the person is decided here, from the tool itself.
     let listed = chat.tools.list();
     let (personal, tools): (Vec<Call>, Vec<Call>) = rest
         .into_iter()
-        .partition(|call| (call.name == ASK && claimed.can_ask) || listed.iter().any(|tool| tool.name == call.name && tool.ask_first));
-    for result in join_all(tools.iter().map(|call| run_tool(chat, claimed, call))).await {
+        .partition(|call| {
+            (call.name == ASK && claimed.can_ask) || is_device(&call.name) || listed.iter().any(|tool| tool.name == call.name && tool.ask_first)
+        });
+    for result in join_all(tools.iter().map(|call| run_tool(chat, claimed, run, call))).await {
         if !result? {
             return Ok(Some(Outcome::Lost));
         }
@@ -347,7 +605,7 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<O
     let mut new = Vec::new();
     for call in &agents {
         if let Some((ok, content)) = claimed.agent_result(&chat.db, &call.id).await? {
-            if !answer(chat, claimed, call, ok, &content).await? {
+            if !answer(chat, claimed, run, call, ok, &content).await? {
                 return Ok(Some(Outcome::Lost));
             }
             continue;
@@ -358,14 +616,14 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<O
         match task.filter(|task| !task.is_empty()) {
             Some(task) => new.push((call.id.clone(), task)),
             None => {
-                if !answer(chat, claimed, call, false, "A helper needs a task.").await? {
+                if !answer(chat, claimed, run, call, false, "A helper needs a task.").await? {
                     return Ok(Some(Outcome::Lost));
                 }
             }
         }
     }
     if new.is_empty() {
-        return ask_person(chat, claimed, personal).await;
+        return ask_person(chat, claimed, run, personal).await;
     }
     let Some(refused) = claimed.spawn(&chat.db, &new).await? else {
         // Stopped or taken over; the next heartbeat would say the same.
@@ -375,20 +633,23 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<O
     if refused.len() == new.len() {
         let message = format!("No more helpers: one reply may start {MAX_AGENTS}.");
         for call in agents.iter().filter(|call| refused.contains(&call.id)) {
-            if !answer(chat, claimed, call, false, &message).await? {
+            if !answer(chat, claimed, run, call, false, &message).await? {
                 return Ok(Some(Outcome::Lost));
             }
         }
         return Ok(None);
     }
-    chat.live.push(claimed.turn, &json!({"type": "agents"})).await;
+    run.profile.mark("agents", json!({"n": new.len() - refused.len()}));
+    run.out.say(&json!({"type": "agents"}));
     Ok(Some(Outcome::Waiting))
 }
 
 /// What the person is shown, or why this call cannot be put to them.
 fn question(call: &Call) -> std::result::Result<NewAsk, &'static str> {
     let arguments: Value = serde_json::from_str(&call.arguments).map_err(|_| "The arguments were not valid JSON.")?;
-    let (kind, body) = if call.name == ASK {
+    let (kind, body) = if is_device(&call.name) {
+        ("device", json!({"tool": call.name, "arguments": arguments}))
+    } else if call.name == ASK {
         let text = arguments["question"]
             .as_str()
             .map(str::trim)
@@ -414,7 +675,7 @@ fn question(call: &Call) -> std::result::Result<NewAsk, &'static str> {
 }
 
 /// Puts questions and approvals to the person, or acts on what they said.
-async fn ask_person(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<Option<Outcome>> {
+async fn ask_person(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) -> Result<Option<Outcome>> {
     if calls.is_empty() {
         return Ok(None);
     }
@@ -426,7 +687,7 @@ async fn ask_person(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<
     // They moved on: nothing here is done, and this reply ends so the new message gets its turn.
     if states.iter().any(|(_, state)| matches!(state, Some(Asked::Open))) && claimed.superseded(&chat.db).await? {
         for (call, _) in &states {
-            if !answer(chat, claimed, call, false, SUPERSEDED).await? {
+            if !answer(chat, claimed, run, call, false, SUPERSEDED).await? {
                 return Ok(Some(Outcome::Lost));
             }
         }
@@ -440,12 +701,25 @@ async fn ask_person(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<
                 open = true;
                 true
             }
-            Some(Asked::Expired) => answer(chat, claimed, &call, false, EXPIRED).await?,
-            Some(Asked::Answered(reply)) if call.name == ASK => answer(chat, claimed, &call, true, reply["text"].as_str().unwrap_or("")).await?,
-            Some(Asked::Answered(reply)) if reply["allow"] == true => run_tool(chat, claimed, &call).await?,
-            Some(Asked::Answered(_)) => answer(chat, claimed, &call, false, DENIED).await?,
-            None if !claimed.can_ask => answer(chat, claimed, &call, false, CANNOT_ASK).await?,
-            None if room <= 0 => answer(chat, claimed, &call, false, "Too many questions in one reply.").await?,
+            Some(Asked::Expired) => answer(chat, claimed, run, &call, false, EXPIRED).await?,
+            Some(Asked::Answered(reply)) if is_device(&call.name) => {
+                answer(chat, claimed, run, &call, reply["ok"] == true, reply["result"].as_str().unwrap_or("")).await?
+            }
+            Some(Asked::Answered(reply)) if call.name == ASK => answer(chat, claimed, run, &call, true, reply["text"].as_str().unwrap_or("")).await?,
+            Some(Asked::Answered(reply)) if reply["allow"] == true => run_tool(chat, claimed, run, &call).await?,
+            Some(Asked::Answered(_)) => answer(chat, claimed, run, &call, false, DENIED).await?,
+            None if is_device(&call.name) && (claimed.device.is_none() || claimed.parent.is_some()) => {
+                answer(chat, claimed, run, &call, false, "No computer is connected to this reply.").await?
+            }
+            None if is_device(&call.name) => match question(&call) {
+                Ok(ask) => {
+                    new.push(ask);
+                    true
+                }
+                Err(why) => answer(chat, claimed, run, &call, false, why).await?,
+            },
+            None if !claimed.can_ask => answer(chat, claimed, run, &call, false, CANNOT_ASK).await?,
+            None if room <= 0 => answer(chat, claimed, run, &call, false, "Too many questions in one reply.").await?,
             None => match question(&call) {
                 Ok(ask) => {
                     tracing::info!(turn = %claimed.turn, account = %claimed.account, kind = ask.kind, tool = %call.name, "asking the person");
@@ -453,7 +727,7 @@ async fn ask_person(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<
                     new.push(ask);
                     true
                 }
-                Err(why) => answer(chat, claimed, &call, false, why).await?,
+                Err(why) => answer(chat, claimed, run, &call, false, why).await?,
             },
         };
         if !saved {
@@ -467,28 +741,31 @@ async fn ask_person(chat: &Chat, claimed: &Claimed, calls: Vec<Call>) -> Result<
         let stopped = claimed.beat(&chat.db, chat.limits.lease).await? == Some(true);
         return Ok(Some(if stopped { Outcome::Stopped } else { Outcome::Lost }));
     }
-    chat.live.push(claimed.turn, &json!({"type": "asks"})).await;
+    run.profile.mark("asks", json!({"n": new.len()}));
+    run.out.say(&json!({"type": "asks"}));
     Ok(Some(Outcome::Waiting))
 }
 
 /// Saves the answer to a call that has no run of its own record.
-async fn answer(chat: &Chat, claimed: &Claimed, call: &Call, ok: bool, content: &str) -> Result<bool> {
+async fn answer(chat: &Chat, claimed: &Claimed, run: &Run, call: &Call, ok: bool, content: &str) -> Result<bool> {
     if claimed.start_tool(&chat.db, &call.id, &call.name).await?.is_none() {
         return Ok(false);
     }
     let content: String = content.chars().take(MAX_RESULT_CHARS).collect();
     let saved = claimed.finish_tool(&chat.db, &call.id, ok, &content).await?;
-    chat.live
-        .push(
-            claimed.turn,
-            &json!({"type": "tool", "name": call.name, "status": if ok { "done" } else { "failed" }}),
-        )
-        .await;
+    run.out.say(&ended(call, ok, &content));
     Ok(saved)
 }
 
+/// The live word that a call is over, with the start of what it gave back.
+fn ended(call: &Call, ok: bool, content: &str) -> Value {
+    let (result, cut) = store::preview(content);
+    json!({"type": "tool", "name": call.name, "call": call.id, "status": if ok { "done" } else { "failed" },
+        "result": result, "cut": cut})
+}
+
 /// False when the turn is no longer this worker's.
-async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
+async fn run_tool(chat: &Chat, claimed: &Claimed, run: &Run, call: &Call) -> Result<bool> {
     // Written down before it runs, so a later try knows it may already have happened.
     let Some(first) = claimed.start_tool(&chat.db, &call.id, &call.name).await? else {
         return Ok(false);
@@ -501,9 +778,9 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
         (Some(spec), _) if !first && !spec.repeatable => (false, INTERRUPTED.to_owned()),
         (_, Err(_)) => (false, "The arguments were not valid JSON.".to_owned()),
         (_, Ok(arguments)) => {
-            chat.live
-                .push(claimed.turn, &json!({"type": "tool", "name": call.name, "status": "started"}))
-                .await;
+            let (given, cut) = store::preview(&call.arguments);
+            run.out.say(&json!({"type": "tool", "name": call.name, "call": call.id, "status": "started", "arguments": given, "cut": cut}));
+            run.profile.mark("tool", json!({"name": call.name}));
             match chat
                 .tools
                 .call(claimed.account, &call.name, arguments.clone(), &format!("{}:{}", claimed.turn, call.id))
@@ -518,12 +795,14 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, call: &Call) -> Result<bool> {
         }
     };
     tracing::info!(turn = %claimed.turn, account = %claimed.account, tool = %call.name, ok, ms = started.elapsed().as_millis() as u64, "tool");
+    run.profile.mark("tool_done", json!({"name": call.name, "ok": ok, "took": started.elapsed().as_millis() as u64}));
     let content: String = content.chars().take(MAX_RESULT_CHARS).collect();
     let saved = claimed.finish_tool(&chat.db, &call.id, ok, &content).await?;
-    let mut event = json!({"type": "tool", "name": call.name, "status": if ok { "done" } else { "failed" }});
+    let mut event = ended(call, ok, &content);
+    event["ms"] = json!(started.elapsed().as_millis() as u64);
     if let Some(show) = show {
         event["show"] = show;
     }
-    chat.live.push(claimed.turn, &event).await;
+    run.out.say(&event);
     Ok(saved)
 }

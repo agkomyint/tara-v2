@@ -28,13 +28,13 @@ pub(crate) fn refused(status: Option<u16>) -> Error {
     )
 }
 
-pub(crate) async fn create(client: &reqwest::Client, config: &Config, key: &str, id: Uuid, seconds: i64) -> Result<Machine> {
+pub(crate) async fn create(client: &reqwest::Client, config: &Config, key: &str, template: &str, id: Uuid, seconds: i64) -> Result<Machine> {
     let response = client
         .post(format!("{}/v2/sandboxes", config.api_url))
         .header("X-API-Key", key)
         // `secure`: the control port asks for a token, which matters because preview addresses name the machine.
         // `allowPublicTraffic`: without it every other port asks for a token too, and a preview opens for nobody.
-        .json(&json!({"templateID": "base", "timeout": seconds, "secure": true, "network": {"allowPublicTraffic": true}, "metadata": {"tara_sandbox": id}}))
+        .json(&json!({"templateID": template, "timeout": seconds, "secure": true, "network": {"allowPublicTraffic": true}, "metadata": {"tara_sandbox": id}}))
         .timeout(Duration::from_secs(60))
         .send()
         .await
@@ -48,6 +48,45 @@ pub(crate) async fn create(client: &reqwest::Client, config: &Config, key: &str,
     };
     Ok(Machine {
         id: machine.to_owned(),
+        domain: body["domain"].as_str().filter(|domain| !domain.is_empty()).unwrap_or(&config.domain).to_owned(),
+    })
+}
+
+/// Sleeps a machine with its memory, so programs carry on where they were when it wakes.
+pub(crate) async fn pause(client: &reqwest::Client, config: &Config, key: &str, machine: &str) -> Result<()> {
+    let response = client
+        .post(format!("{}/sandboxes/{machine}/pause", config.api_url))
+        .header("X-API-Key", key)
+        .timeout(Duration::from_secs(120))
+        .send()
+        .await
+        .map_err(|_| refused(None))?;
+    // 409: already paused.
+    match response.status().as_u16() {
+        200..=299 | 409 => Ok(()),
+        status => Err(refused(Some(status))),
+    }
+}
+
+/// Wakes a paused machine for `seconds` (`/connect`, which replaced `/resume`).
+pub(crate) async fn resume(client: &reqwest::Client, config: &Config, key: &str, machine: &str, seconds: i64) -> Result<Machine> {
+    let response = client
+        .post(format!("{}/v2/sandboxes/{machine}/connect", config.api_url))
+        .header("X-API-Key", key)
+        .json(&json!({"timeout": seconds}))
+        .timeout(Duration::from_secs(120))
+        .send()
+        .await
+        .map_err(|_| refused(None))?;
+    if response.status().as_u16() == 404 {
+        return Err(Error(StatusCode::GONE, "The paused machine is gone at the provider".into()));
+    }
+    if !response.status().is_success() {
+        return Err(refused(Some(response.status().as_u16())));
+    }
+    let body: Value = response.json().await.unwrap_or_default();
+    Ok(Machine {
+        id: body["sandboxID"].as_str().unwrap_or(machine).to_owned(),
         domain: body["domain"].as_str().filter(|domain| !domain.is_empty()).unwrap_or(&config.domain).to_owned(),
     })
 }
@@ -151,6 +190,10 @@ impl Envd<'_> {
     }
 
     pub async fn read(&self, path: &str) -> Result<Bytes> {
+        self.read_up_to(path, MAX_FILE).await
+    }
+
+    pub async fn read_up_to(&self, path: &str, most: usize) -> Result<Bytes> {
         let response = self
             .request(reqwest::Method::GET, "/files")
             .query(&[("path", path)])
@@ -168,8 +211,8 @@ impl Envd<'_> {
         let mut stream = response.bytes_stream();
         while let Some(chunk) = stream.next().await {
             let chunk = chunk.map_err(|_| refused(None))?;
-            if body.len() + chunk.len() > MAX_FILE {
-                return Err(bad("File is larger than 5 MB"));
+            if body.len() + chunk.len() > most {
+                return Err(bad(&format!("File is larger than {} MB", most >> 20)));
             }
             body.extend_from_slice(&chunk);
         }

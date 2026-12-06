@@ -1,6 +1,9 @@
+import type { ChatEffort } from "@tara/sdk";
+
 import { authorization, browserFetch, failure, type Fetch } from "@/lib/core";
 
-export type Model = { id: string; owned_by: string; kind?: string };
+/** `efforts`: the thinking levels the core takes for this model; none means it has no switch. */
+export type Model = { id: string; owned_by: string; kind?: string; efforts?: ChatEffort[] };
 
 /** The models a chat can name right now. */
 export async function listModels(fetcher: Fetch = browserFetch, signal?: AbortSignal): Promise<Model[]> {

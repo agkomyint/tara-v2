@@ -1,0 +1,82 @@
+---
+title: CLI
+description: Every tara command and flag.
+---
+
+`tara help` prints this list.
+
+## Setup
+
+| Setting | Meaning |
+| --- | --- |
+| `TARA_API_URL` | Your TaraSpace address. Must be `https://`, except on your own computer |
+| `TARA_CORE_URL` | Only if your TaraSpace serves its core at a different address |
+
+## Account
+
+| Command | What it does |
+| --- | --- |
+| `tara login` | Sign in through your browser: open the link, check the code, approve |
+| `tara logout` | Sign out on this computer |
+| `tara whoami` | Who is signed in |
+
+## Jobs
+
+| Command | What it does |
+| --- | --- |
+| `tara do "what you want"` | Hand Tara a job; it runs on the server, so you can leave |
+| `tara status` | Your recent jobs and chats |
+| `tara status <chat-id>` | One job or chat in full |
+
+| Flag | On | Meaning |
+| --- | --- | --- |
+| `--model <id>` | `do` | Which model; see `tara models` |
+| `--effort <level>` | `do` | Thinking level, for models that have them |
+| `--watch` | `do`, `status <id>` | Print each step until the job ends |
+| `--json` | `do` | Machine-readable output |
+
+Put the job in quotes. A job that needs your yes or answer shows **needs you**; answer it on the web.
+
+## Apps
+
+| Command | What it does |
+| --- | --- |
+| `tara apps` | Every Orbit app |
+| `tara apps <app>` | One app's actions and their inputs |
+| `tara apps "words"` | Search apps |
+| `tara <app> <action> [inputs]` | Run an action, for example `tara spaces create "Photo wall"` |
+
+| Flag | Meaning |
+| --- | --- |
+| `--yes` | Your yes, for actions that ask first. Use it only once you agree with what will happen |
+| `--input '{...}'` | All inputs at once, as JSON |
+| `--key <value>` | Idempotency key: retrying with the same key does the work once |
+| `--json` | Machine-readable output, errors included |
+| `--` | Everything after it is plain text, not flags |
+
+## Models and search
+
+| Command | What it does |
+| --- | --- |
+| `tara models` | Every model, its kind and its price |
+| `tara search "words" [--json]` | Search the web, paid from your credit |
+
+## Chat style
+
+| Command | What it does |
+| --- | --- |
+| `tara style` | Your current style and its settings |
+| `tara style <preset>` | Switch to `classic`, `ghost`, `calm`, `operator` or `terminal` |
+| `tara style set <setting> <value>` | Change one setting |
+
+The style is shared with the web.
+
+## Bookings
+
+| Command | What it does |
+| --- | --- |
+| `tara slots <handle> [minutes]` | Open times on someone's booking page |
+| `tara book <handle> <time> [minutes] [--note "text"]` | Book a time |
+| `tara bookings` | Your upcoming bookings |
+| `tara cancel <booking-id>` | Cancel a booking |
+| `tara tui` | Bookings, with menus |

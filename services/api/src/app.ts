@@ -1,9 +1,11 @@
+import { oauthProviderAuthServerMetadata, oauthProviderOpenIdConfigMetadata } from "@better-auth/oauth-provider";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
 import type { Auth } from "./auth.ts";
 import { bookSchema, pageSchema } from "./booking/schema.ts";
 import * as bookings from "./booking/store.ts";
+import * as connections from "./connections.ts";
 import type { Db } from "./db/index.ts";
 import type { HqAuth } from "./hq-auth.ts";
 import type { Kv } from "./kv.ts";
@@ -59,6 +61,9 @@ function observer() {
 
 export function createApp({ db, auth, hqAuth, kv, storage, config, log = console.log }: { db: Db; auth: Auth; hqAuth?: HqAuth; kv: Kv; storage?: Storage; config: AppConfig; log?: (line: string) => void }) {
   const observed = observer();
+  // Where other agents look first to learn how to sign in.
+  const oauthMetadata = oauthProviderAuthServerMetadata(auth);
+  const openidMetadata = oauthProviderOpenIdConfigMetadata(auth);
 
   async function person(request: Request): Promise<Person | null> {
     const headers = new Headers(request.headers);
@@ -80,6 +85,8 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     }
 
     if (path === "/health") return named("health", json({ ok: true }));
+    if (path === "/.well-known/oauth-authorization-server/api/auth") return named("oauth_metadata", await oauthMetadata(request));
+    if (path === "/.well-known/openid-configuration/api/auth") return named("openid_metadata", await openidMetadata(request));
     if (path.startsWith("/api/auth/")) return named("auth", await auth.handler(request));
     if (hqAuth && path.startsWith("/api/hq-auth/")) return named("hq_auth", await hqAuth(request));
 
@@ -103,6 +110,14 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     const invalid = (problem: z.ZodError) => json({ error: "Check the fields.", errors: z.flattenError(problem).fieldErrors }, 400);
 
     if (path === "/v1/me" && method === "GET") return named("me", json({ user: { id: me.id, name: me.name, email: me.email, image: me.image ?? null } }));
+
+    if (path === "/v1/connections" && method === "GET") return named("connection.list", json({ connections: await connections.list(db, me.id) }));
+    if (path === "/v1/connections/remove" && method === "POST") {
+      const parsed = await body(z.object({ client_id: z.string().min(1).max(500) }));
+      if (!parsed.success) return named("connection.remove", invalid(parsed.error));
+      await connections.remove(db, me.id, parsed.data.client_id);
+      return named("connection.remove", json({ ok: true }));
+    }
 
     if (path === "/v1/booking/page") {
       if (method === "GET") return named("page.read", json({ page: await bookings.getPage(db, me.id) }));

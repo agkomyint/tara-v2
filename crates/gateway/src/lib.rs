@@ -5,9 +5,10 @@ mod bedrock;
 mod call;
 mod chat;
 mod config;
-mod embed;
+pub mod embed;
 mod health;
 mod image;
+mod nvidia;
 mod record;
 mod request;
 mod route;
@@ -63,7 +64,12 @@ pub struct Gateway {
     providers: HashMap<String, Provider>,
     health: health::Health,
     inflight: Arc<Mutex<HashMap<Uuid, usize>>>,
+    /// When each provider address was last opened ahead of a call (`warm`).
+    warmed: Mutex<HashMap<String, std::time::Instant>>,
 }
+
+/// A connection opened this recently is taken to be still open and is not opened again.
+const WARM_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// One running request of an account; dropping it frees the place.
 struct Slot {
@@ -99,7 +105,30 @@ impl Gateway {
             providers,
             health: Default::default(),
             inflight: Default::default(),
+            warmed: Default::default(),
         }
+    }
+
+    /// Opens a connection to the provider `model` would go to first, so the call that follows finds it open
+    /// instead of paying for TCP and TLS before its first byte. Returns at once; carries no key and spends nothing.
+    pub fn warm(&self, model: &str) {
+        let table = self.table();
+        let Some(base) = table.routes_for(model, "chat").into_iter().find_map(|route| self.provider_for(route)).map(|provider| provider.base.clone()) else {
+            return;
+        };
+        {
+            let mut warmed = self.warmed.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let now = std::time::Instant::now();
+            if warmed.get(&base).is_some_and(|at| now.duration_since(*at) < WARM_FOR) {
+                return;
+            }
+            warmed.insert(base.clone(), now);
+        }
+        let client = self.client.clone();
+        tokio::spawn(async move {
+            // Any answer will do: the provider refuses an unsigned HEAD, and the connection stays in the pool.
+            let _ = client.head(base).timeout(std::time::Duration::from_secs(5)).send().await;
+        });
     }
 
     /// Adds what the file has to the database, then serves from the database. Run when the core starts.
@@ -143,6 +172,18 @@ impl Gateway {
     }
 
     /// Everything that can be used right now: priced, and with a provider that has a key.
+    /// The `search` provider to name: Tara search, or Exa where that is the one set up. `None` when neither is.
+    /// This is decided by what is set up, never by a failure.
+    pub fn search_provider(&self) -> Option<&'static str> {
+        let table = self.table();
+        ["tara", "exa"].into_iter().find(|name| {
+            table
+                .routes_for(&format!("{name}-search"), "search")
+                .iter()
+                .any(|r| self.provider_for(r).is_some())
+        })
+    }
+
     pub fn catalog(&self) -> Vec<Value> {
         let table = self.table();
         let mut seen = Vec::<&str>::new();
@@ -169,7 +210,34 @@ impl Gateway {
             }
             models.push(model);
         }
+        for model in &mut models {
+            if model["kind"] == "chat" {
+                let id = model["id"].as_str().unwrap_or_default().to_owned();
+                model["efforts"] = json!(self.efforts(&id));
+            }
+        }
         models
+    }
+
+    /// The thinking levels a chat may ask of this model: only those every route it may go to honours, so a
+    /// fallback never drops the choice quietly. Empty when the model has no control.
+    pub fn efforts(&self, model: &str) -> Vec<&'static str> {
+        let table = self.table();
+        let routes: Vec<&'static [&'static str]> = table
+            .routes_for(model, "chat")
+            .into_iter()
+            .filter_map(|route| {
+                let provider = self.provider_for(route)?;
+                Some(if provider.api == Api::Bedrock {
+                    bedrock::efforts(&route.upstream_model)
+                } else if route.provider == nvidia::PROVIDER {
+                    nvidia::efforts(&route.upstream_model)
+                } else {
+                    &[]
+                })
+            })
+            .collect();
+        shared_levels(&routes)
     }
 
     /// The models a chat can name.
@@ -207,7 +275,9 @@ async fn list_models(State(gateway): State<Arc<Gateway>>, headers: HeaderMap) ->
 async fn chat_completions(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Bytes) -> Result<Response> {
     let user = gateway.auth.caller(&headers).await?;
     let body: Value = serde_json::from_slice(&body).map_err(|_| bad("The body must be JSON"))?;
-    chat::complete(gateway, user, body, true).await
+    // Taraspace's chat limits its own replies (CHAT_PER_ACCOUNT); the per-account limit is for keys and apps.
+    let limit = user.via != tara_auth::Via::Service;
+    chat::complete(gateway, user, body, limit).await
 }
 
 /// A JSON body, read only once the caller is known, so a stranger cannot make the core hold a large one.
@@ -257,4 +327,24 @@ pub fn router(gateway: Arc<Gateway>) -> Router {
         .route("/v1/search", get(web_search))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(gateway)
+}
+
+/// The thinking levels every one of a model's routes takes, in the first route's order.
+fn shared_levels(routes: &[&'static [&'static str]]) -> Vec<&'static str> {
+    let Some(first) = routes.first() else { return Vec::new() };
+    first.iter().copied().filter(|level| routes.iter().all(|levels| levels.contains(level))).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shared_levels;
+
+    #[test]
+    fn a_level_is_offered_only_when_every_route_takes_it() {
+        assert!(shared_levels(&[]).is_empty());
+        assert_eq!(shared_levels(&[&["none", "low", "high"]]), ["none", "low", "high"]);
+        // A fallback without the control would drop the choice quietly, so nothing is offered.
+        assert!(shared_levels(&[&["low", "high"], &[]]).is_empty());
+        assert_eq!(shared_levels(&[&["none", "low", "high"], &["low", "medium", "high"]]), ["low", "high"]);
+    }
 }

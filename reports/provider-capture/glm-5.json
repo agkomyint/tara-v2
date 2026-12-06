@@ -1,0 +1,155 @@
+{
+  "alias": "glm-5",
+  "provider": "bedrock",
+  "upstream": "zai.glm-5",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Work out 17 * 23, then call save_answer with the result."
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 1024
+    },
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "save_answer",
+            "description": "Save the result",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "status": 200,
+  "header_names": [
+    "connection",
+    "content-type",
+    "date",
+    "transfer-encoding",
+    "x-amzn-requestid"
+  ],
+  "events": [
+    {
+      "type": "messageStart",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHI",
+        "role": "assistant"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": ""
+        },
+        "p": "abcdefghijklmnopqrstuvwxy"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": "I'll calculate 17 * 23 for you.\n\n17 * 23 = 391"
+        },
+        "p": "ab"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 0,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ"
+      }
+    },
+    {
+      "type": "contentBlockStart",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEF",
+        "start": {
+          "toolUse": {
+            "name": "save_answer",
+            "toolUseId": "tooluse_mO8BKEbrk8i4zqFjpz7GWY"
+          }
+        }
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": ""
+          }
+        },
+        "p": "abcdefghijklmnopq"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "{\"answer\": 391}"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEF"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJK"
+      }
+    },
+    {
+      "type": "messageStop",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzAB",
+        "stopReason": "tool_use"
+      }
+    },
+    {
+      "type": "metadata",
+      "payload": {
+        "metrics": {
+          "latencyMs": 803
+        },
+        "p": "abcdef",
+        "usage": {
+          "inputTokens": 174,
+          "outputTokens": 31,
+          "serverToolUsage": {},
+          "totalTokens": 205
+        }
+      }
+    }
+  ],
+  "ms": 1578
+}

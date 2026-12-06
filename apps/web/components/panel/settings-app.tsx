@@ -8,13 +8,13 @@ import { CreditLine } from "@/components/panel/photo-credit";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
-import { DEFAULT_PREFS, ICON_SHAPES, ICON_STYLES, setOrbitPrefs, SIZES, useOrbitPrefs, WALLPAPERS, type OrbitPrefs } from "@/lib/orbit/prefs";
+import { ACCENTS, APP_NAMES, DEFAULT_PREFS, DIMS, ICON_SHAPES, ICON_STYLES, RAIL_SIZES, setOrbitPrefs, SIZES, SPACINGS, useOrbitPrefs, VEILS, WALLPAPERS, type OrbitPrefs } from "@/lib/orbit/prefs";
 import { PICTURE_TYPES, shrink } from "@/lib/pictures";
 
 const SHOWN: AppId[] = ["pictures", "paint", "notes", "settings"];
 
 const thumb = "relative block h-16 w-12 cursor-pointer rounded-xl border border-border bg-background bg-cover bg-center has-checked:ring-2 has-checked:ring-ring has-checked:ring-offset-2 has-checked:ring-offset-background has-focus-visible:ring-2 has-focus-visible:ring-ring";
-const segment = "grid h-8 min-w-9 cursor-pointer place-items-center rounded-md px-2 text-xs text-muted-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring";
+const segment = "relative grid h-8 min-w-9 cursor-pointer place-items-center rounded-md px-2 text-xs text-muted-foreground has-checked:bg-background has-checked:text-foreground has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-ring";
 
 const photoStyle = (photo: string | null) => (photo ? { backgroundImage: `url("${photo}")` } : undefined);
 
@@ -52,13 +52,13 @@ export function SettingsApp() {
     <div className="mx-auto w-full max-w-md space-y-5 p-4">
       {/* What All apps will look like with these choices. */}
       <div aria-hidden="true" className={`relative overflow-hidden rounded-2xl border border-border bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" ? photoStyle(prefs.photo) : undefined}>
-        {prefs.wallpaper === "photo" ? <div className="absolute inset-0 bg-background/65" /> : null}
+        {prefs.wallpaper === "photo" ? <div className={`absolute inset-0 ${VEILS[prefs.dim]}`} /> : null}
         <div className="relative flex justify-evenly px-2 py-6">
           {SHOWN.map((app) => {
             const { name, icon: Icon } = ORBIT_APPS[app];
             return <span key={app} className="flex min-w-0 flex-col items-center gap-1.5">
               <span className={`orbit-icon orbit-icon-${app} grid size-12 place-items-center`}><Icon className="size-6" strokeWidth={1.75} /></span>
-              <span className="max-w-full truncate text-xs">{name}</span>
+              {prefs.names === "shown" ? <span className="max-w-full truncate text-xs">{name}</span> : null}
             </span>;
           })}
         </div>
@@ -90,13 +90,25 @@ export function SettingsApp() {
         />
       </fieldset>
 
+      {prefs.wallpaper === "photo" ? <div className="rounded-2xl border border-border bg-card">
+        <Row label="Photo dimming" name="orbit-dim" options={DIMS} value={prefs.dim} onChoose={(dim) => set({ dim })} show={(_, text) => text} />
+      </div> : null}
+
       <OnlineWallpapers onChoose={(photo, credit) => set({ photo, credit, wallpaper: "photo" })} />
 
       <div className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <Row label="Accent colour" name="orbit-accent" options={ACCENTS} value={prefs.accent} onChoose={(accent) => set({ accent })} show={(id) => <span className={`orbit-swatch-${id} block size-4 rounded-full`} />} />
         <Row label="Icon style" name="orbit-icons" options={ICON_STYLES} value={prefs.icons} onChoose={(icons) => set({ icons })} show={(id) => <span data-orbit-icons={id} data-orbit-icon-size="medium"><span className="orbit-icon orbit-icon-paint block size-5" /></span>} />
         <Row label="Icon shape" name="orbit-shape" options={ICON_SHAPES} value={prefs.shape} onChoose={(shape) => set({ shape })} show={(id) => <span className={`block size-4 border-2 border-current ${id === "circle" ? "rounded-full" : id === "square" ? "rounded-[2px]" : "rounded-md"}`} />} />
         <Row label="Icon size" name="orbit-icon-size" options={SIZES} value={prefs.iconSize} onChoose={(iconSize) => set({ iconSize })} show={(id) => <span className={`block rounded-[27%] bg-current ${id === "small" ? "size-2.5" : id === "large" ? "size-5" : "size-3.5"}`} />} />
         <Row label="Text size" name="orbit-text-size" options={SIZES} value={prefs.textSize} onChoose={(textSize) => set({ textSize })} show={(id) => <span className={id === "small" ? "text-[11px]" : id === "large" ? "text-[19px]" : "text-[15px]"}>A</span>} />
+      </div>
+
+      <div className="divide-y divide-border rounded-2xl border border-border bg-card">
+        <Row label="App names" name="orbit-names" options={APP_NAMES} value={prefs.names} onChoose={(names) => set({ names })} show={(_, text) => text} />
+        <Row label="Spacing" name="orbit-spacing" options={SPACINGS} value={prefs.spacing} onChoose={(spacing) => set({ spacing })} show={(_, text) => text} />
+        {/* Only wide screens have a rail. */}
+        <div className="hidden lg:block"><Row label="Rail" name="orbit-rail" options={RAIL_SIZES} value={prefs.rail} onChoose={(rail) => set({ rail })} show={(_, text) => text} /></div>
       </div>
 
       {problem ? <p role="status" className="text-sm text-muted-foreground">{problem}</p> : null}

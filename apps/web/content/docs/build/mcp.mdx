@@ -1,0 +1,58 @@
+---
+title: MCP
+description: Give any MCP client, such as Claude Code, your TaraSpace apps as tools.
+---
+
+**Tara MCP** lets another agent use your apps: read your calendar, write a note, share a Space. You sign in once in
+the browser and allow it; there is no key to copy.
+
+## Connect
+
+<Steps>
+<Step>
+Open **Settings → MCP** and copy the **Server address**. It ends in `/mcp`.
+</Step>
+<Step>
+Add it to your MCP client as a remote HTTP server. For Claude Code, the page shows the command:
+
+```sh
+claude mcp add --transport http tara https://<your TaraSpace address>/mcp
+```
+</Step>
+<Step>
+In your client, start the sign-in (in Claude Code, run `/mcp` and pick `tara`). A TaraSpace page opens; sign in and
+allow the client.
+</Step>
+</Steps>
+
+**Settings → MCP** lists every client you allowed, with the date. **Remove** cuts one off.
+
+## What is offered
+
+The actions of Spaces, People, Messages, Calendar, Reviews, Gather, Leaderboard and Notes, with the same names,
+inputs and rules as in chat. Servers, the cloud apps (Storage, Databases, Runners, Email, Recommendations) and
+connectors are not offered over MCP.
+
+## Asking first
+
+Actions that need your yes have an extra required input, `confirmed`. A well-behaved agent shows you exactly what it
+will do and sets `confirmed: true` only after you agree. Called without it, the tool answers *"Ask the person first,
+then call again with confirmed set to true"* and does nothing.
+
+## For client authors
+
+| | |
+| --- | --- |
+| Transport | Streamable HTTP, `POST /mcp` |
+| Sign-in | OAuth, scope `tara`; discovery at `/.well-known/oauth-protected-resource/mcp` |
+| Protocol versions | `2025-11-25`, `2025-06-18`, `2025-03-26` (with `initialize`); `2026-07-28` (stateless, `server/discover`) |
+| Origin | Requests from a browser on another site are refused (`403`) |
+
+| Error | Meaning |
+| --- | --- |
+| `401` with `WWW-Authenticate` | Sign in; the header points to the discovery address |
+| `-32601` | No such method |
+| `-32602` | Bad parameters |
+| `-32022` | Unsupported protocol version; `data.supported` lists what is |
+
+A tool that fails still answers normally, with `isError: true` and a sentence saying why.

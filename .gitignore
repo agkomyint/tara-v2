@@ -9,3 +9,6 @@ apps.json
 .data/
 apps/desktop/dist/
 apps/desktop/src-tauri/gen/
+
+# Deploy secrets on the server
+deploy/core.env

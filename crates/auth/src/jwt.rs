@@ -21,6 +21,17 @@ pub struct Claims {
     pub sub: String,
     pub sid: String,
 }
+/// A token another agent holds for a person, issued by the OAuth side of the auth service.
+#[derive(Deserialize)]
+pub struct Delegated {
+    pub sub: String,
+    /// The app it was issued to.
+    pub azp: String,
+    #[serde(default)]
+    pub scope: String,
+    /// Set on a token bound to a proof of possession, which is not checked here, so it is refused.
+    pub cnf: Option<Value>,
+}
 pub struct Jwt {
     jwks_url: Option<String>,
     keys: RwLock<HashMap<String, (Algorithm, DecodingKey)>>,
@@ -89,6 +100,17 @@ impl Jwt {
         true
     }
     pub async fn verify(&self, client: &reqwest::Client, token: &str) -> Option<Claims> {
+        self.decode(client, token, ISSUER, AUDIENCE).await
+    }
+    /// An access token for one resource. Its `typ` keeps it apart from every other token the same keys sign.
+    pub async fn verify_delegated(&self, client: &reqwest::Client, token: &str, issuer: &str, audience: &str) -> Option<Delegated> {
+        if decode_header(token).ok()?.typ.as_deref() != Some("at+jwt") {
+            return None;
+        }
+        let claims: Delegated = self.decode(client, token, issuer, audience).await?;
+        claims.cnf.is_none().then_some(claims)
+    }
+    async fn decode<T: serde::de::DeserializeOwned>(&self, client: &reqwest::Client, token: &str, issuer: &str, audience: &str) -> Option<T> {
         let header = decode_header(token).ok()?;
         let kid = header.kid?;
         let mut found = self.key(&kid);
@@ -101,9 +123,9 @@ impl Jwt {
             return None;
         }
         let mut validation = Validation::new(alg);
-        validation.set_issuer(&[ISSUER]);
-        validation.set_audience(&[AUDIENCE]);
+        validation.set_issuer(&[issuer]);
+        validation.set_audience(&[audience]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
-        decode::<Claims>(token, &key, &validation).ok().map(|d| d.claims)
+        decode::<T>(token, &key, &validation).ok().map(|d| d.claims)
     }
 }

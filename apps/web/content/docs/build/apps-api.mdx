@@ -1,0 +1,53 @@
+---
+title: Apps API
+description: Every Orbit app action over HTTP, with the same rules as everywhere else.
+---
+
+The Apps API is how the terminal and TaraSpace's own clients run app actions. It acts as **you**, so it needs a
+signed-in session; API keys get `403`. To give another agent your apps, use [MCP](/docs/build/mcp) instead.
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /v1/apps?q=words` | Every app, or those matching the words |
+| `GET /v1/apps/{app}` | One app: its actions, each with `description`, `input_schema` and `ask_first` |
+| `POST /v1/apps/{app}/{action}` | Run an action; the body is its inputs as a JSON object |
+
+## Running an action
+
+```http
+POST /v1/apps/notes/write
+Authorization: Bearer <session token>
+Content-Type: application/json
+idempotency-key: weekly-report-2026-49
+
+{"title": "Weekly report", "markdown": "# This week\n…"}
+```
+
+The answer:
+
+```json
+{"result": { "…": "what the action returns" }, "show": { "…": "what to open, if anything changed" }}
+```
+
+`show` is there when the action changed something worth looking at. Clients may open it or ignore it.
+
+## Headers
+
+| Header | Meaning |
+| --- | --- |
+| `tara-confirm: yes` | The person said yes. Needed for actions with `ask_first: true`; without it the answer is `428` |
+| `idempotency-key` | Up to 100 characters. The same key twice does the work once, so retries are safe |
+
+Only send `tara-confirm: yes` after the person has seen exactly what will happen and agreed.
+
+## Errors
+
+| Status | Meaning |
+| --- | --- |
+| `400` | The inputs are not right; the message says why |
+| `403` | Called with an API key |
+| `404` | No such app or action, or the thing is not yours to see |
+| `428` | This action needs the person's yes |
+| `429` | Busy; try again shortly with the same idempotency key |
+
+See [Keys and errors](/docs/build/keys-and-errors) for the error body.

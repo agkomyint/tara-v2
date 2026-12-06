@@ -1,0 +1,30 @@
+# HTTPS for the site (and HQ, below), certificates from Let's Encrypt.
+{
+	email {$ACME_EMAIL}
+}
+
+{$DOMAIN} {
+	encode {
+		zstd
+		gzip
+		# Chat streams must arrive piece by piece, never compressed into one block.
+		match {
+			not header Content-Type text/event-stream*
+		}
+	}
+	reverse_proxy web:3000 {
+		# The visitor's address, set here and never taken from the visitor.
+		header_up X-Tara-IP {remote_host}
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+}
+
+# Staff pages: start with --profile hq, put the address below in place of hq.example.com, and remove the #s.
+# hq.example.com {
+# 	reverse_proxy hq:3000 {
+# 		header_up X-Tara-IP {remote_host}
+# 	}
+# }

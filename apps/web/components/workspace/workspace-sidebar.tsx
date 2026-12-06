@@ -1,18 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, MessageSquarePlus, ShoppingBag, Trophy, Users } from "lucide-react";
+import { ChevronRight, MessageSquarePlus } from "lucide-react";
 
 import { SidebarMark } from "@/components/brand/sidebar-mark";
 import { Button } from "@/components/ui/button";
 import { SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { SearchDialog } from "@/components/workspace/search-dialog";
 import { SessionList } from "@/components/workspace/session-list";
-import { workspaceNav } from "@/lib/workspace-nav";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { ScrollArea } from "@/components/ui/scroll-area";
-
-const icons = { "/gather": Users, "/bag": ShoppingBag, "/leaderboard": Trophy };
 
 export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }: {
   pathname: string;
@@ -36,24 +33,13 @@ export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }:
       <div className="ml-auto flex items-center gap-1">
         {signedIn ? <SearchDialog onNavigate={navigate} /> : null}
         {showNewChat ? <Button nativeButton={false} render={<Link href="/chat" onClick={() => { startNewChat(); navigate(); }} />} variant="ghost" size="sm" title="New session (Ctrl/Cmd+Shift+O)" className="h-9 gap-2 rounded-lg px-3 text-[15px]">
-          <MessageSquarePlus /><span>New session</span>
+          <MessageSquarePlus /><span>New</span>
         </Button> : null}
       </div>
     </SidebarHeader>
     <SidebarContent className="gap-0 px-3 py-2">
-      {signedIn ? <SidebarMenu className="mb-2 gap-0.5 pb-1">
-        {workspaceNav.map(({ href, label }) => {
-          const Icon = icons[href];
-          const active = pathname === href || pathname.startsWith(`${href}/`);
-          return <SidebarMenuItem key={href}>
-            <SidebarMenuButton className="h-9 gap-3 rounded-lg px-3 text-[15px] font-medium" render={<Link href={href} onClick={navigate} aria-current={active ? "page" : undefined} />} isActive={active} tooltip={label}>
-              <Icon className="size-4" /><span>{label}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>;
-        })}
-      </SidebarMenu> : null}
       <nav aria-label="Sessions" className="flex min-h-0 flex-1 flex-col">
-        <ScrollArea className="flex-1" viewportProps={{ className: "overscroll-contain" }}>
+        <ScrollArea className="-mr-3 flex-1" viewportProps={{ className: "overscroll-contain pr-3" }}>
           {signedIn ? <SessionList activeId={activeId} onNavigate={navigate} onDeleted={onDeleted} /> : null}
         </ScrollArea>
       </nav>

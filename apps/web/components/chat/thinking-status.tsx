@@ -2,10 +2,8 @@
 
 import { useEffect, useState } from "react";
 
-const toolName = (name: string) => name.replace("__", ".");
-
 /** Delayed thinking indicator: dots own the wait, language owns the work. */
-export function ThinkingStatus({ tool, active }: { tool?: string | null; active: boolean }) {
+export function ThinkingStatus({ label, active }: { label?: string; active: boolean }) {
   const [show, setShow] = useState(false);
   useEffect(() => {
     if (!active) return;
@@ -16,8 +14,7 @@ export function ThinkingStatus({ tool, active }: { tool?: string | null; active:
       setShow(false);
     };
   }, [active]);
-  if (!active || !show) return null;
-  const label = tool && tool !== "spawn_agent" ? `Using ${toolName(tool)}…` : "Tuning in…";
+  if (!active || !show || !label) return null;
   return <p role="status" className="flex animate-in items-center gap-2 text-sm text-muted-foreground duration-200 fade-in">
     <span aria-hidden="true" className="flex items-center gap-1">
       <span className="tara-ai-dot size-1.5 rounded-full bg-current" />

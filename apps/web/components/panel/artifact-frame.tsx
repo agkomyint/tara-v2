@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { LoaderCircle } from "lucide-react";
 
-import { buildRunnerHtml, RUNNER_ERROR, type ArtifactFiles } from "@/lib/artifacts/runner";
+import { buildRunnerHtml, RUNNER_ERROR, RUNNER_READY, type ArtifactFiles } from "@/lib/artifacts/runner";
 
 const MIC_REQUEST = "tara-artifact-mic";
 const MIC_DATA = "tara-mic-data";
@@ -35,6 +36,10 @@ export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onErro
   const frame = useRef<HTMLIFrameElement>(null);
   const html = useMemo(() => buildRunnerHtml(files), [files]);
   const mic = useRef<MicSession | null>(null);
+  // The frame fetches React and Babel and compiles the files before anything shows: until it says it is up
+  // (or broke), a spinner covers the blank page.
+  const [up, setUp] = useState<string | null>(null);
+  const starting = up !== html;
 
   useEffect(() => {
     const stopMic = () => {
@@ -82,7 +87,8 @@ export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onErro
       // Only trust messages from our own frame.
       if (event.source !== frame.current?.contentWindow) return;
       const data = event.data as { type?: string; message?: unknown; action?: unknown } | null;
-      if (data?.type === RUNNER_ERROR && typeof data.message === "string") onError(data.message);
+      if (data?.type === RUNNER_READY) setUp(html);
+      else if (data?.type === RUNNER_ERROR && typeof data.message === "string") { setUp(html); onError(data.message); }
       else if (data?.type === MIC_REQUEST && data.action === "start") void startMic();
       else if (data?.type === MIC_REQUEST && data.action === "stop") stopMic();
     };
@@ -93,5 +99,13 @@ export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onErro
     };
   }, [onError, html]);
 
-  return <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; microphone" srcDoc={html} className="min-h-0 w-full flex-1 border-0 bg-white" />;
+  return <div className="relative flex min-h-0 flex-1 flex-col">
+    <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; microphone" srcDoc={html} className={`min-h-0 w-full flex-1 border-0 bg-white transition-opacity duration-200 motion-reduce:transition-none ${starting ? "opacity-0" : "opacity-100"}`} />
+    {starting ? <div role="status" className="absolute inset-0 grid place-items-center bg-background">
+      <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
+        <LoaderCircle className="size-6 animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />
+        <span>Starting…</span>
+      </div>
+    </div> : null}
+  </div>;
 }

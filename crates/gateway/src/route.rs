@@ -6,7 +6,7 @@ use axum::body::Body;
 use serde_json::{Value, json};
 use tara_db::{Error, StatusCode, bad};
 
-use crate::{Gateway, bedrock, config::Api, record};
+use crate::{Gateway, bedrock, config::Api, nvidia, record};
 
 /// A streamed answer sends its headers as soon as the provider starts, so a long wait means it is stuck.
 const STREAM_HEADER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -31,11 +31,22 @@ pub async fn send(gateway: &Gateway, mut body: Value, record: &mut record::Gener
         let attempt_started = Instant::now();
         let native = provider.api == Api::Bedrock;
         let request = if native {
-            let converse = bedrock::to_converse(&body).map_err(|message| bad(&message))?;
+            let mut converse = bedrock::to_converse(&body).map_err(|message| bad(&message))?;
+            if let Some(effort) = body["reasoning_effort"].as_str() {
+                bedrock::add_reasoning(&mut converse, &route.upstream_model, effort);
+            }
             gateway
                 .client
                 .post(bedrock::url(&provider.base, &route.upstream_model, streamed))
                 .json(&converse)
+        } else if route.provider == nvidia::PROVIDER {
+            // Its own copy: a fallback to another route still gets the body as the caller sent it.
+            let mut sent = body.clone();
+            nvidia::add_reasoning(&mut sent, &route.upstream_model);
+            gateway
+                .client
+                .post(format!("{}/chat/completions", provider.base.trim_end_matches('/')))
+                .json(&sent)
         } else {
             gateway
                 .client

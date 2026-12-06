@@ -1,6 +1,7 @@
 //! The one wallet. Nothing else writes `core.wallet`, `core.operation` or `core.ledger`.
 //!
-//! Two balances: free weekly credit (spent first, only inside Tara's apps) and paid credit. A spend is held
+//! One balance: credit the person added (and, later, promotions granted as credit). There is no free weekly credit
+//! any more: `FREE_WEEKLY` is 0, and its columns stay until a later release drops them. A spend is held
 //! before the work starts and settled to the real cost afterwards. All amounts are integer units, 1000 = $1.
 #![forbid(unsafe_code)]
 
@@ -9,8 +10,9 @@ use sqlx::{PgPool, Postgres, Row, Transaction};
 use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
-/// Free credit in one 7-day window. The window starts at the first spend.
-pub const FREE_WEEKLY: i64 = 5_000;
+/// Free credit in one 7-day window: none. Kept at 0 so old holds that took free credit still settle; promotions
+/// will be grants of ordinary credit.
+pub const FREE_WEEKLY: i64 = 0;
 /// The largest single movement.
 const MAX_AMOUNT: i64 = 1_000_000_000;
 /// A hold older than this belongs to a request that died. Provider calls time out well before it.

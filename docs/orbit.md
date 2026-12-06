@@ -21,8 +21,8 @@ A session is a workspace. **Built:** each keeps its open tabs, the one shown, an
   so an old session shows today's data. A deleted thing shows as no longer available.
 - Planned: pinned apps in every session; live things (a call) float across sessions; scroll, filters and unsent
   drafts; Tara is told what is open.
-- Gaps: notes live in one browser and the drawing only until the page is left, not on the account. Signed out,
-  nothing is saved. CLI, desktop and mobile have no Orbit.
+- Gaps: the drawing lives only until the page is left, not on the account. Signed out, nothing is saved but one
+  note in that browser. CLI, desktop and mobile have no Orbit.
 
 ## Apps
 
@@ -42,12 +42,13 @@ view holds. A saved view naming an unknown app drops it.
 - An action that needs a yes is refused without `tara-confirm: yes`. `idempotency-key` makes a retry safe.
 - An action opens no window. After a change it answers with `show: {app, id}`; the web and desktop open that in
   Orbit. A narrow screen is not covered. API keys are refused for now.
-- **Headless:** `tara do "…"` starts an ordinary chat on the server and `tara status` reads it. It needs a hosted
-  core to carry on with the person's computer off.
+- **Chaining:** one request can go through several apps in turn, for example search the web, read reviews, then
+  save the report with `write_note`. **Built:** `web_search`, Notes, `open_app` and `close_app` for Tara.
+- **Headless:** `tara do "…"` starts an ordinary chat on the server; `tara status` reads it and
+  `tara status <id> --watch` says each step. It needs a hosted core to carry on with the person's computer off.
 - Not built: a registry for many apps (the list is a line per app in the core), Tara finding apps instead of being
   given every tool, community apps' screens and hosting, `tara open <app>` and web addresses for apps, a Space's
-  web address, notifications, answering an approval from the terminal, allowing an action in advance, closing tabs
-  from chat.
+  web address, notifications, answering an approval from the terminal, allowing an action in advance.
 - Screenshots are only for checking how something looks.
 - Anything that spends, sends, deletes or changes keys needs the person's click.
 - Two kinds: **our apps**, trusted; **community apps**, shut in like artifacts, with no access to a person's data

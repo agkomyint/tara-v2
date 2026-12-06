@@ -1,15 +1,12 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import type { ComponentProps } from "react";
+import { lazy, Suspense, type ComponentProps } from "react";
 import type { StreamdownProps } from "streamdown";
 
 import { cn } from "@/lib/utils";
 
 // Markdown rendering (shiki, mermaid, katex) is heavy, so load it as its own chunk.
-const Streamdown = dynamic(() => import("streamdown").then((module) => module.Streamdown), {
-  loading: () => <div className="h-5 animate-pulse rounded bg-muted" aria-hidden="true" />,
-});
+const Streamdown = lazy(() => import("streamdown").then((module) => ({ default: module.Streamdown })));
 
 export type MessageProps = ComponentProps<"div"> & {
   from: "user" | "assistant";
@@ -60,14 +57,14 @@ export function MessageResponse({
   isStreaming,
   ...props
 }: MessageResponseProps) {
+  const style = cn(
+    "prose prose-sm max-w-none text-sm leading-relaxed dark:prose-invert prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-pre:my-2",
+    className,
+  );
+  // Until the renderer has arrived the words show as they are, never a placeholder in their place.
   return (
-    <Streamdown
-      className={cn(
-        "prose prose-sm max-w-none text-sm leading-relaxed dark:prose-invert prose-p:my-1.5 prose-ul:my-1.5 prose-li:my-0.5 prose-pre:my-2",
-        className,
-      )}
-      isAnimating={isStreaming}
-      {...props}
-    />
+    <Suspense fallback={<div className={cn(style, "whitespace-pre-wrap")}>{props.children}</div>}>
+      <Streamdown className={style} isAnimating={isStreaming} {...props} />
+    </Suspense>
   );
 }

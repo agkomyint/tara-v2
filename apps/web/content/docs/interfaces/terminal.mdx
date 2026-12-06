@@ -1,0 +1,71 @@
+---
+title: Terminal
+description: "The tara command: jobs, app actions, models, search and bookings."
+---
+
+`tara` is TaraSpace in a terminal. It has no chat screen; instead you hand Tara jobs that run on our servers, and
+you run any Orbit app's actions directly.
+
+## Sign in
+
+```sh
+tara login     # prints a link and a code; approve in your browser
+tara whoami    # who is signed in
+tara logout    # sign out on this computer
+```
+
+`tara` talks to the address in `TARA_API_URL`; set it to your TaraSpace address before signing in. Addresses must
+use `https://`, except on your own computer.
+
+## Jobs
+
+```sh
+tara do "what you want" [--model id] [--effort level] [--watch]
+tara status [chat-id] [--watch]
+```
+
+`tara do` starts a job and returns. `--watch` prints each step until the job ends. `tara status` lists your recent
+chats, or shows one in full. A job that needs your yes or has a question shows **needs you**; answer it on the web.
+
+## App actions
+
+```sh
+tara apps                         # every app
+tara apps servers                 # one app's actions and their inputs
+tara apps "share files"           # search apps
+tara spaces create "Photo wall"   # run an action
+```
+
+- `--yes` gives your yes to an action that needs one. Without it, such an action is refused.
+- `--input '{...}'` passes all inputs as JSON.
+- `--key <value>` makes a retry safe: the same key twice does the work once.
+- `--json` prints machine-readable output, errors included.
+
+The CLI learns apps from the server, so new apps work without updating it.
+
+## Models, search and style
+
+```sh
+tara models               # every model, its kind and its price
+tara search "words"       # web search, paid from your credit
+tara style                # your chat style
+tara style ghost          # switch to a preset
+tara style set <setting> <value>
+```
+
+## Bookings
+
+```sh
+tara slots <handle> [minutes]
+tara book <handle> <time> [minutes] [--note "text"]
+tara bookings
+tara cancel <booking-id>
+tara tui                  # bookings with menus
+```
+
+## Good to know
+
+- Text written by other people is cleaned before it is printed.
+- `--` ends the flags: everything after it is plain text.
+
+The full list is in the [CLI reference](/docs/reference/cli).

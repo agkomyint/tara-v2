@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createTaraChat, TaraError, type ChatEvent, type ChatView, type TaraChat } from "@tara/sdk";
+import { createTaraChat, DEFAULT_THREAD_STYLE, TaraError, type ChatEvent, type ChatView, type TaraChat } from "@tara/sdk";
 
 import { createWorkspaceStore, isBusy, isWorking } from "@/stores/workspace-store";
 
@@ -17,7 +17,7 @@ function server() {
       const found = view.turns.find((other) => other.id === turn);
       if (!found) continue;
       found.status = status;
-      if (text) view.messages.push({ id: `${turn}:a`, turn, role: "assistant", text, tools: [] });
+      if (text) view.messages.push({ id: `${turn}:a`, turn, role: "assistant", text, tools: [], at: "" });
     }
     events = [...(text ? [{ type: "text" as const, text }] : []), { type: "end", status, error: null }];
     waiting.splice(0).forEach((resolve) => resolve());
@@ -34,12 +34,14 @@ function server() {
     async send(id, { id: turn, text }) {
       calls.push(`send ${text}`);
       const view = chats.get(id) ?? { id, title: "Hello", messages: [], turns: [] };
-      view.messages.push({ id: `${turn}:q`, turn, role: "user", text, tools: [] });
-      view.turns.push({ id: turn, status: "running", error: null, agents: [], asks: [] });
+      view.messages.push({ id: `${turn}:q`, turn, role: "user", text, tools: [], at: "" });
+      view.turns.push({ id: turn, status: "running", error: null, agents: [], asks: [], model: "m", effort: null, created_at: "", finished_at: null });
       chats.set(id, view);
     },
     orbit: async () => null,
     saveOrbit: async () => {},
+    style: async () => DEFAULT_THREAD_STYLE,
+    saveStyle: async () => DEFAULT_THREAD_STYLE,
     rename: async (_id, title) => void calls.push(`rename ${title}`),
     remove: async (id) => void chats.delete(id),
     async stop(turn) {
@@ -52,6 +54,7 @@ function server() {
         for (const found of view.turns) if (found.id === turn) Object.assign(found, { status: "running", asks: found.asks.map((ask) => ({ ...ask, state: "allowed" })) });
       }
     },
+    call: async (_turn, call) => ({ id: call, name: "look", arguments: "{}" }),
     async *events() {
       await new Promise<void>((resolve) => waiting.push(resolve));
       yield* events;
@@ -239,5 +242,32 @@ describe("pictures", () => {
     expect(await store.getState().send(null, "look", [picture]).sent).toBe("The upload failed. Try again.");
     expect(core.calls).toEqual([]);
     expect(store.getState().sessions).toEqual([]);
+  });
+});
+
+describe("thinking levels", () => {
+  test("a saved level is sent only to a model that takes it", async () => {
+    const { api } = server();
+    const sent: (string | undefined)[] = [];
+    const send = api.send;
+    api.send = async (id, message) => { sent.push(message.effort); await send(id, message); };
+    const store = createWorkspaceStore({
+      api,
+      models: async () => [{ id: "k", owned_by: "x", efforts: ["none", "low", "high"] }, { id: "g", owned_by: "x", efforts: [] }],
+      storage: () => undefined,
+      retryMs: 1,
+    });
+    store.getState().setViewer({ status: "user", user });
+    store.getState().setEffort("high");
+
+    store.getState().setModel("g");
+    await store.getState().send(null, "plain").sent;
+    store.getState().setModel("k");
+    await store.getState().send(null, "think").sent;
+    store.getState().setEffort("minimal");
+    await store.getState().send(null, "not offered").sent;
+
+    expect(sent).toEqual([undefined, "high", undefined]);
+    expect(store.getState().levels).toEqual({ k: ["none", "low", "high"], g: [] });
   });
 });

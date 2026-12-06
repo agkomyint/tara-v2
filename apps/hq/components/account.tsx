@@ -75,7 +75,6 @@ export function AccountPage({ id }: { id: string }) {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat label="Paid credit" value={dollars(account.balance.paid)} />
-        <Stat label="Free credit this week" value={dollars(account.balance.free)} note={`of ${dollars(account.balance.free_limit)}`} />
         <Stat label="API keys in use" value={count(account.api_keys)} />
       </div>
 

@@ -26,6 +26,7 @@ const spaces = {
   ],
 };
 let view: unknown;
+const chatStyle: Record<string, unknown> = {};
 const core = async (input: string, init?: RequestInit) => {
   const { pathname, search } = new URL(input);
   const method = init?.method ?? "GET";
@@ -39,6 +40,10 @@ const core = async (input: string, init?: RequestInit) => {
     { id: "an-embedder", kind: "embedding", pricing: { per: "million", unit: "tokens", input_usd: "0.02", output_usd: "0" } },
     { id: "first-model", kind: "chat", pricing: { per: "million", unit: "tokens", input_usd: "1", output_usd: "2" } },
   ] });
+  if (pathname === "/v1/chat-style") {
+    if (method === "PUT") Object.assign(chatStyle, JSON.parse(String(init?.body)));
+    return Response.json({ style: chatStyle });
+  }
   if (pathname === "/v1/search") return Response.json({ results: [{ title: "Rust[2J", url: "https://rust-lang.org", content: "" }], billed: { requests: 1, millicredits: 5 } });
   if (pathname.endsWith("/turns")) return Response.json({}, { status: 202 });
   return Response.json(view);
@@ -204,6 +209,29 @@ describe("tara cli", () => {
     expect(await run(["status", "c1"], me.context)).toBe(0);
     const report = me.text();
     for (const part of ["Needs you: Photo wall", "Used: create_space", "One thing left.", "set_space_access", "24 hours"]) expect(report).toContain(part);
+
+    // Watching says each step and stops when the person is needed.
+    expect(await run(["status", "--watch", "c1"], me.context)).toBe(0);
+    const watched = me.text();
+    expect(watched).toContain("  · create_space");
+    expect(watched).toContain("Needs you: Photo wall");
+    expect(await run(["status", "--watch"], me.context)).toBe(1);
+  });
+
+  test("keeps the chat style the web uses", async () => {
+    const me = terminal(await browser("styleperson"));
+    expect(await run(["login"], me.context)).toBe(0);
+    expect(await run(["style"], me.context)).toBe(0);
+    expect(me.text()).toContain("Chat style: classic");
+    expect(await run(["style", "ghost"], me.context)).toBe(0);
+    expect(chatStyle).toMatchObject({ tools: "off", reasoning: "off" });
+    expect(await run(["style", "set", "time", "on"], me.context)).toBe(0);
+    expect(asked.at(-1)).toMatchObject({ method: "PUT", path: "/v1/chat-style", body: { time: true } });
+    expect(me.text()).toContain("your own mix");
+    for (const wrong of [["style", "loud"], ["style", "set", "tools", "all"], ["style", "set", "theme", "dark"]]) {
+      expect(await run(wrong, me.context)).toBe(1);
+    }
+    expect(me.text()).toContain("tools can be: details|names|off");
   });
 
   test("lists models with their prices and searches the web", async () => {

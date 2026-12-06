@@ -1,11 +1,15 @@
+import { cookies } from "next/headers";
+
 import { WorkspaceRootScrollLock } from "@/components/workspace/workspace-root-scroll-lock";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 
-export default function Layout({ children }: { children: React.ReactNode }) {
+/** The sidebar opens as it was left, read before the page is drawn so it never slides in on load. */
+export default async function Layout({ children }: { children: React.ReactNode }) {
+  const sidebarOpen = (await cookies()).get("sidebar_state")?.value === "true";
   return (
     <>
       <WorkspaceRootScrollLock />
-      <WorkspaceShell>{children}</WorkspaceShell>
+      <WorkspaceShell sidebarOpen={sidebarOpen}>{children}</WorkspaceShell>
     </>
   );
 }

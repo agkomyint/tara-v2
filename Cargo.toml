@@ -27,6 +27,13 @@ tara-artifacts = { path = "crates/artifacts" }
 tara-auth = { path = "crates/auth" }
 tara-calendar = { path = "crates/calendar" }
 tara-reviews = { path = "crates/reviews" }
+tara-gather = { path = "crates/gather" }
+tara-notes = { path = "crates/notes" }
+tara-code = { path = "crates/code" }
+tara-platform = { path = "crates/platform" }
+tara-connectors = { path = "crates/connectors" }
+tara-secrets = { path = "crates/secrets" }
+tara-leaderboard = { path = "crates/leaderboard" }
 tara-chat = { path = "crates/chat" }
 tara-cloud = { path = "crates/cloud" }
 tara-db = { path = "crates/db" }

@@ -6,6 +6,8 @@
 pub mod account;
 pub mod apps;
 pub mod chat_tools;
+pub mod mcp;
+pub mod meet;
 pub mod observe;
 pub mod tools;
 
@@ -56,12 +58,20 @@ pub fn full_router(
     chat: tara_chat::Chat,
     sandboxes: tara_sandboxes::Sandboxes,
     services: apps::Services,
+    web_origin: String,
 ) -> Router {
     let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
     let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
+    let agents = mcp::router(app.clone(), account.auth.clone(), services.clone(), web_origin);
+    let meet = meet::router(account.auth.clone(), services.gather.clone());
     layered(
         tool_routes(app)
             .merge(actions)
+            .merge(meet)
+            .merge(agents)
+            .merge(services.platform.router())
+            .merge(tara_connectors::router(services.connectors.clone()))
+            .merge(tara_secrets::router(services.secrets.clone()))
             .merge(artifacts)
             .merge(tara_sandboxes::router(sandboxes))
             .merge(tara_spaces::router(services.spaces))

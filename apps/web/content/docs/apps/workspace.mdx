@@ -1,0 +1,59 @@
+---
+title: Workspace apps
+description: Notes, Calendar, Artifacts, Bag and Shop.
+---
+
+## Notes
+
+Your own Markdown pages. Nobody else can read them. Notes is also where Tara puts the result of a longer job, so you
+and any app can read it later.
+
+| Action | What it does |
+| --- | --- |
+| `list` | Your notes |
+| `read` | One note |
+| `write` | A new note (no yes needed: only you read it) |
+| `update` | Change or archive a note, **asks first** |
+
+- Up to 100 new notes a day, 40,000 characters each.
+- Nothing is deleted; archived notes can be brought back.
+- Signed out, one note is kept in that browser. A button moves it to your account when you sign in.
+
+## Calendar
+
+Events with guests, your tasks, and day plans.
+
+| Action | What it does |
+| --- | --- |
+| `list` | Events in a time range |
+| `create` | A new event; guests are invited by handle, **asks first** |
+| `update` | Change, cancel or restore an event (owner only), **asks first** |
+| `answer` | Accept or decline an invitation, **asks first** |
+| `tasks` | Your tasks |
+| `add` | A new task |
+| `update-task` | Change, finish or archive a task |
+| `plan` | Propose a plan for a day; saves nothing |
+| `schedule` | Put tasks on the calendar, all or none, **asks first** |
+
+- An event is seen by its owner and invited guests only. Moving it asks guests again.
+- Cancelled events and archived tasks are kept.
+- Times need a time zone offset, for example `2026-12-08T09:00:00+07:00`.
+- Bookings show on both people's calendars and are changed on the booking page.
+
+## Artifacts
+
+An artifact is a small React app you or Tara make in a chat. Every change is saved as a new version, and you can go
+back to any one. Artifacts run in a sealed frame in your browser that cannot reach your account or your other data.
+They are archived, never deleted.
+
+Artifacts are made and changed in chat or from the Artifacts screen; programs use `createTaraArtifacts` in the
+[SDK](/docs/build/sdk).
+
+## Bag
+
+Your credit balance and the artifacts you saved. To add credit or see what you spent, see
+[Credit](/docs/concepts/credit).
+
+## Shop
+
+Opens the current TaraSpace shop. The shop itself is not built into Orbit yet.

@@ -4,7 +4,9 @@ import { act, listApps, safeJson } from "./actions.ts";
 import { signedApi, type Context } from "./context.ts";
 import { bookingLine, clean, when } from "./format.ts";
 import { start, status } from "./jobs.ts";
+import { local } from "./local.ts";
 import { models, search } from "./models.ts";
+import { style } from "./style.ts";
 import { tui } from "./tui.ts";
 
 export const HELP = `tara <command>
@@ -18,8 +20,13 @@ export const HELP = `tara <command>
   cancel <booking-id>           cancel a booking
   tui                           booking, with menus
 
-  do "what you want" [--model id]   hand Tara a job; it runs on the server, so you can leave
-  status [chat-id]              how your jobs and chats are going
+  do "what you want" [--model id] [--effort level] [--watch]   hand Tara a job; it runs on the server, so you can leave
+  status [chat-id] [--watch]    how your jobs and chats are going; --watch says each step
+  local "task" [--folder path] [--mode ask|edits|yolo]   Tara works in a folder on this computer
+                                ask: every step asks; edits: files are free, commands ask; yolo: nothing asks
+
+  style [name]                  what you see in a chat, here and on the web
+  style set <setting> <value>
 
   models                        every model, its kind and its price
   search "words" [--json]       search the web (paid from your credit)
@@ -111,6 +118,10 @@ async function command(argv: string[], context: Context) {
       return start(rest, context);
     case "status":
       return status(rest, context);
+    case "local":
+      return local(rest, context);
+    case "style":
+      return style(rest, context);
     case "models":
       return models(rest, context);
     case "search":

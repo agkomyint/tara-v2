@@ -1,0 +1,308 @@
+{
+  "alias": "nemotron-3.5-lightning-30b",
+  "provider": "nvidia",
+  "upstream": "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Work out 17 * 23, then call save_answer with the result."
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "save_answer",
+          "description": "Save the result",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "answer"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "status": 200,
+  "header_names": [
+    "access-control-expose-headers",
+    "cache-control",
+    "connection",
+    "content-type",
+    "date",
+    "nvcf-reqid",
+    "nvcf-status",
+    "transfer-encoding",
+    "vary",
+    "x-request-id"
+  ],
+  "events": [
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "reasoning_content": "We"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " need to compute"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " 17"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": "*23"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " = 3"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": "91."
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " Then call save"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": "_answer with answer"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": ":"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " 39"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": "1. Use"
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "reasoning_content": " function."
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "tool_calls": [
+              {
+                "index": 0,
+                "id": "call-f9146506-54fa-447d-943d-dd1579bd6260",
+                "type": "function",
+                "function": {
+                  "name": "save_answer",
+                  "arguments": "{\"answer\": 391}"
+                }
+              }
+            ]
+          },
+          "finish_reason": null,
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {},
+          "finish_reason": "tool_calls",
+          "logprobs": null
+        }
+      ],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk"
+    },
+    {
+      "id": "chatcmpl-f4a8e930-6ca2-4659-afa2-aadb5728e5d8",
+      "choices": [],
+      "created": 1796486221,
+      "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "object": "chat.completion.chunk",
+      "usage": {
+        "prompt_tokens": 282,
+        "completion_tokens": 59,
+        "total_tokens": 341,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 31
+        }
+      }
+    }
+  ],
+  "ms": 1175
+}

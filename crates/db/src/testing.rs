@@ -4,7 +4,7 @@ use sqlx::PgPool;
 
 /// The auth service's own migrations, so the core is tested against the tables it really reads. Each is
 /// applied unless its check already finds it.
-const AUTH_SQL: [(&str, &str); 2] = [
+const AUTH_SQL: [(&str, &str); 3] = [
     (
         "SELECT to_regclass('public.\"user\"') IS NOT NULL",
         include_str!("../../../services/api/drizzle/0000_init.sql"),
@@ -12,6 +12,10 @@ const AUTH_SQL: [(&str, &str); 2] = [
     (
         "SELECT to_regclass('public.hq_session') IS NOT NULL",
         include_str!("../../../services/api/drizzle/0001_hq.sql"),
+    ),
+    (
+        "SELECT to_regclass('public.oauth_consent') IS NOT NULL",
+        include_str!("../../../services/api/drizzle/0002_polite_the_captain.sql"),
     ),
 ];
 
@@ -22,6 +26,12 @@ pub async fn pool() -> Option<PgPool> {
 
 /// A database of the test's own, for tests that run workers: a shared one would hand them each other's work.
 pub async fn fresh_pool() -> Option<PgPool> {
+    // Few each: every test running at once holds its own, and a server allows about a hundred.
+    fresh_pool_of(4).await
+}
+
+/// The same with as many connections as a core copy holds, for load runs.
+pub async fn fresh_pool_of(connections: u32) -> Option<PgPool> {
     let url = url()?;
     let name = format!("tara_test_{}", uuid::Uuid::new_v4().simple());
     let admin = crate::connect(&url, 1).await.expect("test database");
@@ -29,8 +39,7 @@ pub async fn fresh_pool() -> Option<PgPool> {
     admin.close().await;
     let (base, query) = url.split_once('?').map_or((url.as_str(), String::new()), |(b, q)| (b, format!("?{q}")));
     let server = &base[..base.rfind('/').expect("a database name in the url")];
-    // Few each: every test running at once holds its own, and a server allows about a hundred.
-    Some(ready(&format!("{server}/{name}{query}"), 4).await)
+    Some(ready(&format!("{server}/{name}{query}"), connections).await)
 }
 
 fn url() -> Option<String> {

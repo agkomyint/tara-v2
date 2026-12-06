@@ -58,7 +58,7 @@ impl Servers {
                 ..spec(
                     "create_server",
                     "create",
-                    "Rent a server that stays on: a Linux machine with Docker and its own public address, for sites and services that must keep running. (For trying code out, use a sandbox.) It is paid 30 days at a time from added credit, not free credit, renews by itself, and is not refunded if deleted early. Only the person's SSH public key can sign in: ask them for it, never for a private key, and never invent one.",
+                    "Rent a server that stays on: a Linux machine with Docker and its own public address, for sites and services that must keep running. (For trying code out, use a sandbox.) It is paid 30 days at a time from the person's credit, renews by itself, and is not refunded if deleted early. You can sign in yourself with run_on_server, so a key of the person's is optional: pass their SSH public key if they want to sign in too, never ask for a private key, and never invent one.",
                     object(
                         json!({
                             "name": {"type": "string", "maxLength": 40},
@@ -67,7 +67,7 @@ impl Servers {
                             "sshKey": {"type": "string", "description": "The person's public key, such as ssh-ed25519 AAAA..."},
                             "priceUsd": price,
                         }),
-                        &["name", "plan", "image", "sshKey", "priceUsd"],
+                        &["name", "plan", "image", "priceUsd"],
                     ),
                 )
             },
@@ -110,6 +110,23 @@ impl Servers {
                     "delete",
                     "Delete a server and everything on its disk, for good. Nothing of the term is refunded.",
                     object(json!({"serverId": id}), &["serverId"]),
+                )
+            },
+            Spec {
+                repeatable: false,
+                ask_first: true,
+                ..spec(
+                    "run_on_server",
+                    "run",
+                    "Run a shell command on one of the person's running servers over SSH, as its SSH user (sudo works), to set it up, deploy, read logs or check on it. Docker is installed. One command line or a script; non-interactive, so pass -y and similar. Gives the exit code and the end of stdout and stderr. Open a port with set_server_firewall before serving on it.",
+                    object(
+                        json!({
+                            "serverId": id,
+                            "command": {"type": "string", "maxLength": 64000},
+                            "timeoutSeconds": {"type": "integer", "minimum": 5, "maximum": 900, "description": "Default 120."},
+                        }),
+                        &["serverId", "command"],
+                    ),
                 )
             },
             spec(
@@ -169,7 +186,7 @@ impl Servers {
                     name: &input.name,
                     plan: &input.plan,
                     image: &input.image,
-                    ssh_key: &input.ssh_key,
+                    ssh_key: input.ssh_key.as_deref(),
                     price_usd: input.price_usd,
                 };
                 json!(self.create(account, new, once).await?)
@@ -190,6 +207,10 @@ impl Servers {
                 let input: One = parse(arguments)?;
                 self.delete(account, input.server_id).await?;
                 json!({"deleted": input.server_id})
+            }
+            "run_on_server" => {
+                let input: Run = parse(arguments)?;
+                self.exec(account, input.server_id, &input.command, input.timeout_seconds.unwrap_or(120)).await?
             }
             "read_server_firewall" => {
                 let input: One = parse(arguments)?;
@@ -219,7 +240,8 @@ struct Create {
     name: String,
     plan: String,
     image: String,
-    ssh_key: String,
+    #[serde(default)]
+    ssh_key: Option<String>,
     price_usd: f64,
 }
 
@@ -255,4 +277,12 @@ struct One {
 struct Firewall {
     server_id: Uuid,
     rules: Vec<PortRule>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Run {
+    server_id: Uuid,
+    command: String,
+    timeout_seconds: Option<u64>,
 }

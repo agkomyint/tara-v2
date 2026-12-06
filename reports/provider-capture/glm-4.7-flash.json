@@ -1,0 +1,205 @@
+{
+  "alias": "glm-4.7-flash",
+  "provider": "bedrock",
+  "upstream": "zai.glm-4.7-flash",
+  "at": "2026-12-05T15:57:01.041Z",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Work out 17 * 23, then call save_answer with the result."
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 1024
+    },
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "save_answer",
+            "description": "Save the result",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "status": 200,
+  "header_names": [
+    "connection",
+    "content-type",
+    "date",
+    "transfer-encoding",
+    "x-amzn-requestid"
+  ],
+  "events": [
+    {
+      "type": "messageStart",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxy",
+        "role": "assistant"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": ""
+        },
+        "p": "abcdefghijklmnopqrstuvwxyz"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": "To calculate \\(17 \\times 23\\), I'll use the standard multiplication method:\n\n\\[\n\\begin{array}{r}\n\\underline{17}\\\\\n\\times\\;23\\\\ \\hline\n51\\; \\text{(3"
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": " × 17, shifted left)}\\\\\n34\\; \\text{(20 × 17, shifted left)}\\\\ \\hline\n391\n\\end{array}\n\\]\n\nStep-by-step:\n1. Multiply \\(17\\) by \\(3\\"
+        },
+        "p": "abcdefghij"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": "):\n   \\(3 \\times 7 = 21\\) (write 1, carry 2)  \n   \\(3 \\times 1 = 3\\), plus the carried 2 gives \\(5\\)  \n   → \\(51\\).\n\n"
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": "2. Multiply \\(17\\) by \\(20\\) (or \\(2\\)):\n   \\(2 \\times 7 ="
+        },
+        "p": "abcdefghijklmnopqrs"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": " 14\\) (write 4, carry 1)  \n   \\(2 \\times 1 = 2\\), plus the carried 1 gives \\(3\\)  \n   → \\(34\\), but shifted one place left, i"
+        },
+        "p": "abcdefghijk"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": ".e., \\(340\\).\n\n3. Add them together:\n   \\[\n   51 + 340 = 391\n   \\]\n\nSo, \\(17 \\times 23 = 391\\)."
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 0,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHI"
+      }
+    },
+    {
+      "type": "contentBlockStart",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY",
+        "start": {
+          "toolUse": {
+            "name": "save_answer",
+            "toolUseId": "tooluse_RpR4LvFdJ84MbmppPiR3M3"
+          }
+        }
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": ""
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVW"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "{\"answer\": 391}"
+          }
+        },
+        "p": "abcdefg"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0"
+      }
+    },
+    {
+      "type": "messageStop",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEF",
+        "stopReason": "tool_use"
+      }
+    },
+    {
+      "type": "metadata",
+      "payload": {
+        "metrics": {
+          "latencyMs": 1787
+        },
+        "p": "abcdefghijklmnopqrstuvw",
+        "usage": {
+          "inputTokens": 174,
+          "outputTokens": 280,
+          "serverToolUsage": {},
+          "totalTokens": 454
+        }
+      }
+    }
+  ],
+  "ms": 2537
+}

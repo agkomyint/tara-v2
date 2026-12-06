@@ -35,7 +35,7 @@ describe("Calendar", () => {
     expect([changesCalendar("add_task"), changesCalendar("plan_day"), changesCalendar("list_calendar")]).toEqual([true, false, false]);
     const store = createPanelStore(() => undefined, () => undefined);
     store.getState().launch("notes");
-    store.getState().calendarChanged();
+    store.getState().appChanged("calendar");
     expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "calendar"], changed: 1 });
     store.getState().reveal({ app: "calendar", id: "" }, true);
     expect(store.getState()).toMatchObject({ active: "calendar", open: true });

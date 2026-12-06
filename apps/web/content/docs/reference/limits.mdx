@@ -1,0 +1,57 @@
+---
+title: Limits
+description: Every limit in TaraSpace, in one place.
+---
+
+## Chat
+
+| Limit | Value |
+| --- | --- |
+| Replies and helpers running at once, per account | 16 (the rest wait their turn) |
+| Replies at once inside one chat | 1, in order |
+| Steps in one reply | 30 |
+| Helpers (subagents) one reply can start | 50, one level deep |
+| Questions and approvals in one reply | 10 |
+| Time to answer a question or approval | 24 hours |
+
+## Apps
+
+| App | Limit | Value |
+| --- | --- | --- |
+| Notes | New notes a day | 100 |
+| Notes | Characters in one note | 40,000 |
+| Messages | New conversations a day | 20 |
+| Messages | Messages a minute | 30 |
+| Messages | Reports from different people, in 30 days, that pause sending | 3 |
+| Reviews | Posts a day | 20 |
+| Reviews | Reports a day | 30 |
+| Reviews | Reports from different people that hide a review | 3 |
+| Gather | People in a call | 4 |
+| Gather | Time for both to say yes to a match | 30 seconds |
+| Spaces | Spaces per person | 50 |
+| Spaces | One file | 20 MB |
+| Spaces | Files in one Space | 5,000 |
+| Spaces | Storage across all your Spaces | 200 MB |
+| Spaces | Invited people per Space | 500 |
+| Servers | Term | 30 days, paid in advance |
+| Servers | When you can renew early | The last 7 days of a term |
+| Servers | Time after an unpaid term before deletion | 3 days |
+| Servers | One command run by Tara | Up to 15 minutes |
+
+## Sandboxes
+
+| Limit | Value |
+| --- | --- |
+| CPU | 2 |
+| Memory | 512 MB |
+| Lifetime | 60 to 3,600 seconds (default 300) |
+| One command | 170 seconds |
+| One file | 5 MB |
+| Running at once | See `GET /v1/sandboxes/info` |
+
+## API
+
+| Limit | Value |
+| --- | --- |
+| Idempotency key | 100 characters |
+| API keys pay with | Added credit only |

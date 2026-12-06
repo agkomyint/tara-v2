@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "defaultPreset": "classic",
+  "fields": [
+    {"key": "userStyle", "group": "Look", "label": "Your messages", "values": [{"value": "pill", "label": "Solid pill"}, {"value": "plain", "label": "Plain text"}, {"value": "wash", "label": "Soft wash"}, {"value": "rail", "label": "Agent rail"}, {"value": "bar", "label": "Accent bar"}]},
+    {"key": "textSize", "group": "Look", "label": "Text size", "values": [{"value": "s", "label": "Small"}, {"value": "m", "label": "Medium"}, {"value": "l", "label": "Large"}], "screensOnly": true},
+    {"key": "spacing", "group": "Look", "label": "Spacing", "values": [{"value": "compact", "label": "Compact"}, {"value": "normal", "label": "Normal"}, {"value": "roomy", "label": "Roomy"}], "screensOnly": true},
+    {"key": "width", "group": "Look", "label": "Column", "values": [{"value": "normal", "label": "Normal"}, {"value": "wide", "label": "Wide"}], "screensOnly": true},
+    {"key": "live", "group": "While Tara works", "label": "As it happens", "values": [{"value": "thinking", "label": "Thinking, steps and words"}, {"value": "words", "label": "Steps and words"}, {"value": "folded", "label": "Thinking folded"}, {"value": "done", "label": "Finished reply only"}]},
+    {"key": "reasoning", "group": "What Tara did", "label": "Reasoning", "values": [{"value": "open", "label": "Open"}, {"value": "collapsed", "label": "Folded"}, {"value": "off", "label": "Hidden"}]},
+    {"key": "tools", "group": "What Tara did", "label": "Tool calls", "values": [{"value": "details", "label": "With details"}, {"value": "names", "label": "Names only"}, {"value": "off", "label": "Hidden"}]},
+    {"key": "agents", "group": "What Tara did", "label": "Subagents", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}]},
+    {"key": "model", "group": "Under each reply", "label": "Model", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}]},
+    {"key": "time", "group": "Under each reply", "label": "Time", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}]},
+    {"key": "stats", "group": "Under each reply", "label": "Seconds and tokens", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}]},
+    {"key": "copy", "group": "Under each reply", "label": "Copy button", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}], "screensOnly": true},
+    {"key": "speak", "group": "Under each reply", "label": "Read aloud button", "values": [{"value": true, "label": "Shown"}, {"value": false, "label": "Hidden"}], "screensOnly": true}
+  ],
+  "presets": [
+    {"id": "classic", "label": "Classic", "note": "The default", "style": {"userStyle": "pill", "textSize": "m", "spacing": "normal", "width": "normal", "live": "thinking", "reasoning": "collapsed", "tools": "names", "agents": true, "model": false, "time": false, "stats": false, "copy": true, "speak": true}},
+    {"id": "ghost", "label": "Ghost", "note": "Words only", "style": {"userStyle": "plain", "textSize": "m", "spacing": "compact", "width": "normal", "live": "words", "reasoning": "off", "tools": "off", "agents": false, "model": false, "time": false, "stats": false, "copy": true, "speak": false}},
+    {"id": "calm", "label": "Calm", "note": "Minimalist", "style": {"userStyle": "wash", "textSize": "m", "spacing": "roomy", "width": "normal", "live": "folded", "reasoning": "collapsed", "tools": "names", "agents": true, "model": false, "time": false, "stats": false, "copy": true, "speak": true}},
+    {"id": "operator", "label": "Operator", "note": "Full detail", "style": {"userStyle": "rail", "textSize": "m", "spacing": "normal", "width": "wide", "live": "thinking", "reasoning": "open", "tools": "details", "agents": true, "model": true, "time": true, "stats": true, "copy": true, "speak": true}},
+    {"id": "terminal", "label": "Terminal", "note": "Small and tight", "style": {"userStyle": "bar", "textSize": "s", "spacing": "compact", "width": "normal", "live": "words", "reasoning": "collapsed", "tools": "names", "agents": true, "model": true, "time": false, "stats": false, "copy": true, "speak": false}}
+  ]
+}

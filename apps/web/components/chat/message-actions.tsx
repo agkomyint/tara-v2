@@ -7,10 +7,10 @@ import { Button } from "@/components/ui/button";
 import { speakText, speechSupported, stopSpeech } from "@/lib/speech";
 
 /** Copy + read aloud for one assistant reply. Shown under the message. */
-export function MessageActions({ text }: { text: string }) {
+export function MessageActions({ text, copy: withCopy = true, speak = true }: { text: string; copy?: boolean; speak?: boolean }) {
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const canSpeak = speechSupported();
+  const canSpeak = speak && speechSupported();
   useEffect(() => () => stopSpeech(), []);
   if (!text.trim()) return null;
 
@@ -38,9 +38,9 @@ export function MessageActions({ text }: { text: string }) {
   };
 
   return <div className="flex items-center gap-1">
-    <Button type="button" variant="ghost" size="icon-sm" className="h-7 min-w-7 rounded-md text-muted-foreground hover:text-foreground" aria-label="Copy message" title="Copy message" onClick={copy}>
+    {withCopy ? <Button type="button" variant="ghost" size="icon-sm" className="h-7 min-w-7 rounded-md text-muted-foreground hover:text-foreground" aria-label="Copy message" title="Copy message" onClick={copy}>
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-    </Button>
+    </Button> : null}
     {canSpeak ? <Button type="button" variant="ghost" size="icon-sm" className="h-7 min-w-7 rounded-md text-muted-foreground hover:text-foreground" aria-label={speaking ? "Stop reading aloud" : "Read aloud"} title={speaking ? "Stop reading aloud" : "Read aloud"} onClick={toggleSpeech}>
       {speaking ? <Square aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
     </Button> : null}

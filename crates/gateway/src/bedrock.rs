@@ -86,7 +86,19 @@ fn user_blocks(content: &Value) -> Result<Vec<Value>, String> {
     }
 }
 
-/// OpenAI chat request -> Converse request.
+/// Explicit prompt caching (`cachePoint`) is only sent where the model documents it on
+/// Converse. Claude takes checkpoints in `system`, `tools` and `messages`; Kimi K3's explicit
+/// caching lives on the OpenAI-compatible APIs, not Converse (Converse stays on best-effort
+/// implicit caching, which already reports cache reads), and Nova/GLM document no explicit
+/// form. An unsupported checkpoint risks a 400 the router will not retry, so when in doubt
+/// nothing is sent.
+fn explicit_cache(upstream_model: &str) -> bool {
+    let id = upstream_model.to_ascii_lowercase();
+    id.contains("anthropic") || id.contains("claude")
+}
+
+/// OpenAI chat request -> Converse request. The stable prefix (`tools`, then `system`) stays
+/// first so implicit caches keep hitting; explicit checkpoints are added only where supported.
 pub fn to_converse(body: &Value) -> Result<Value, String> {
     let mut system = vec![];
     let mut messages: Vec<(String, Vec<Value>)> = vec![];
@@ -128,6 +140,9 @@ pub fn to_converse(body: &Value) -> Result<Value, String> {
         messages.into_iter().map(|(role, content)| json!({"role":role,"content":content})).collect(),
     );
     if !system.is_empty() {
+        if explicit_cache(body["model"].as_str().unwrap_or("")) {
+            system.push(json!({"cachePoint": {"type": "default"}}));
+        }
         out.insert("system".into(), json!(system));
     }
     let mut config = Map::new();
@@ -156,7 +171,7 @@ pub fn to_converse(body: &Value) -> Result<Value, String> {
     if let Some(tools) = body["tools"].as_array().filter(|t| !t.is_empty())
         && choice != "none"
     {
-        let specs: Vec<Value> = tools
+        let mut specs: Vec<Value> = tools
             .iter()
             .map(|t| {
                 let f = &t["function"];
@@ -167,6 +182,9 @@ pub fn to_converse(body: &Value) -> Result<Value, String> {
                 json!({"toolSpec": spec})
             })
             .collect();
+        if explicit_cache(body["model"].as_str().unwrap_or("")) {
+            specs.push(json!({"cachePoint": {"type": "default"}}));
+        }
         let mut cfg = json!({"tools": specs});
         if choice == "required" {
             cfg["toolChoice"] = json!({"any":{}});
@@ -176,6 +194,39 @@ pub fn to_converse(body: &Value) -> Result<Value, String> {
         out.insert("toolConfig".into(), cfg);
     }
     Ok(Value::Object(out))
+}
+
+/// The thinking levels a chat offers for this model: each one the model was measured to treat differently.
+/// Empty when it has no documented control; the switch is then not shown. Kimi K3 (2026-12): `none` stops
+/// thinking, `low` thinks a little, `medium` and above think a lot; `xhigh` and `max` were not told apart from `high`, so they are not offered.
+/// Nova 2 takes `low` and `medium` (see below).
+pub fn efforts(upstream_model: &str) -> &'static [&'static str] {
+    if upstream_model.contains("amazon.nova-2") {
+        &["low", "medium"]
+    } else if upstream_model.contains("moonshotai.kimi-k3") {
+        &["none", "low", "medium", "high"]
+    } else {
+        &[]
+    }
+}
+
+/// Turns `reasoning_effort` into what the model takes. Only models whose AWS documentation names a control get
+/// one; the others reason, or not, on their own. Converse does not check these fields, so none is guessed.
+pub fn add_reasoning(converse: &mut Value, upstream_model: &str, effort: &str) {
+    let fields = if upstream_model.contains("amazon.nova-2") {
+        // `high` refuses `maxTokens`, which is what keeps a call within the credit held for it.
+        let effort = match effort {
+            "low" => "low",
+            "medium" | "high" | "xhigh" | "max" => "medium",
+            _ => return,
+        };
+        json!({"reasoningConfig": {"type": "enabled", "maxReasoningEffort": effort}})
+    } else if upstream_model.contains("moonshotai.kimi-k3") {
+        json!({"reasoning_effort": if effort == "minimal" { "low" } else { effort }})
+    } else {
+        return;
+    };
+    converse["additionalModelRequestFields"] = fields;
 }
 
 fn finish_reason(stop: &str) -> &'static str {
@@ -215,10 +266,13 @@ fn tool_arguments(input: &Value) -> String {
 /// Converse response -> OpenAI chat completion.
 pub fn from_converse(resp: &Value, model: &str) -> Value {
     let mut text = String::new();
+    let mut reasoning = String::new();
     let mut calls = vec![];
     for block in resp.pointer("/output/message/content").and_then(Value::as_array).into_iter().flatten() {
         if let Some(t) = block["text"].as_str() {
             text.push_str(t);
+        } else if let Some(t) = block.pointer("/reasoningContent/reasoningText/text").and_then(Value::as_str) {
+            reasoning.push_str(t);
         } else if let Some(tool) = block.get("toolUse") {
             calls.push(json!({"id":tool["toolUseId"],"type":"function",
                 "function":{"name":tool["name"],"arguments":tool_arguments(&tool["input"])}}));
@@ -227,6 +281,9 @@ pub fn from_converse(resp: &Value, model: &str) -> Value {
     let mut message = json!({"role":"assistant","content": if text.is_empty() && !calls.is_empty() { Value::Null } else { json!(text) }});
     if !calls.is_empty() {
         message["tool_calls"] = json!(calls);
+    }
+    if !reasoning.is_empty() {
+        message["reasoning_content"] = json!(reasoning);
     }
     json!({
         "id": format!("chatcmpl-{}", uuid::Uuid::new_v4()),
@@ -376,16 +433,32 @@ impl StreamTranslator {
                 let d = &e.payload["delta"];
                 if let Some(t) = d["text"].as_str() {
                     vec![self.delta(json!({"content":t}), Value::Null)]
+                } else if let Some(t) = d.pointer("/reasoningContent/text").and_then(Value::as_str) {
+                    vec![self.delta(json!({"reasoning_content":t}), Value::Null)]
                 } else if let (Some(input), Some(index)) = (d.pointer("/toolUse/input").and_then(Value::as_str), self.tool_for_block.get(&block)) {
                     vec![self.delta(json!({"tool_calls":[{"index":index,"function":{"arguments":input}}]}), Value::Null)]
+                } else if d.get("toolUse").is_none() {
+                    // A kind of piece we do not translate (a signature, a citation): kept as it came.
+                    vec![self.delta(json!({"bedrock": [d]}), Value::Null)]
                 } else {
                     vec![]
                 }
             }
-            "messageStop" => vec![self.delta(json!({}), json!(finish_reason(e.payload["stopReason"].as_str().unwrap_or("end_turn"))))],
+            "messageStop" => {
+                let reason = e.payload["stopReason"].as_str().unwrap_or("end_turn");
+                let mut chunk = json!([{"index":0,"delta":{},"finish_reason":finish_reason(reason)}]);
+                // Bedrock's own word for it, which says more than ours.
+                chunk[0]["stop_reason"] = json!(reason);
+                vec![self.frame(chunk, None)]
+            }
             "metadata" => {
                 self.done = true;
-                vec![self.frame(json!([]), Some(usage(&e.payload["usage"]))), "data: [DONE]\n\n".into()]
+                let mut chunk = json!({"id":self.id,"object":"chat.completion.chunk","created":self.created,"model":self.model,
+                    "choices":[],"usage":usage(&e.payload["usage"]),"provider_usage":e.payload["usage"]});
+                if let Some(metrics) = e.payload.get("metrics") {
+                    chunk["metrics"] = metrics.clone();
+                }
+                vec![format!("data: {chunk}\n\n"), "data: [DONE]\n\n".into()]
             }
             _ => vec![],
         }
@@ -541,6 +614,28 @@ mod tests {
         assert_eq!(m[2]["content"][1]["text"], "thanks");
     }
 
+    /// Explicit checkpoints go after the stable prefix, and only where documented: Claude on
+    /// Converse. Kimi's explicit caching is an OpenAI-API shape, so Converse must not send it
+    /// (a provider 400 there is not retried); Nova and GLM stay implicit.
+    #[test]
+    fn cache_points_are_sent_only_where_converse_supports_them() {
+        let body = |model: &str| {
+            json!({"model": model, "messages": [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}],
+                "tools": [{"type": "function", "function": {"name": "w", "parameters": {"type": "object"}}}]})
+        };
+        let claude = to_converse(&body("global.anthropic.claude-haiku-4-5-20251001-v1:0")).unwrap();
+        assert_eq!(claude["system"].as_array().unwrap().last(), Some(&json!({"cachePoint": {"type": "default"}})));
+        assert_eq!(
+            claude["toolConfig"]["tools"].as_array().unwrap().last(),
+            Some(&json!({"cachePoint": {"type": "default"}}))
+        );
+        for model in ["global.moonshotai.kimi-k3", "moonshotai.kimi-k2.5", "global.amazon.nova-2-lite-v1:0", "zai.glm-5"] {
+            let out = to_converse(&body(model)).unwrap();
+            assert!(out["system"].as_array().unwrap().iter().all(|b| b.get("cachePoint").is_none()), "{model}");
+            assert!(out["toolConfig"]["tools"].as_array().unwrap().iter().all(|b| b.get("cachePoint").is_none()), "{model}");
+        }
+    }
+
     #[test]
     fn refuses_image_urls_and_unknown_roles() {
         let url = json!({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"https://a.com/x.png"}}]}]});
@@ -609,6 +704,72 @@ mod tests {
         assert!(joined.contains("\"finish_reason\":\"tool_calls\""));
         assert!(joined.contains("\"prompt_tokens\":7"));
         assert_eq!(joined.matches("[DONE]").count(), 1);
+    }
+
+    #[test]
+    fn reasoning_is_passed_on_whole_and_streamed() {
+        let resp = json!({"output":{"message":{"role":"assistant","content":[
+            {"reasoningContent":{"reasoningText":{"text":"First, ","signature":"s"}}},{"text":"hi"}]}},
+            "stopReason":"end_turn","usage":{"inputTokens":1,"outputTokens":2,"totalTokens":3}});
+        let message = &from_converse(&resp, "m")["choices"][0]["message"];
+        assert_eq!((&message["reasoning_content"], &message["content"]), (&json!("First, "), &json!("hi")));
+
+        let mut t = StreamTranslator::new("m");
+        let frames = t.event(Event {
+            kind: "contentBlockDelta".into(),
+            exception: false,
+            payload: json!({"contentBlockIndex":0,"delta":{"reasoningContent":{"text":"First, "}}}),
+        });
+        assert!(frames[0].contains("\"reasoning_content\":\"First, \""));
+    }
+
+    #[test]
+    fn what_bedrock_says_beyond_the_reply_is_passed_on() {
+        let mut t = StreamTranslator::new("m");
+        let mut said = |kind: &str, payload: Value| {
+            t.event(Event {
+                kind: kind.into(),
+                exception: false,
+                payload,
+            })
+            .join("")
+        };
+        let piece = said("contentBlockDelta", json!({"delta":{"reasoningContent":{"signature":"s"}}}));
+        assert!(piece.contains("\"bedrock\":[{\"reasoningContent\":{\"signature\":\"s\"}}]"));
+        assert!(said("messageStop", json!({"stopReason":"guardrail_intervened"})).contains("\"stop_reason\":\"guardrail_intervened\""));
+        let end = said(
+            "metadata",
+            json!({"metrics":{"latencyMs":9},"usage":{"inputTokens":1,"outputTokens":2,"totalTokens":3}}),
+        );
+        assert!(end.contains("\"metrics\":{\"latencyMs\":9}") && end.contains("\"inputTokens\":1"));
+    }
+
+    #[test]
+    fn reasoning_effort_is_sent_only_in_a_documented_form() {
+        let fields = |model: &str, effort: &str| {
+            let mut converse = json!({});
+            add_reasoning(&mut converse, model, effort);
+            converse["additionalModelRequestFields"].clone()
+        };
+        let nova = |effort: &str| json!({"reasoningConfig":{"type":"enabled","maxReasoningEffort":effort}});
+        assert_eq!(fields("global.amazon.nova-2-lite-v1:0", "low"), nova("low"));
+        assert_eq!(fields("global.amazon.nova-2-lite-v1:0", "max"), nova("medium"));
+        assert_eq!(fields("global.amazon.nova-2-lite-v1:0", "none"), Value::Null);
+        assert_eq!(fields("global.moonshotai.kimi-k3", "max"), json!({"reasoning_effort":"max"}));
+        assert_eq!(fields("global.moonshotai.kimi-k3", "minimal"), json!({"reasoning_effort":"low"}));
+        assert_eq!(fields("zai.glm-5", "high"), Value::Null);
+    }
+
+    #[test]
+    fn every_offered_effort_reaches_the_model() {
+        for model in ["global.amazon.nova-2-lite-v1:0", "global.moonshotai.kimi-k3"] {
+            for effort in efforts(model) {
+                let mut converse = json!({});
+                add_reasoning(&mut converse, model, effort);
+                assert!(!converse["additionalModelRequestFields"].is_null(), "{model} {effort}");
+            }
+        }
+        assert!(efforts("zai.glm-5").is_empty() && efforts("moonshotai.kimi-k2.5").is_empty());
     }
 
     #[test]

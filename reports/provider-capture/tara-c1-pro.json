@@ -1,0 +1,324 @@
+{
+  "alias": "tara-c1-pro",
+  "provider": "modal_tara_c1_pro",
+  "upstream": "tara-c1-pro",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "model": "tara-c1-pro",
+    "stream": true,
+    "stream_options": {
+      "include_usage": true
+    },
+    "max_tokens": 1024,
+    "messages": [
+      {
+        "role": "user",
+        "content": "Work out 17 * 23, then call save_answer with the result."
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "save_answer",
+          "description": "Save the result",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "answer"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "status": 200,
+  "header_names": [
+    "alt-svc",
+    "content-type",
+    "date",
+    "modal-function-call-id",
+    "transfer-encoding",
+    "vary"
+  ],
+  "events": [
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "role": "assistant",
+            "content": "",
+            "reasoning": "1"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "7"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": " *"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": " "
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "2"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "3"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": " ="
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": " "
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "3"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "9"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "1"
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "reasoning": "."
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {
+            "content": "",
+            "tool_calls": [
+              {
+                "id": "VUqxkZtBIjExsvbhHWnjlZXUVWU9Cguf",
+                "index": 0,
+                "type": "function",
+                "function": {
+                  "name": "save_answer",
+                  "arguments": "{\"answer\":391}"
+                }
+              }
+            ]
+          },
+          "finish_reason": null
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [
+        {
+          "index": 0,
+          "delta": {},
+          "finish_reason": "tool_calls"
+        }
+      ]
+    },
+    {
+      "id": "chatcmpl-639",
+      "object": "chat.completion.chunk",
+      "created": 1796486372,
+      "model": "tara-c1-pro",
+      "system_fingerprint": "fp_ollama",
+      "choices": [],
+      "usage": {
+        "prompt_tokens": 569,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "completion_tokens": 44,
+        "total_tokens": 613
+      },
+      "timings": {
+        "prompt_n": 569,
+        "prompt_ms": 57783,
+        "prompt_per_token_ms": 101.5518453427065,
+        "prompt_per_second": 9.847186888877351,
+        "predicted_n": 44,
+        "predicted_ms": 10967,
+        "predicted_per_token_ms": 249.25,
+        "predicted_per_second": 4.012036108324975
+      }
+    }
+  ],
+  "ms": 162463
+}

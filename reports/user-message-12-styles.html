@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>User message — 12 styles</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0b0d; color: #f2f0eb; font: 14px/1.55 -apple-system, "Segoe UI", Inter, sans-serif; }
+  .page { max-width: 1240px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .sub { color: #a8a29e; margin: 0 0 20px; max-width: 70ch; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+  .opt { background: #131316; border: 1px solid #2a2a30; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .opt header { padding: 10px 14px; border-bottom: 1px solid #26262c; }
+  .opt header b { display: block; font-size: 13.5px; }
+  .opt header span { color: #a8a29e; font-size: 11.5px; }
+  .chat { padding: 16px 14px; flex: 1; }
+  .row { display: flex; margin: 10px 0; }
+  .right { justify-content: flex-end; }
+  .left { justify-content: flex-start; }
+  .assistant { color: #e8e4de; max-width: 92%; font-size: 13.5px; }
+  .actions { display: flex; gap: 6px; margin-top: 6px; justify-content: flex-end; }
+  .actions.left { justify-content: flex-start; }
+  .chip { font-size: 10.5px; border: 1px solid #34343c; color: #b9b6b0; border-radius: 7px; padding: 2px 7px; white-space: nowrap; }
+  .umeta { font-size: 10.5px; color: #8e8b86; }
+  .note { background: #101014; border-top: 1px solid #26262c; padding: 9px 14px; font-size: 11.5px; color: #a8a29e; }
+  /* 1 solid */
+  .s1 { background: #7c6cf0; color: #fff; padding: 8px 14px; border-radius: 12px; max-width: 85%; }
+  /* 2 plain */
+  .s2 { color: #f2f0eb; font-weight: 600; font-size: 15px; text-align: right; max-width: 85%; padding: 4px 0; }
+  /* 3 outline */
+  .s3 { border: 1px solid #3d3d47; color: #f2f0eb; padding: 7px 13px; border-radius: 12px; max-width: 85%; }
+  /* 4 label */
+  .s4who { font-size: 10.5px; color: #8e8b86; text-align: right; letter-spacing: .06em; margin-bottom: 2px; }
+  .s4 { color: #f2f0eb; text-align: right; max-width: 85%; }
+  /* 5 bar */
+  .s5 { color: #f2f0eb; max-width: 85%; text-align: right; padding-right: 10px; border-right: 3px solid #7c6cf0; }
+  /* 6 wash */
+  .s6 { background: rgba(255,255,255,.07); color: #f2f0eb; padding: 8px 13px; border-radius: 10px; max-width: 85%; }
+  /* 7 avatar */
+  .s7 { display: flex; gap: 8px; align-items: flex-start; max-width: 88%; }
+  .s7 .av { width: 24px; height: 24px; border-radius: 50%; background: #7c6cf0; color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .s7 .tx { color: #f2f0eb; padding-top: 2px; }
+  /* 8 time */
+  .s8 .tx { color: #f2f0eb; text-align: right; font-weight: 500; }
+  .s8 .tm { font-size: 10.5px; color: #8e8b86; text-align: right; margin-top: 2px; }
+  /* 9 underline */
+  .s9 { color: #f2f0eb; text-align: right; max-width: 85%; padding-bottom: 5px; border-bottom: 2px solid #7c6cf0; }
+  /* 10 card */
+  .s10 { border: 1px solid #33333b; background: #1a1a1f; border-radius: 10px; max-width: 88%; width: 100%; }
+  .s10 .hd { display: flex; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #2a2a30; font-size: 11px; color: #a8a29e; }
+  .s10 .bd { padding: 8px 12px; color: #f2f0eb; }
+  /* 11 gradient edge */
+  .s11 { max-width: 85%; padding: 8px 14px; border-radius: 12px; color: #f2f0eb; background: linear-gradient(#1c1c22,#1c1c22) padding-box, linear-gradient(135deg,#7c6cf0,#f0a272) border-box; border: 1.5px solid transparent; }
+  /* 12 inline */
+  .s12 { color: #f2f0eb; max-width: 90%; }
+  .s12 b { color: #7c6cf0; font-weight: 700; }
+  /* coding agents: spine, markers, labels, bands — never boxes */
+  .ca-rail { border-left: 3px solid #7c6cf0; padding: 2px 0 2px 12px; color: #d8d4ce; max-width: 88%; }
+  .ca-chips { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+  .ca-chip { font-size: 10.5px; background: rgba(255,255,255,.09); border-radius: 6px; padding: 2px 8px; color: #c9c4bd; font-family: ui-monospace, monospace; }
+  .ca-gprompt { background: #26262c; border-radius: 10px; padding: 8px 12px; max-width: 88%; color: #e8e4de; }
+  .ca-gt { color: #8e8b86; margin-right: 8px; font-family: ui-monospace, monospace; }
+  .ca-lab { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; margin-bottom: 2px; }
+  .ca-lab-you { color: #7c6cf0; }
+  .ca-lab-claude { color: #f0a272; }
+  .ca-lab-tx { color: #f2f0eb; margin-bottom: 10px; }
+  .ca-band { background: rgba(124,108,240,.13); margin: 0 -14px; padding: 10px 14px; color: #f2f0eb; text-align: right; }
+  .ca-term { font-family: ui-monospace, SFMono-Regular, monospace; color: #e8e4de; font-size: 13px; }
+  .ca-term .ca-gt { color: #7c6cf0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Your messages — 12 styles</h1>
+  <p class="sub">Every card shows the same user line plus one assistant reply, with the <b>copy + read-aloud</b> actions where they'd live. Pick the ones to bake into <b>Settings → Appearance → Message style</b> (single-choice radio, Opencode-style, saved per device).</p>
+  <div class="grid">
+    <div class="opt"><header><b>1 · Solid pill (today)</b><span>Purple fill, heaviest</span></header><div class="chat"><div class="row right"><div class="s1">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Max pop, max weight. Baseline to compare against.</div></div>
+    <div class="opt"><header><b>2 · Plain right text</b><span>No box, semibold, right-aligned</span></header><div class="chat"><div class="row right"><div class="s2">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Lightest. Position alone says “you”.</div></div>
+    <div class="opt"><header><b>3 · Outline pill</b><span>Shape kept, fill removed</span></header><div class="chat"><div class="row right"><div class="s3">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Familiar bubble habit, half the weight.</div></div>
+    <div class="opt"><header><b>4 · YOU label + plain</b><span>Explicit ownership</span></header><div class="chat"><div class="row right"><div><div class="s4who">YOU</div><div class="s4">can u see what orbis are there?</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Clearest who-said-what, extra line per message.</div></div>
+    <div class="opt"><header><b>5 · Accent bar</b><span>Plain text, purple edge on the right</span></header><div class="chat"><div class="row right"><div class="s5">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Ownership without a box. Bar follows accent color.</div></div>
+    <div class="opt"><header><b>6 · Soft wash</b><span>Translucent gray, no brand color</span></header><div class="chat"><div class="row right"><div class="s6">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Calm, ChatGPT-like. Never fights the accent.</div></div>
+    <div class="opt"><header><b>7 · Avatar row</b><span>Small “Y” dot + text, left-weighted</span></header><div class="chat"><div class="row right"><div class="s7"><div class="av">Y</div><div class="tx">can u see what orbis are there?</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Human feel. Costs 24px + gap per message.</div></div>
+    <div class="opt"><header><b>8 · With timestamp</b><span>Text + tiny time below</span></header><div class="chat"><div class="row right"><div class="s8"><div class="tx">can u see what orbis are there?</div><div class="tm">3:41 AM</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Actions merge into the meta line. Needs stored timestamps.</div></div>
+    <div class="opt"><header><b>9 · Underline accent</b><span>Text with purple underline</span></header><div class="chat"><div class="row right"><div class="s9">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Editorial. Weak on multi-line messages.</div></div>
+    <div class="opt"><header><b>10 · Mini card log</b><span>Header (You · time) + body</span></header><div class="chat"><div class="row right"><div class="s10"><div class="hd"><span>You</span><span>3:41 AM · ⧉ · ♪</span></div><div class="bd">can u see what orbis are there?</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div></div><div class="note">Most structured. Heaviest vertical cost.</div></div>
+    <div class="opt"><header><b>11 · Gradient edge</b><span>Dark pill, gradient border</span></header><div class="chat"><div class="row right"><div class="s11">can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Premium feel, still a box. Trendy risk.</div></div>
+    <div class="opt"><header><b>12 · Inline “You:”</b><span>Log line, wraps naturally</span></header><div class="chat"><div class="row right"><div class="s12"><b>You:</b> can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Densest. Great for long threads, least “designed”.</div></div>
+  </div>
+  <h1 style="margin-top:28px">How coding agents do it — adapted to left / right</h1>
+  <p class="sub">OpenCode, Claude Code and friends skip boxes: colored spine, <b>&gt;</b> markers, labels, background bands. Below, each pattern is adapted so the <b>user stays right, Tara stays left</b> — unlike terminals, which run everything full-width.</p>
+  <div class="grid">
+    <div class="opt"><header><b>13 · OpenCode rail (right side)</b><span>Thick accent rail, muted text, file chip</span></header><div class="chat"><div class="row right"><div style="max-width:88%; text-align:right"><div class="ca-chips" style="justify-content:flex-end"><span class="ca-chip">@src/chat.ts</span></div><div class="ca-rail" style="border-left:none; border-right:3px solid #7c6cf0; padding:2px 12px 2px 0; text-align:right">can u see what orbis are there?</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">OpenCode TUI uses a ┃ spine + bg shading, zero boxes. Mirrored here so the rail hugs your side.</div></div>
+    <div class="opt"><header><b>14 · Claude “&gt;” prompt</b><span>Dim marker + gray bubble, still on the right</span></header><div class="chat"><div class="row right"><div class="ca-gprompt"><span class="ca-gt">&gt;</span>can u see what orbis are there?</div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Claude Code transcript style: gray bubble with a dim &gt; gutter. Kept right so sides still read.</div></div>
+    <div class="opt"><header><b>15 · Labeled pair</b><span>Colored YOU / TARA labels, sides kept</span></header><div class="chat"><div class="row right"><div style="text-align:right"><div class="ca-lab ca-lab-you">YOU</div><div class="ca-lab-tx">can u see what orbis are there?</div></div></div><div class="row left"><div><div class="ca-lab ca-lab-claude">TARA</div><div class="ca-lab-tx">Yes — open Orbit on the right.</div></div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Claude Code themes label speakers (briefLabelYou). Labels + sides = scannable scrollback.</div></div>
+    <div class="opt"><header><b>16 · Background band</b><span>Full-bleed tint behind your row only</span></header><div class="chat"><div class="ca-band">can u see what orbis are there?</div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Claude Code's userMessageBackground token. Band spans full width, text stays right.</div></div>
+    <div class="opt"><header><b>17 · Terminal prompt</b><span>Monospace ❯ for you, ⏺ for Tara</span></header><div class="chat"><div class="row right"><div class="ca-term"><span class="ca-gt">❯</span> can u see what orbis are there?</div></div><div class="row left"><div class="ca-term"><span style="color:#f0a272">⏺</span> Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">Terminal-native markers. Sides preserved; mono font signals “command”.</div></div>
+    <div class="opt"><header><b>18 · Context chips + plain</b><span>Composer-style @files above plain text</span></header><div class="chat"><div class="row right"><div style="max-width:88%"><div class="ca-chips" style="justify-content:flex-end"><span class="ca-chip">@models.ts</span><span class="ca-chip">Tara · default</span></div><div class="s2">can u see what orbis are there?</div></div></div><div class="row left"><div class="assistant">Yes — open Orbit on the right.</div></div><div class="actions left"><span class="chip">⧉ copy</span><span class="chip">♪ read</span></div></div><div class="note">OpenCode attaches files/agents as chips in the prompt. Chips ride right with your text.</div></div>
+  </div>
+  <p class="sub" style="margin-top:16px">Bake plan (Opencode-style): new <b>Message style</b> radio group in Appearance with a live preview, one stored key (e.g. <b>messageStyle</b>), default = today’s solid pill so nothing changes until the user picks. Assistant stays plain in all 12; ⧉/♪ actions ride with the assistant reply or the meta line depending on the style.</p>
+</div>
+</body>
+</html>

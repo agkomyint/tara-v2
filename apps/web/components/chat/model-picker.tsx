@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { groupByMaker, listModels, type Model } from "@/lib/chat/models";
 import { useWorkspaceStore } from "@/stores/workspace-store";
+import { EFFORTS, effortFor } from "@/lib/chat/efforts";
+import type { ChatEffort } from "@tara/sdk";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 /** Models matching the search, in maker-then-id order; flat keeps keyboard order. */
@@ -24,6 +26,9 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
   const signedIn = useWorkspaceStore((state) => state.viewer.status === "user");
   const model = useWorkspaceStore((state) => state.model);
   const setModel = useWorkspaceStore((state) => state.setModel);
+  const savedEffort = useWorkspaceStore((state) => state.effort);
+  const setEffort = useWorkspaceStore((state) => state.setEffort);
+  const setLevels = useWorkspaceStore((state) => state.setLevels);
   const [models, setModels] = useState<Model[]>([]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -38,6 +43,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
     listModels(undefined, controller.signal).then(
       (list) => {
         setModels(list);
+        setLevels(list);
         // A saved choice that is no longer served gives way to the first model.
         const saved = useWorkspaceStore.getState().model;
         if (list[0] && !list.some((other) => other.id === saved)) setModel(list[0].id);
@@ -45,7 +51,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
       () => {},
     );
     return () => controller.abort();
-  }, [signedIn, setModel]);
+  }, [signedIn, setModel, setLevels]);
 
   // A click or tap anywhere else closes the menu.
   useEffect(() => {
@@ -66,7 +72,14 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
     setOpen(true);
   };
   const close = () => { setOpen(false); button.current?.focus(); };
-  const choose = (id: string) => { setModel(id); close(); };
+  const choose = (id: string) => {
+    const levels = models.find((option) => option.id === id)?.efforts;
+    // The saved effort carries over only where the new model takes it; otherwise Auto.
+    setEffort(effortFor(savedEffort, levels));
+    setModel(id);
+    close();
+  };
+  const chooseEffort = (id: string, effort: ChatEffort | undefined) => { setModel(id); setEffort(effort); close(); };
   const keys = (event: KeyboardEvent) => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close(); return; }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -90,7 +103,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
       className="inline-flex h-8 max-w-[46vw] items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-accent/60 aria-expanded:text-foreground sm:max-w-[220px]"
     >
       <span className="truncate font-medium text-foreground/90">{model}</span>
-      {current?.owned_by ? <span className="shrink-0 truncate text-[11px] text-muted-foreground">· {current.owned_by}</span> : null}
+      {current?.owned_by ? <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground @lg:inline">· {current.owned_by}</span> : null}
       <ChevronDown className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
     {open ? <div className="absolute right-0 bottom-full z-50 mb-1.5 flex max-h-[min(18rem,50dvh)] w-[min(15rem,calc(100vw-3rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg animate-in fade-in slide-in-from-bottom-1 duration-150">
@@ -113,6 +126,8 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
         {flat.length === 0 ? <p className="px-3 py-5 text-center text-sm text-muted-foreground">No model matches.</p> : null}
         {flat.map((option, index) => {
           const selected = option.id === model;
+          const effective = option.id === model ? effortFor(savedEffort, option.efforts) : undefined;
+          const levels = EFFORTS.filter((choice) => choice.value === undefined || option.efforts?.includes(choice.value as ChatEffort));
           return <div
             key={option.id}
             id={`${listId}-${option.id}`}
@@ -121,11 +136,26 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
             ref={(node) => { if (node && index === active) node.scrollIntoView({ block: "nearest" }); }}
             onPointerMove={() => { if (index !== active) setActive(index); }}
             onClick={() => choose(option.id)}
-            className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] leading-tight ${index === active ? "bg-muted text-foreground" : ""}`}
+            className={`min-h-9 cursor-pointer rounded-lg px-2 py-1.5 text-[13px] leading-tight ${index === active ? "bg-muted text-foreground" : ""}`}
           >
-            <span className="min-w-0 flex-1 truncate font-medium">{option.id}</span>
-            <span className="max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground">{option.owned_by}</span>
-            {selected ? <Check className="size-3.5 shrink-0 text-accent" aria-hidden="true" /> : null}
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium">{option.id}</span>
+              <span className="max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground">{option.owned_by}</span>
+              {selected ? <Check className="size-3.5 shrink-0 text-accent" aria-hidden="true" /> : null}
+            </span>
+            {index === active && option.efforts?.length ? <span className="mt-1 flex flex-wrap gap-1" onClick={(event) => event.stopPropagation()}>
+              {levels.map((choice) => {
+                const on = effective === choice.value;
+                return <button
+                  key={choice.label}
+                  type="button"
+                  title={choice.hint}
+                  aria-pressed={on}
+                  onClick={(event) => { event.stopPropagation(); chooseEffort(option.id, choice.value); }}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] leading-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-accent/60 bg-accent/15 font-medium text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground"}`}
+                >{choice.label}</button>;
+              })}
+            </span> : null}
           </div>;
         })}
       </ScrollArea>

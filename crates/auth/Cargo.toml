@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 axum.workspace = true
+aes-gcm = "0.10"
 jsonwebtoken.workspace = true
 reqwest.workspace = true
 serde.workspace = true

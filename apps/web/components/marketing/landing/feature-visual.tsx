@@ -1,21 +1,38 @@
-import { ArrowUpRight, Check, FileText, QrCode, ShoppingBag, Star } from "lucide-react";
+import { CalendarDays, Check, FileText, LayoutGrid, MessageSquarePlus, NotebookPen, ShoppingBag, Star } from "lucide-react";
 
-type FeatureVisualProps = { kind: "spaces" | "review" | "shop" };
+type FeatureVisualProps = { kind: "orbit" | "review" | "shop" };
 
 /** Illustrative product moments, with no interactive controls or live data. */
 export function FeatureVisual({ kind }: FeatureVisualProps) {
   return (
-    <figure className="group relative mb-7 flex h-52 flex-col items-center justify-center gap-1 overflow-hidden sm:mb-0 lg:mb-7" aria-label={kind === "spaces" ? "Scan a Space and ask a question" : kind === "review" ? "A message to Tara becomes a review" : "A digital product is added to a shopping bag"}>
+    <figure className="group relative mb-7 flex h-52 flex-col items-center justify-center gap-1 overflow-hidden sm:mb-0 lg:mb-7" aria-label={kind === "orbit" ? "Tara opens Calendar in Orbit, beside the chat" : kind === "review" ? "A message to Tara becomes a review" : "A digital product is added to a shopping bag"}>
       <div aria-hidden="true" className="relative h-44 w-64 text-sm">
-        {kind === "spaces" && <>
-          <div className="absolute left-3 top-2 -rotate-6 rounded-2xl bg-card p-5 shadow-sm transition-transform duration-500 group-hover:rotate-0 motion-reduce:transition-none">
-            <QrCode className="size-20 text-foreground/80" strokeWidth={1.2} />
-            <p className="mt-2 text-center text-[11px] text-muted-foreground">Open a Space</p>
+        {kind === "orbit" && <>
+          <div className="absolute left-0 top-3 w-32 -rotate-6 rounded-2xl bg-card p-3 shadow-sm transition-transform duration-500 group-hover:rotate-0 motion-reduce:transition-none">
+            <p className="ml-auto w-fit rounded-lg bg-muted px-2 py-1 text-[11px] text-foreground">Plan my week</p>
+            <p className="mt-2 text-[11px] leading-4 text-muted-foreground">Two meetings added. Opened Calendar.</p>
           </div>
-          <div className="absolute right-0 top-16 w-40 rounded-xl border border-border bg-background p-3 shadow-sm transition-transform duration-500 group-hover:-translate-y-2 motion-reduce:transition-none">
-            <p className="flex items-center justify-between text-xs font-medium">Corner Bakery <ArrowUpRight className="size-3 text-accent" /></p>
-            <p className="mt-3 rounded-lg bg-muted px-2 py-1.5 text-[11px] text-muted-foreground">When do you open?</p>
-            <p className="mt-2 text-[11px] text-foreground">Every morning at 6.</p>
+          <div className="absolute right-0 top-9 flex h-36 w-48 overflow-hidden rounded-xl border border-border bg-background shadow-sm transition-transform duration-500 group-hover:-translate-y-2 motion-reduce:transition-none">
+            <div className="flex w-9 flex-col items-center gap-2 border-r border-border py-2">
+              <LayoutGrid className="mb-1 size-3.5 text-muted-foreground" strokeWidth={1.6} />
+              <span className="relative grid size-6 place-items-center rounded-md bg-muted before:absolute before:-left-1.5 before:h-4 before:w-0.5 before:rounded-full before:bg-accent">
+                <CalendarDays className="size-3.5 text-foreground" strokeWidth={1.6} />
+              </span>
+              <span className="grid size-6 place-items-center rounded-md">
+                <NotebookPen className="size-3.5 text-muted-foreground" strokeWidth={1.6} />
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between px-2.5 py-2">
+                <p className="text-xs font-medium">Calendar</p>
+                <span className="flex items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[9px] text-accent-foreground"><MessageSquarePlus className="size-2.5" />Add to chat</span>
+              </div>
+              <div className="px-2.5">
+                <p className="text-[10px] text-muted-foreground">Monday</p>
+                <p className="mt-1.5 rounded-md border-l-2 border-accent bg-muted px-2 py-1 text-[10px]">10:00 Design review</p>
+                <p className="mt-1.5 rounded-md border-l-2 border-accent bg-muted px-2 py-1 text-[10px]">14:30 Call with Anna</p>
+              </div>
+            </div>
           </div>
         </>}
         {kind === "review" && <>

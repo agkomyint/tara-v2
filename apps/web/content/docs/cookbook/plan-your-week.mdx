@@ -1,0 +1,21 @@
+---
+title: Plan your week
+description: Turn a list of tasks into calendar time, after one yes.
+---
+
+Ask in a chat:
+
+> Add these tasks: finish the budget (2 hours), call the landlord (15 minutes), gym three times (1 hour each). Then
+> plan them into my mornings this week, around my events.
+
+What happens:
+
+1. Tara adds the tasks with Calendar's `add` action. Tasks are yours alone, so this needs no yes.
+2. It reads your events and proposes a plan with `plan`. Nothing is saved yet.
+3. It asks to `schedule` the plan. You see every block; say yes and all of them are saved, or none.
+
+Moving an event that has guests asks them again. To change a single block later, ask Tara or edit it in the Calendar
+app.
+
+From a terminal, the same request works with `tara do "…" --watch`. When Tara asks for the yes, the job shows
+**needs you**: answer it on the web.

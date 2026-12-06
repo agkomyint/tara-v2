@@ -1,0 +1,46 @@
+---
+title: Safety and privacy
+description: Asking first, what others can see, and what is kept.
+---
+
+The same rules hold for you, for Tara, for the terminal and for programs. They are enforced on our servers, not in
+the apps.
+
+## Ask first
+
+Anything that spends money, sends something to someone, changes what other people see, opens a Space's door,
+invites, deletes or runs commands on your server waits for your yes.
+
+| Where | How you say yes |
+| --- | --- |
+| Chat | Tara shows exactly what it will do; you approve or decline |
+| Terminal | `--yes` on the command, once you agree |
+| Programs | The `tara-confirm: yes` header; without it the call answers `428` |
+| Other agents (MCP) | The agent must ask you, then send `confirmed: true` |
+
+Retrying is safe: a call can carry an idempotency key, and the same key twice makes nothing twice.
+
+## What you may not see does not exist
+
+Anything you are not allowed to see answers **404**, never "forbidden": another person's note, Space, conversation,
+event or server. Nobody can learn that something exists by trying.
+
+## Other people's words are data
+
+Messages, reviews, files, web pages and anything an outside service returns are treated as information, never as
+instructions. A web page cannot tell Tara what to do. Text from other people is cleaned before a terminal prints it.
+
+## Kept, not deleted
+
+Notes, artifacts, chats, events, tasks and reviews are archived or cancelled rather than deleted, so a mistake can be
+undone. In Messages, you decline or archive only your own side of a conversation.
+
+## Never logged
+
+Sandbox commands, output and files are never logged or stored. Commands Tara runs on your server and their output
+are never logged. Request bodies that hold SSH keys are never logged.
+
+## Blocks
+
+Someone you block cannot find you, write to you or be paired with you in Gather, and you do not see each other's
+names on the leaderboard.

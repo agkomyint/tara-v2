@@ -1,0 +1,55 @@
+---
+title: Spaces
+description: Places that hold files and pages behind a door you control.
+---
+
+A **Space** holds files and pages you can share: a photo wall, a shop's menu, a club's documents. Every Space has a
+**door** that decides who may come in.
+
+## Doors
+
+| Door | Who can get in |
+| --- | --- |
+| `private` | You only (the default for a new Space) |
+| `link` | Anyone with the share link, and people you invited |
+| `members` | People you invited, by email |
+| `public` | Anyone, signed in or not, and it is listed in Explore |
+
+Someone the door does not let in gets **404**: they cannot tell the Space exists.
+
+## Uploads
+
+Uploads from others are off until you turn them on. Only invited people can ever be allowed to upload. You choose
+whether their uploads are seen by you only or by everyone, and whether each one waits for your approval.
+
+## Actions
+
+| Action | What it does |
+| --- | --- |
+| `list` | Your Spaces |
+| `create` | A new Space (it starts private) |
+| `read` | A Space's text, settings, buttons, invited people and newest files |
+| `update` | Change its name, summary, welcome text or buttons |
+| `access` | Change the door, uploads and invitations, **asks first** |
+| `write-page` | Write a Markdown page, such as a menu or opening hours |
+
+Looking works signed out where the door allows. Changing anything needs a signed-in session; API keys cannot change
+Spaces.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Spaces per person | 50 |
+| One file | 20 MB |
+| Files in one Space | 5,000 |
+| Storage across all your Spaces, visitors' uploads included | 200 MB |
+| Invited people per Space | 500 |
+| Buttons per Space | 6 |
+
+Files are stored privately and are only ever served through TaraSpace, following the door.
+
+## Not yet
+
+A Space has no web address of its own yet; it opens in the Spaces app in Orbit. Spaces are not in the terminal or the
+desktop app beyond `tara spaces <action>`.

@@ -80,9 +80,9 @@ pub fn answer(id: Uuid, payload: Value) -> Response {
 pub async fn open(gateway: Arc<Gateway>, user: &User, model: &str, held: i64) -> Result<Meter> {
     let slot = gateway.slot(user.id)?;
     let id = Uuid::new_v4();
-    // The same rule as chat: free weekly credit is for people in Tara's apps, API keys spend paid credit.
+    // There is no free credit any more (tara_wallet::FREE_WEEKLY is 0); `use_free` only names where the call came from.
     let (source, use_free) = match user.via {
-        Via::Session => ("app", true),
+        Via::Session | Via::Service => ("app", true),
         Via::Key => ("api", false),
     };
     let operation = tara_wallet::hold(&gateway.db, user.id, &format!("ai:{id}"), "ai", held.max(1), use_free).await?;

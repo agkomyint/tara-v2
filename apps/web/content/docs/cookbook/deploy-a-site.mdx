@@ -1,0 +1,50 @@
+---
+title: Put a site online
+description: Rent a server and have Tara deploy a site on it, one yes at a time.
+---
+
+**You need:** added credit for one 30-day term. Servers cannot be paid with anything else.
+
+Ask in a chat:
+
+> Put a simple "coming soon" page for my bakery online. Use the smallest server.
+
+What happens, step by step:
+
+<Steps>
+<Step>
+**Plans.** Tara reads `plans` and tells you the size and the price for 30 days.
+</Step>
+<Step>
+**Rent.** Tara asks to `create` the server, naming the price. Say yes and the term is paid from added credit. If the
+server is never made, you are refunded.
+</Step>
+<Step>
+**Open the port.** Tara asks to `set-firewall`: port 22 stays open for sign-in, and port 80 (and 443) open for the
+site.
+</Step>
+<Step>
+**Deploy.** Tara asks to `run` the commands that write the page and start a web server in Docker. You see each command
+before it runs. Commands and output are never logged.
+</Step>
+<Step>
+**Check.** Tara gives you the server's public address to open.
+</Step>
+</Steps>
+
+## Afterwards
+
+- The server renews itself every 30 days from added credit. Turn that off with `auto-renew` (asks first).
+- If a term ends unpaid, the server stops; 3 days later it is deleted with its disk.
+- Deleting early refunds nothing.
+- To sign in yourself, give Tara your SSH **public** key when the server is created. Never share a private key.
+
+## From a terminal
+
+```sh
+tara servers plans
+tara servers list
+```
+
+Changes need `--yes` once you agree with what they do, for example
+`tara servers power --input '{"serverId": "<id>", "action": "reboot"}' --yes`.

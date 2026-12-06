@@ -1,15 +1,12 @@
-/** The workspace's places not rebuilt in v2 yet, in sidebar order. A rebuilt one is an Orbit app instead. */
-export const workspaceNav = [
-  { href: "/gather", label: "Gather" },
-  { href: "/bag", label: "Bag" },
-  { href: "/leaderboard", label: "Leaderboard" },
-] as const;
-
-/** Pages that say "not moved yet": the sidebar's, plus ones the site already links to. */
+/**
+ * Addresses that say "not moved yet": what the site already links to. The sidebar holds sessions only; features are
+ * Orbit apps.
+ */
 export const notMovedPages: readonly { href: string; label: string }[] = [
-  ...workspaceNav,
+  { href: "/bag", label: "Bag" },
   { href: "/calendar", label: "Calendar" },
   { href: "/reviews", label: "Reviews" },
+  { href: "/leaderboard", label: "Leaderboard" },
   { href: "/messages", label: "Messages" },
   { href: "/spaces", label: "Spaces" },
   { href: "/bag/store", label: "Shop" },

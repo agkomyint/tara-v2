@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { parseView } from "@/lib/orbit/apps";
 import { changesReviews, lines, stars } from "@/lib/reviews/client";
-import { notMovedPages, workspaceNav } from "@/lib/workspace-nav";
+import { notMovedPages } from "@/lib/workspace-nav";
 import { createPanelStore } from "@/stores/panel-store";
 
 describe("Reviews", () => {
@@ -15,7 +15,7 @@ describe("Reviews", () => {
     expect([changesReviews("post_review"), changesReviews("report_review"), changesReviews("search_reviews")]).toEqual([true, true, false]);
     const store = createPanelStore(() => undefined, () => undefined);
     store.getState().launch("notes");
-    store.getState().reviewsChanged();
+    store.getState().appChanged("reviews");
     expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "reviews"], changed: 1 });
     store.getState().reveal({ app: "reviews", id: "food-sakura" }, true);
     expect(store.getState()).toMatchObject({ active: "reviews", item: "food-sakura", open: true });
@@ -26,8 +26,7 @@ describe("Reviews", () => {
     expect(parseView({ item: "x".repeat(121) }).item).toBeNull();
   });
 
-  test("it is an Orbit app now, not a sidebar place, and its old address still answers", () => {
-    expect(workspaceNav.map((entry) => entry.href as string)).not.toContain("/reviews");
+  test("its old address still answers", () => {
     expect(notMovedPages.map((entry) => entry.href)).toContain("/reviews");
   });
 });

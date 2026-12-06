@@ -1,7 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Images, DoorOpen, Mail, NotebookPen, Settings, SquareTerminal, Star, type LucideIcon } from "lucide-react";
+import { AtSign, Bot, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, KeyRound, GitBranch, Images, DoorOpen, LifeBuoy, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
-export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "spaces" | "bag" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise";
+export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets";
 
 export type OrbitApp = {
   name: string;
@@ -9,22 +10,52 @@ export type OrbitApp = {
   icon: LucideIcon;
   /** Signed out it only shows the way to sign in. */
   needsAccount: boolean;
+  /** Where it sits in All apps. */
+  group: AppGroup;
 };
 
+/** All apps, in the order its groups are shown. */
+export const APP_GROUPS = [["everyday", "Everyday"], ["people", "People"], ["cloud", "Cloud"], ["tara", "Tara"], ["more", "More"]] as const;
+export type AppGroup = (typeof APP_GROUPS)[number][0];
+
+/** What the Dock holds until the person pins their own. */
+export const DEFAULT_DOCK: readonly AppId[] = ["notes", "calendar", "artifacts", "messages", "spaces", "pictures"];
+/** The most a Dock holds, so it never becomes the wall of icons it replaces. */
+export const DOCK_MAX = 12;
+
 export const ORBIT_APPS: Record<AppId, OrbitApp> = {
-  artifacts: { name: "Artifacts", note: "Small apps Tara makes for you", icon: Blocks, needsAccount: true },
-  messages: { name: "Messages", note: "Write to other members", icon: Mail, needsAccount: true },
-  calendar: { name: "Calendar", note: "Events, invitations and tasks", icon: CalendarDays, needsAccount: true },
-  reviews: { name: "Reviews", note: "What members think of places and things", icon: Star, needsAccount: true },
-  spaces: { name: "Spaces", note: "Places to hold things and share them", icon: DoorOpen, needsAccount: false },
-  bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack, needsAccount: true },
-  pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images, needsAccount: false },
-  paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush, needsAccount: false },
-  notes: { name: "Notes", note: "Jot things down", icon: NotebookPen, needsAccount: false },
-  linux: { name: "Unkernel Linux", note: "A Linux shell in your browser", icon: SquareTerminal, needsAccount: false },
-  noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false },
-  settings: { name: "Settings", note: "Wallpaper, icons and text size", icon: Settings, needsAccount: false },
+  artifacts: { name: "Artifacts", note: "Small apps Tara makes for you", icon: Blocks, needsAccount: true, group: "everyday" },
+  messages: { name: "Messages", note: "Write to other members", icon: Mail, needsAccount: true, group: "people" },
+  calendar: { name: "Calendar", note: "Events, invitations and tasks", icon: CalendarDays, needsAccount: true, group: "everyday" },
+  reviews: { name: "Reviews", note: "What members think of places and things", icon: Star, needsAccount: true, group: "people" },
+  leaderboard: { name: "Leaderboard", note: "Who does the most, and your own place", icon: Trophy, needsAccount: true, group: "people" },
+  spaces: { name: "Spaces", note: "Places to hold things and share them", icon: DoorOpen, needsAccount: false, group: "people" },
+  gather: { name: "Gather", note: "Meet people on a call", icon: Users, needsAccount: true, group: "people" },
+  bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack, needsAccount: true, group: "everyday" },
+  shop: { name: "Shop", note: "Buy and sell for Tarapoints", icon: Store, needsAccount: false, group: "more" },
+  pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images, needsAccount: false, group: "everyday" },
+  paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush, needsAccount: false, group: "everyday" },
+  notes: { name: "Notes", note: "Jot things down, and read reports from Tara", icon: NotebookPen, needsAccount: false, group: "everyday" },
+  linux: { name: "Unkernel Linux", note: "A Linux shell in your browser", icon: SquareTerminal, needsAccount: false, group: "more" },
+  noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false, group: "more" },
+  settings: { name: "Settings", note: "Wallpaper, icons and text size", icon: Settings, needsAccount: false, group: "tara" },
+  // Core apps shown by the plain actions screen (`components/panel/actions-app.tsx`) until they get their own.
+  code: { name: "Code", note: "Projects Tara builds on a machine of their own", icon: Code2, needsAccount: true, group: "cloud" },
+  secrets: { name: "Secrets", note: "Your vault: keys and passwords Tara uses without seeing", icon: KeyRound, needsAccount: true, group: "cloud" },
+  servers: { name: "Servers", note: "Linux servers you sign into with SSH", icon: Server, needsAccount: true, group: "cloud" },
+  support: { name: "Support", note: "Ask the team for help", icon: LifeBuoy, needsAccount: true, group: "more" },
+  announcements: { name: "Announcements", note: "News and maintenance notices", icon: Megaphone, needsAccount: true, group: "more" },
+  storage: { name: "Storage", note: "Object storage buckets", icon: PackageOpen, needsAccount: true, group: "cloud" },
+  databases: { name: "Databases", note: "Managed Postgres", icon: Database, needsAccount: true, group: "cloud" },
+  runners: { name: "Runners", note: "GitHub Actions runners", icon: GitBranch, needsAccount: true, group: "cloud" },
+  email: { name: "Email", note: "Send and receive email from your domain", icon: AtSign, needsAccount: true, group: "cloud" },
+  models: { name: "Models", note: "The models Tara serves, prices, usage and API keys", icon: Bot, needsAccount: true, group: "tara" },
+  connectors: { name: "Connectors", note: "Let Tara use your GitHub and Vercel", icon: Cable, needsAccount: true, group: "tara" },
+  recs: { name: "Recommendations", note: "Similar items and picks for each user", icon: Sparkles, needsAccount: true, group: "tara" },
 };
+
+/** Apps drawn by the plain actions screen. */
+export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs"];
 
 export const APP_IDS = Object.keys(ORBIT_APPS) as AppId[];
 
@@ -49,11 +80,13 @@ export type OrbitView = {
   thread: string | null;
   /** The reviewed thing being looked at; null shows everyone's reviews and "" your own. */
   item: string | null;
+  /** The note being read; null shows the list and "new" one not saved yet. */
+  note: string | null;
 };
 
-export const EMPTY_VIEW: OrbitView = { tabs: [], active: null, artifact: null, space: null, thread: null, item: null };
+export const EMPTY_VIEW: OrbitView = { tabs: [], active: null, artifact: null, space: null, thread: null, item: null, note: null };
 
-const isApp = (value: unknown): value is AppId => typeof value === "string" && Object.hasOwn(ORBIT_APPS, value);
+export const isApp = (value: unknown): value is AppId => typeof value === "string" && Object.hasOwn(ORBIT_APPS, value);
 
 /** Reads a saved view. It may come from an older or newer version, so anything unknown is dropped. */
 export function parseView(saved: unknown): OrbitView {
@@ -66,5 +99,6 @@ export function parseView(saved: unknown): OrbitView {
     space: typeof view.space === "string" && view.space.length <= 60 ? view.space : null,
     thread: typeof view.thread === "string" && view.thread.length <= 36 ? view.thread : null,
     item: typeof view.item === "string" && view.item.length <= 120 ? view.item : null,
+    note: typeof view.note === "string" && view.note.length <= 36 ? view.note : null,
   };
 }

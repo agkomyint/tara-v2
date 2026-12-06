@@ -16,24 +16,29 @@ use futures_util::stream;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tara_db::{Error, Result, bad};
-use tokio::{sync::watch, time::Instant};
+use tokio::{
+    sync::{broadcast, watch},
+    time::Instant,
+};
 use uuid::Uuid;
 
-use crate::{Chat, store};
+use crate::{Chat, live, profile, store, style};
 
 /// A watcher reconnects after this, which also checks their session again.
 const STREAM_FOR: Duration = Duration::from_secs(600);
-const CHECK_EVERY: Duration = Duration::from_secs(2);
 
 pub fn router(chat: Chat) -> Router {
     Router::new()
         .route("/v1/chats", get(list))
+        .route("/v1/chat-style", get(read_style).put(save_style))
+        .route("/v1/chat-gateway", get(read_gateway).put(save_gateway).delete(reset_gateway))
         .route("/v1/chats/{id}", get(read).patch(rename).delete(archive))
         .route("/v1/chats/{id}/turns", post(send))
         .route("/v1/chats/{id}/orbit", get(orbit).put(save_orbit))
         .route("/v1/turns/{id}/events", get(events))
         .route("/v1/turns/{id}/stop", post(stop))
-        .route("/v1/turns/{id}/calls/{call}", post(reply))
+        .route("/v1/turns/{id}/profile", post(save_profile))
+        .route("/v1/turns/{id}/calls/{call}", get(call).post(reply))
         // Chat messages may carry images as data URIs, like the gateway itself accepts.
         .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .with_state(chat)
@@ -73,6 +78,16 @@ async fn archive(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uu
     Ok(StatusCode::NO_CONTENT)
 }
 
+async fn read_style(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<Value>> {
+    let user = chat.auth.session(&headers).await?;
+    Ok(Json(json!({ "style": style::read(&chat.db, user.id).await? })))
+}
+
+async fn save_style(State(chat): State<Chat>, headers: HeaderMap, Json(changes): Json<serde_json::Map<String, Value>>) -> Result<Json<Value>> {
+    let user = chat.auth.session(&headers).await?;
+    Ok(Json(json!({ "style": style::save(&chat.db, user.id, changes).await? })))
+}
+
 async fn orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
     let user = chat.auth.session(&headers).await?;
     Ok(Json(json!({ "orbit": store::orbit(&chat.db, user.id, id).await? })))
@@ -90,12 +105,16 @@ struct NewMessage {
     id: Uuid,
     text: String,
     model: String,
+    /// How hard to think. Left out, the model decides. Not every model has the control.
+    effort: Option<String>,
     /// The app can show a question or an approval and send the answer back.
     #[serde(default)]
     ask: bool,
     /// Images stored under the sender's own upload prefix, with data URIs the model reads.
     #[serde(default)]
     images: Vec<ImagePart>,
+    /// The person's computer, where this app runs `local_` tools in one folder: `{folder, os, shell}`.
+    device: Option<Value>,
 }
 
 /// One attached image: where it is stored, and what the model is shown.
@@ -111,8 +130,23 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
     if !chat.gateway.models().iter().any(|model| model["id"] == input.model.as_str()) {
         return Err(bad("No such model"));
     }
+    // A thinking level is taken only where the model was shown to honour it, so a switch is never for show.
+    if let Some(effort) = input.effort.as_deref() {
+        let levels = chat.gateway.efforts(&input.model);
+        if !levels.contains(&effort) {
+            return Err(bad(if levels.is_empty() {
+                "This model has no thinking levels"
+            } else {
+                "This model does not take that thinking level"
+            }));
+        }
+    }
+    let device = input.device.as_ref().map(crate::device::checked).transpose().map_err(bad)?;
+    // While the message is saved and picked up, the connection to the model's provider is opened.
+    chat.gateway.warm(&input.model);
     let sent = store::Sent {
         model: &input.model,
+        effort: input.effort.as_deref(),
         text: &input.text,
         can_ask: input.ask,
         images: &input
@@ -123,6 +157,7 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
                 url: &image.url,
             })
             .collect::<Vec<_>>(),
+        device: device.as_ref(),
     };
     store::send(&chat.db, user.id, id, input.id, &sent).await?;
     chat.wake.notify_one();
@@ -135,6 +170,12 @@ async fn stop(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
     store::stop(&chat.db, user.id, id).await?;
     tracing::info!(turn = %id, account = %user.id, "stop asked");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The whole of one tool call, where a chat and its events carry only the start of a long one.
+async fn call(State(chat): State<Chat>, headers: HeaderMap, Path((turn, call)): Path<(Uuid, String)>) -> Result<Json<Value>> {
+    let user = chat.auth.session(&headers).await?;
+    Ok(Json(store::call(&chat.db, user.id, turn, &call).await?))
 }
 
 /// The person's answer to a question or an approval.
@@ -166,9 +207,90 @@ struct Watch {
     until: Instant,
     stopping: watch::Receiver<bool>,
     done: bool,
+    /// Live fan-out for this turn, fed by the copy's single tailer. History comes from Redis.
+    live_rx: broadcast::Receiver<(String, String)>,
+    seen: Seen,
+    /// Fresh turns get one immediate catch-up; afterwards everything is push unless idle/lagged.
+    started: Instant,
+    /// First loop does the one catch-up read, then stays push-only.
+    caught_up: bool,
 }
 
-/// The reply as it is made: `text`, `tool`, `agents`, `step` (drop unsaved text), `saved` (read the chat again),
+/// How long to wait on the broadcast before an idle safety check (Redis + Postgres).
+/// Short while first tokens are due so a missed push still surfaces fast, long after.
+fn idle_timeout(started: Instant) -> Duration {
+    if started.elapsed() < Duration::from_secs(5) {
+        Duration::from_millis(500)
+    } else {
+        Duration::from_secs(10)
+    }
+}
+
+/// What one connection delivered and how late, kept as a `stream` profile when it closes.
+struct Seen {
+    opened: Instant,
+    resumed: bool,
+    events: u64,
+    lag_sum: i64,
+    lag_max: i64,
+    lag_n: u64,
+    firsts: Vec<Value>,
+    /// How the connection ended; a watcher that just goes away leaves this as it started.
+    ended: &'static str,
+}
+
+impl Seen {
+    fn new(resumed: bool) -> Self {
+        Self {
+            opened: Instant::now(),
+            resumed,
+            events: 0,
+            lag_sum: 0,
+            lag_max: 0,
+            lag_n: 0,
+            firsts: Vec::new(),
+            ended: "closed",
+        }
+    }
+
+    fn count(&mut self, id: &str, kind: &str) {
+        let at = self.opened.elapsed().as_millis() as u64;
+        self.events += 1;
+        if !self.firsts.iter().any(|first| first["what"] == kind) {
+            self.firsts.push(json!({"ms": at, "what": kind}));
+        }
+        // How long the piece sat in Redis before it left here. Redis's clock and ours may differ a little.
+        if let Some(written) = live::written_at(id) {
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            let lag = now as i64 - written as i64;
+            self.lag_sum += lag;
+            self.lag_max = self.lag_max.max(lag);
+            self.lag_n += 1;
+        }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.chat.live.unsubscribe(self.turn);
+        if self.seen.events == 0 {
+            return;
+        }
+        let seen = &self.seen;
+        let body = json!({
+            "redis": self.chat.live.place(), "fanout": true, "resumed": seen.resumed, "ended": seen.ended,
+            "events": seen.events, "open_ms": seen.opened.elapsed().as_millis() as u64,
+            "lag_avg_ms": seen.lag_sum / seen.lag_n.max(1) as i64, "lag_max_ms": seen.lag_max,
+            "marks": seen.firsts,
+        });
+        let (db, turn) = (self.chat.db.clone(), self.turn);
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { profile::save(&db, turn, "stream", &body).await });
+        }
+    }
+}
+
+/// The reply as it is made: `reasoning`, `text`, `tool`, `agents`, `step` (drop unsaved text), `saved` (read the chat again),
 /// `asks` (the person is asked something) and `end`. A subagent has its own events under its own id.
 async fn events(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<Uuid>, Query(query): Query<After>) -> Result<impl IntoResponse> {
     let user = chat.auth.session(&headers).await?;
@@ -177,17 +299,23 @@ async fn events(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<U
     if !cursor(&after) {
         return Err(Error(StatusCode::BAD_REQUEST, "Not an event id".into()));
     }
+    // Before the log is read, so nothing forwarded after that read is missed (`follow_from`).
+    let live_rx = chat.live.subscribe(turn);
+    let now = Instant::now();
     let watch = Watch {
         stopping: chat.stopping.subscribe(),
         chat,
         account: user.id,
         turn,
+        seen: Seen::new(after != "0"),
         after,
         ready: VecDeque::new(),
-        // Look at once: a turn that ended long ago has nothing in Redis.
-        checked: Instant::now() - CHECK_EVERY,
-        until: Instant::now() + STREAM_FOR,
+        checked: now,
+        until: now + STREAM_FOR,
         done: false,
+        live_rx,
+        started: now,
+        caught_up: false,
     };
     let stream = Sse::new(stream::unfold(watch, next)).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)));
     // `no-transform` stops proxies (the Next.js rewrite among them) holding pieces back to compress them.
@@ -197,36 +325,179 @@ async fn events(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<U
     ))
 }
 
+fn kind(data: &str) -> String {
+    serde_json::from_str::<Value>(data)
+        .ok()
+        .and_then(|event| event["type"].as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
 async fn next(mut w: Watch) -> Option<(std::result::Result<Event, Infallible>, Watch)> {
-    let mut idle = Duration::from_millis(80);
+    // One catch-up read so a late joiner starts from the durable log; afterwards pure push.
+    // No interval polling: while events flow there are zero Redis/Postgres reads per watcher.
+    if !w.caught_up {
+        w.caught_up = true;
+        match w.chat.live.read(w.turn, &w.after).await {
+            Ok(events) => {
+                for (id, data) in events {
+                    if live::is_new(&id, &w.after) {
+                        w.after = id.clone();
+                        w.ready.push_back((id, data));
+                    }
+                }
+            }
+            Err(error) => tracing::warn!(%error, turn = %w.turn, "could not read reply pieces"),
+        }
+        // The tailer picks up from here, so a piece written meanwhile is not skipped.
+        w.chat.live.follow_from(w.turn, &w.after);
+        // A finished turn with nothing in Redis still ends from the record (Postgres).
+        if w.ready.is_empty() {
+            match store::status(&w.chat.db, w.account, w.turn).await {
+                Ok((status, error)) if !matches!(status.as_str(), "queued" | "running" | "waiting") => {
+                    w.done = true;
+                    w.seen.ended = "record";
+                    w.seen.events += 1;
+                    let data = json!({"type": "end", "status": status, "error": error}).to_string();
+                    return Some((Ok(Event::default().data(data)), w));
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(turn = %w.turn, error = %error.1, "could not read turn status");
+                    return None;
+                }
+            }
+        }
+        w.checked = Instant::now();
+    }
     loop {
         if let Some((id, data)) = w.ready.pop_front() {
-            w.done = data.contains("\"type\":\"end\"") && serde_json::from_str::<Value>(&data).is_ok_and(|e| e["type"] == "end");
+            let kind = kind(&data);
+            w.seen.count(&id, &kind);
+            if kind == "end" {
+                w.done = true;
+                w.seen.ended = "end";
+            }
             w.after = id.clone();
             return Some((Ok(Event::default().id(id).data(data)), w));
         }
-        if w.done || *w.stopping.borrow() || Instant::now() >= w.until {
+        if w.done {
             return None;
         }
-        match w.chat.live.read(w.turn, &w.after).await {
-            Ok(events) if !events.is_empty() => {
-                w.ready.extend(events);
-                continue;
-            }
-            Ok(_) => {}
-            Err(error) => tracing::warn!(%error, turn = %w.turn, "could not read reply pieces"),
+        if *w.stopping.borrow() {
+            w.seen.ended = "shutdown";
+            return None;
         }
-        // The `end` event can be missing (expired, or Redis was away), so the record is checked too.
-        if w.checked.elapsed() >= CHECK_EVERY {
-            w.checked = Instant::now();
-            let (status, error) = store::status(&w.chat.db, w.account, w.turn).await.ok()?;
-            if !matches!(status.as_str(), "queued" | "running" | "waiting") {
-                w.done = true;
-                let data = json!({"type": "end", "status": status, "error": error}).to_string();
-                return Some((Ok(Event::default().data(data)), w));
+        if Instant::now() >= w.until {
+            w.seen.ended = "timeout";
+            return None;
+        }
+        // Push path: the copy's single tailer forwards Redis entries to this broadcast channel.
+        // No per-watcher Redis connection and no polling while streaming.
+        // Idle safety (missed push / Redis away / expired log) is on-demand only.
+        let wait = idle_timeout(w.started);
+        tokio::select! {
+            received = w.live_rx.recv() => match received {
+                Ok((id, data)) => {
+                    if !live::is_new(&id, &w.after) {
+                        continue;
+                    }
+                    w.ready.push_back((id, data));
+                }
+                Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                    tracing::warn!(turn = %w.turn, skipped, "fan-out lagged; resyncing once from Redis log");
+                    match w.chat.live.read(w.turn, &w.after).await {
+                        Ok(events) => {
+                            for (id, data) in events {
+                                if live::is_new(&id, &w.after) {
+                                    w.after = id.clone();
+                                    w.ready.push_back((id, data));
+                                }
+                            }
+                        }
+                        Err(error) => tracing::warn!(%error, turn = %w.turn, "could not resync reply pieces"),
+                    }
+                    w.checked = Instant::now();
+                }
+                Err(broadcast::error::RecvError::Closed) => {
+                    // Tailer gone; one durable record check instead of polling.
+                    match store::status(&w.chat.db, w.account, w.turn).await {
+                        Ok((status, error)) if !matches!(status.as_str(), "queued" | "running" | "waiting") => {
+                            w.done = true;
+                            w.seen.ended = "record";
+                            w.seen.events += 1;
+                            let data = json!({"type": "end", "status": status, "error": error}).to_string();
+                            return Some((Ok(Event::default().data(data)), w));
+                        }
+                        Ok(_) => {
+                            tokio::time::sleep(Duration::from_millis(500)).await;
+                        }
+                        Err(error) => {
+                            tracing::warn!(turn = %w.turn, error = %error.1, "could not read turn status");
+                            return None;
+                        }
+                    }
+                }
+            },
+            _ = w.stopping.changed() => {}
+            _ = tokio::time::sleep(wait) => {
+                // Nothing pushed for a while: one Redis + record check, then back to push.
+                match w.chat.live.read(w.turn, &w.after).await {
+                    Ok(events) => {
+                        let mut fresh = false;
+                        for (id, data) in events {
+                            if live::is_new(&id, &w.after) {
+                                w.after = id.clone();
+                                w.ready.push_back((id, data));
+                                fresh = true;
+                            }
+                        }
+                        if fresh {
+                            continue;
+                        }
+                    }
+                    Err(error) => tracing::warn!(%error, turn = %w.turn, "could not read reply pieces"),
+                }
+                w.checked = Instant::now();
+                match store::status(&w.chat.db, w.account, w.turn).await {
+                    Ok((status, error)) if !matches!(status.as_str(), "queued" | "running" | "waiting") => {
+                        w.done = true;
+                        w.seen.ended = "record";
+                        w.seen.events += 1;
+                        let data = json!({"type": "end", "status": status, "error": error}).to_string();
+                        return Some((Ok(Event::default().data(data)), w));
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(turn = %w.turn, error = %error.1, "could not read turn status");
+                        return None;
+                    }
+                }
             }
         }
-        tokio::time::sleep(idle).await;
-        idle = (idle * 2).min(Duration::from_millis(500));
     }
+}
+
+/// What an app measured while it showed one of the person's own replies. Times and counts only.
+async fn save_profile(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<Uuid>, Json(body): Json<Value>) -> Result<StatusCode> {
+    let user = chat.auth.session(&headers).await?;
+    profile::save_client(&chat.db, user.id, turn, body).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Which gateway this person's chat uses. Signed-in session only: the key is the person's own.
+async fn read_gateway(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<crate::upstream::Choice>> {
+    let user = chat.auth.session(&headers).await?;
+    Ok(Json(crate::upstream::read(&chat, user.id).await?))
+}
+
+async fn save_gateway(State(chat): State<Chat>, headers: HeaderMap, Json(choice): Json<crate::upstream::NewChoice>) -> Result<Json<crate::upstream::Choice>> {
+    let user = chat.auth.session(&headers).await?;
+    crate::upstream::save(&chat, user.id, choice).await?;
+    Ok(Json(crate::upstream::read(&chat, user.id).await?))
+}
+
+async fn reset_gateway(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<crate::upstream::Choice>> {
+    let user = chat.auth.session(&headers).await?;
+    crate::upstream::reset(&chat, user.id).await?;
+    Ok(Json(crate::upstream::read(&chat, user.id).await?))
 }

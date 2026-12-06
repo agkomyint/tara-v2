@@ -6,12 +6,6 @@ import { SectionHeading } from "@/components/settings/section-heading";
 import { errorText } from "@/lib/api";
 import { coreApi, dollars, type Balance } from "@/lib/core";
 
-const resetNote = (seconds: number | null) => {
-  if (!seconds) return "The week starts with your first use.";
-  const days = Math.ceil(seconds / 86_400);
-  return `Resets within ${days} ${days === 1 ? "day" : "days"}.`;
-};
-
 export function UsageSection() {
   const [balance, setBalance] = useState<Balance>();
   const [error, setError] = useState<string>();
@@ -21,12 +15,7 @@ export function UsageSection() {
 
   const rows = [
     {
-      name: "Free weekly",
-      note: `AI in Tara apps, spent first. ${balance ? resetNote(balance.free_resets_in) : ""}`,
-      value: balance && `${dollars(balance.free)} of ${dollars(balance.free_limit)}`,
-    },
-    {
-      name: "Paid credit",
+      name: "Credit",
       note: "From a distributor, voucher, payment or the Shop. Works for everything, including API keys.",
       value: balance && dollars(balance.paid),
     },

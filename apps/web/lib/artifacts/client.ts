@@ -1,4 +1,4 @@
-import { createTaraArtifacts } from "@tara/sdk";
+import { createTaraArtifacts, type Artifact, type ArtifactSummary } from "@tara/sdk";
 
 import { authorization } from "@/lib/core";
 
@@ -8,3 +8,34 @@ export const artifactsClient = createTaraArtifacts({ baseUrl: "", token: async (
 /** The tools that leave an artifact different (`crates/artifacts/src/tools.rs`). */
 export const changesArtifacts = (tool: string) =>
   tool === "create_artifact" || tool === "create_artifact_file" || tool === "edit_artifact" || tool === "delete_artifact_file";
+
+/**
+ * The newest copy of each artifact read on this visit, so opening one again shows it at once while a fresh
+ * read runs. Pointing at a row reads it ahead. Only ever a copy: the screen always reads again on open.
+ */
+const newest = new Map<string, Artifact>();
+const reading = new Map<string, Promise<Artifact>>();
+
+export const cachedArtifact = (id: string) => newest.get(id);
+
+export function readArtifact(id: string): Promise<Artifact> {
+  const now = reading.get(id);
+  if (now) return now;
+  const read = artifactsClient.read(id).then((artifact) => { newest.set(id, artifact); return artifact; }).finally(() => reading.delete(id));
+  reading.set(id, read);
+  return read;
+}
+
+export function prefetchArtifact(id: string) {
+  if (!newest.has(id)) readArtifact(id).catch(() => {});
+}
+
+/** Lists by archived or not, for the same reason. */
+export const listed = new Map<boolean, ArtifactSummary[]>();
+
+/** Another person (or nobody) is signed in: nothing of the last one's may show. */
+export function forgetArtifacts() {
+  newest.clear();
+  reading.clear();
+  listed.clear();
+}

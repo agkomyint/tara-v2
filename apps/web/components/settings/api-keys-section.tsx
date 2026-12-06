@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
@@ -47,8 +48,11 @@ export function ApiKeysSection() {
   };
 
   return <section aria-label="API keys" className="space-y-5">
-    <SectionHeading title="API keys" description="Call Tara's models from your own code. Keys spend paid credit only, never the free weekly credit." />
+    <SectionHeading title="API keys" description="Call Tara's models from your own code. Keys spend your credit." />
     <p className="text-sm text-muted-foreground">OpenAI-compatible base URL: <code className="break-all text-foreground">{baseUrl}</code></p>
+    <p className="text-sm text-muted-foreground">
+      Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /v1/models</code>.
+    </p>
     <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
       <Input aria-label="Key name" placeholder="Key name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
       <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create key</Button>
@@ -66,14 +70,14 @@ export function ApiKeysSection() {
       {keys.map((key) => <li key={key.id} className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{key.name}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{key.prefix}… · created {key.created_at.slice(0, 10)}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{key.locked ? "Used by Tara's own chat. Works only from Taraspace." : `${key.prefix}… · created ${key.created_at.slice(0, 10)}`}</p>
         </div>
-        {revoking === key.id ? <div className="flex shrink-0 gap-2">
+        {key.locked ? <span className="shrink-0 text-sm text-muted-foreground">Built in</span> : revoking === key.id ? <div className="flex shrink-0 gap-2">
           <Button variant="destructive" disabled={busy} onClick={() => void run(() => coreApi().revokeKey(key.id))}>Revoke now</Button>
           <Button variant="ghost" onClick={() => setRevoking(undefined)}>Keep</Button>
         </div> : <Button variant="outline" onClick={() => setRevoking(key.id)}>Revoke</Button>}
       </li>)}
     </ul> : null}
-    {keys && !keys.length ? <p className="text-sm text-muted-foreground">No keys yet.</p> : null}
+    {keys && !keys.some((key) => !key.locked) ? <p className="text-sm text-muted-foreground">No keys yet.</p> : null}
   </section>;
 }

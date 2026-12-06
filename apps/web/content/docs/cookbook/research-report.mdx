@@ -1,0 +1,38 @@
+---
+title: A research report in Notes
+description: Tara searches the web and saves a report you can read anywhere.
+---
+
+**You need:** an account with credit (each web search costs a little).
+
+## On the web
+
+Ask in a chat:
+
+> Research the cheapest ways to heat a small flat in winter. Compare three options with rough costs, cite your
+> sources, and save it as a note called "Heating options".
+
+What happens:
+
+1. Tara searches the web several times. Each search shows in the reply, with what it looked for.
+2. It writes the report and saves it with Notes' `write` action. Saving a new note needs no yes: only you can read it.
+3. Notes opens in Orbit with the report.
+
+## From a terminal
+
+```sh
+tara do "Research the cheapest ways to heat a small flat in winter, compare three options with costs and sources, and save it as a note called Heating options" --watch
+```
+
+Then read it:
+
+```sh
+tara notes list
+tara notes read --input '{"noteId": "<note id from the list>"}'
+```
+
+## Tips
+
+- For a bigger question, ask Tara to split the work: *"use helpers for each option"*. Each helper runs in parallel and
+  spends credit.
+- Changing the note later asks first, because `update` can overwrite it.

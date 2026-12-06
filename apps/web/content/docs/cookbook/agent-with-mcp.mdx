@@ -1,0 +1,36 @@
+---
+title: Your apps in another agent
+description: Use your TaraSpace calendar and notes from Claude Code.
+---
+
+<Steps>
+<Step>
+### Connect
+
+Copy the command from **Settings → MCP** and run it:
+
+```sh
+claude mcp add --transport http tara https://<your TaraSpace address>/mcp
+```
+
+In Claude Code, run `/mcp`, pick `tara`, sign in on the page that opens and allow it.
+</Step>
+<Step>
+### Use it
+
+Ask Claude Code:
+
+> Check my TaraSpace calendar for tomorrow and write a note with a short agenda for each meeting.
+
+It reads your events with Calendar's `list` and writes the note with Notes' `write`.
+</Step>
+<Step>
+### Approvals
+
+Actions that need your yes, such as accepting an invitation, require `confirmed: true`. Claude Code shows you what it
+will do and asks before it sets it.
+</Step>
+</Steps>
+
+Remove the connection at any time in **Settings → MCP**. Servers, the cloud apps and connectors are not available over
+MCP.

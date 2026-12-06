@@ -7,7 +7,7 @@ publish.workspace = true
 [dependencies]
 axum.workspace = true
 futures-util.workspace = true
-redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "connection-manager", "streams"] }
+redis = { version = "1.8.3", default-features = false, features = ["tokio-comp", "connection-manager", "streams", "tokio-rustls-comp", "tls-rustls-webpki-roots"] }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
@@ -18,7 +18,11 @@ tokio.workspace = true
 tracing.workspace = true
 uuid.workspace = true
 
+reqwest.workspace = true
+
 [dev-dependencies]
 reqwest.workspace = true
 futures-util.workspace = true
 tower = { version = "0.5", features = ["util"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tara-wallet.workspace = true

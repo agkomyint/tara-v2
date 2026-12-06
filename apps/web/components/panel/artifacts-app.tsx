@@ -2,46 +2,56 @@
 
 import type { Artifact, ArtifactSummary } from "@tara/sdk";
 import { useEffect, useState } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Sparkles } from "lucide-react";
+import { Archive, ArchiveRestore, Sparkles } from "lucide-react";
 
 import { SignedIn } from "@/components/account/signed-in";
+import { AppBar } from "@/components/panel/app-bar";
 import { ArtifactFrame } from "@/components/panel/artifact-frame";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { errorText } from "@/lib/api";
-import { artifactsClient } from "@/lib/artifacts/client";
+import { artifactsClient, cachedArtifact, listed, prefetchArtifact, readArtifact } from "@/lib/artifacts/client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePanelStore } from "@/stores/panel-store";
 
 const IDEA = "Make me an artifact: ";
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
-export function ArtifactsApp({ onText }: { onText: (text: string) => void }) {
+export function ArtifactsApp({ bar, onText }: { bar: HTMLElement | null; onText: (text: string) => void }) {
   const open = usePanelStore((state) => state.artifact);
   const setArtifact = usePanelStore((state) => state.setArtifact);
   const changed = usePanelStore((state) => state.changed);
 
   return <SignedIn>
     {() => open
-      ? <Viewer key={open} id={open} changed={changed} onBack={() => setArtifact(null)} />
+      ? <Viewer key={open} bar={bar} id={open} changed={changed} onBack={() => setArtifact(null)} />
       : <List changed={changed} onOpen={setArtifact} onText={onText} />}
   </SignedIn>;
 }
 
 function List({ changed, onOpen, onText }: { changed: number; onOpen: (id: string) => void; onText: (text: string) => void }) {
   const [archived, setArchived] = useState(false);
-  const [loaded, setLoaded] = useState<{ archived: boolean; artifacts: ArtifactSummary[] }>();
+  const [loaded, setLoaded] = useState<{ archived: boolean; artifacts: ArtifactSummary[] } | undefined>(() => {
+    const known = listed.get(false);
+    return known ? { archived: false, artifacts: known } : undefined;
+  });
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     let stale = false;
     artifactsClient.list(archived).then(
-      (artifacts) => { if (!stale) { setLoaded({ archived, artifacts }); setProblem(null); } },
+      (artifacts) => {
+        listed.set(archived, artifacts);
+        if (!stale) { setLoaded({ archived, artifacts }); setProblem(null); }
+        // The few at the top are the likeliest to be opened.
+        if (!stale && !archived) artifacts.slice(0, 3).forEach((artifact) => prefetchArtifact(artifact.id));
+      },
       (failure) => { if (!stale) setProblem(errorText(failure)); },
     );
     return () => { stale = true; };
   }, [archived, changed]);
 
-  const artifacts = loaded?.archived === archived ? loaded.artifacts : undefined;
+  const artifacts = loaded?.archived === archived ? loaded.artifacts : listed.get(archived);
 
   return <ScrollArea className="flex-1">
     <div className="space-y-3 p-4">
@@ -50,11 +60,13 @@ function List({ changed, onOpen, onText }: { changed: number; onOpen: (id: strin
         <Button type="button" variant="ghost" size="xs" onClick={() => setArchived(!archived)}>{archived ? "Show active" : "Show archived"}</Button>
       </div>
       {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> : null}
-      {!artifacts && !problem ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {!artifacts && !problem ? <ul className="space-y-2" aria-label="Loading artifacts" aria-busy="true">
+        {[0, 1, 2].map((row) => <li key={row}><Skeleton className="h-12 rounded-xl" style={{ animationDelay: `${row * 120}ms` }} /></li>)}
+      </ul> : null}
       {artifacts?.length === 0 ? <p className="text-sm text-muted-foreground">{archived ? "Nothing is archived." : "Nothing yet. Ask Tara in the chat to make a game, a tool or a beat."}</p> : null}
       <ul className="space-y-2">
         {artifacts?.map((artifact) => <li key={artifact.id}>
-          <button type="button" onClick={() => onOpen(artifact.id)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left outline-none transition-colors hover:border-accent/60 focus-visible:ring-2 focus-visible:ring-ring">
+          <button type="button" onClick={() => onOpen(artifact.id)} onPointerEnter={() => prefetchArtifact(artifact.id)} onPointerDown={() => prefetchArtifact(artifact.id)} onFocus={() => prefetchArtifact(artifact.id)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left outline-none transition-[border-color,transform] duration-150 hover:border-accent/60 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100">
             <span className="min-w-0 truncate text-sm font-medium">{artifact.title}</span>
             <span className="shrink-0 text-xs text-muted-foreground">v{artifact.version} · {day(artifact.updated_at)}</span>
           </button>
@@ -65,10 +77,12 @@ function List({ changed, onOpen, onText }: { changed: number; onOpen: (id: strin
   </ScrollArea>;
 }
 
-type View = "preview" | "code" | "versions";
+const VIEWS = [["preview", "Preview"], ["code", "Code"], ["versions", "Versions"]] as const;
+type View = (typeof VIEWS)[number][0];
 
-function Viewer({ id, changed, onBack }: { id: string; changed: number; onBack: () => void }) {
-  const [artifact, setArtifact] = useState<Artifact>();
+function Viewer({ bar, id, changed, onBack }: { bar: HTMLElement | null; id: string; changed: number; onBack: () => void }) {
+  // A copy read earlier shows at once; the read below brings it up to date.
+  const [artifact, setArtifact] = useState<Artifact | undefined>(() => cachedArtifact(id));
   /** Null follows the newest. */
   const [version, setVersion] = useState<number | null>(null);
   const [view, setView] = useState<View>("preview");
@@ -79,7 +93,7 @@ function Viewer({ id, changed, onBack }: { id: string; changed: number; onBack: 
 
   useEffect(() => {
     let stale = false;
-    artifactsClient.read(id, version ?? undefined).then(
+    (version === null ? readArtifact(id) : artifactsClient.read(id, version)).then(
       (read) => { if (!stale) { setArtifact(read); setProblem(null); } },
       (failure) => { if (!stale) setProblem(errorText(failure)); },
     );
@@ -102,19 +116,18 @@ function Viewer({ id, changed, onBack }: { id: string; changed: number; onBack: 
   const code = artifact ? (artifact.files[file] ?? artifact.files["App.jsx"] ?? "") : "";
 
   return <div className="flex min-h-0 flex-1 flex-col">
-    <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-      <Button type="button" variant="ghost" size="icon-xs" aria-label="All artifacts" title="All artifacts" onClick={onBack}><ArrowLeft aria-hidden="true" /></Button>
-      <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{artifact?.title ?? "Artifact"}</h2>
-      {artifact ? <Button type="button" variant="ghost" size="icon-xs" aria-label={artifact.archived ? "Restore" : "Archive"} title={artifact.archived ? "Restore" : "Archive"} onClick={() => void act(() => artifactsClient.archive(id, !artifact.archived))}>
-        {artifact.archived ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
-      </Button> : null}
-    </div>
-    <div className="flex flex-wrap items-center gap-1 border-b border-border px-2 py-1" role="group" aria-label="View">
-      {(["preview", "code", "versions"] as const).map((name) => <Button key={name} type="button" size="xs" variant={view === name ? "secondary" : "ghost"} aria-pressed={view === name} onClick={() => setView(name)} className="capitalize">{name}</Button>)}
-      {artifact && artifact.shown !== artifact.version ? <span className="ml-auto text-xs text-muted-foreground">Looking at v{artifact.shown}</span> : null}
-    </div>
+    <AppBar
+      slot={bar}
+      crumbs={[{ label: "Artifacts", onSelect: onBack }, { label: artifact?.title ?? "Artifact" }]}
+      views={{ value: view, options: VIEWS, onChange: setView }}
+      menu={artifact ? [{ label: artifact.archived ? "Restore" : "Archive", icon: artifact.archived ? ArchiveRestore : Archive, onSelect: () => void act(() => artifactsClient.archive(id, !artifact.archived)) }] : []}
+    />
+    {artifact && artifact.shown !== artifact.version ? <p role="status" className="border-b border-border px-3 py-1 text-xs text-muted-foreground">Looking at v{artifact.shown}</p> : null}
     {problem ? <p role="alert" className="px-3 py-2 text-sm text-destructive">{problem}</p> : null}
-    {!artifact ? (problem ? null : <p className="p-3 text-sm text-muted-foreground">Loading…</p>) : view === "preview" ? <>
+    {!artifact ? (problem ? null : <div className="flex flex-1 flex-col gap-3 p-3" aria-busy="true" aria-label="Loading artifact">
+      <Skeleton className="h-5 w-1/3" />
+      <Skeleton className="min-h-40 flex-1 rounded-xl" />
+    </div>) : view === "preview" ? <>
       {broke?.of === shown ? <p role="alert" className="max-h-24 overflow-hidden px-3 py-2 text-xs text-destructive">{broke.message} Tell Tara what you see and ask for a fix.</p> : null}
       <ArtifactFrame files={artifact.files} onError={(message) => setBroke({ of: shown, message })} />
     </> : view === "code" ? <>

@@ -80,3 +80,21 @@ export type ModelSettings = {
   routes: ModelRoute[];
   prices: { alias: string; input_usd_per_million: string | null; output_usd_per_million: string | null; request_units: number | null }[];
 };
+
+export type MatchTally = {
+  matches: number; confirmed: number; cancelled: number; open: number; confirmRate: number | null;
+  answers: { accepted: number; declined: number; noAnswer: number };
+  medianAnswerSeconds: number | null;
+  meetAgain: { yes: number; no: number };
+};
+export type GatherView = {
+  pool: { name: string; topic: string; status: "matched" | "waiting"; joinedAt: string; languages: string[] }[];
+  pairs: { a: string; b: string; score: number; bar: number; verdict: "match" | "below_bar" | "no_language" | "avoided"; shared: string[]; language: string | null }[];
+  recent: { id: string; kind: "live" | "round"; createdAt: string; reason: string; status: string; people: { name: string; response: string }[] | null }[];
+  stats: {
+    days: number; live: MatchTally; round: MatchTally;
+    perDay: { day: string; matches: number; confirmed: number }[];
+    byHour: number[];
+    people: { profiles: number; optedIn: number; withTags: number };
+  };
+};

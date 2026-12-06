@@ -1,0 +1,60 @@
+---
+title: Compute
+description: Sandboxes for running code, billed by the second, and servers that stay on.
+---
+
+TaraSpace has two kinds of computer.
+
+| | Sandbox | Server |
+| --- | --- | --- |
+| For | Trying code, running a job, a quick preview | Sites and services that must keep running |
+| Lives | 1 minute to 1 hour, then stops | 30-day terms, renewed until you stop |
+| Paid | By the second it ran | Per term, in advance, from added credit |
+| Kept | Nothing after it stops | Its disk, until deleted |
+| How | `/v1/sandboxes`, SDK, Tara in chat | The [Servers app](/docs/apps/cloud#servers) |
+
+## Sandboxes
+
+A sandbox is a fresh Linux machine you can run commands in, read and write files on, and serve a preview from.
+
+| | |
+| --- | --- |
+| CPU | 2 |
+| Memory | 512 MB |
+| Lifetime | 60 to 3,600 seconds; 300 if you don't say |
+| One command | Up to 170 seconds |
+| One file | Up to 5 MB |
+
+### Paying
+
+Starting a sandbox holds credit for its whole lifetime. When it stops, or its time runs out, only the seconds it ran
+are charged and the rest comes back. `GET /v1/sandboxes/info` gives the current rate and how many sandboxes you may run at once.
+
+### Privacy
+
+Commands, output and files are never logged or stored. A **preview address** (a port you serve on) is public while
+the sandbox runs: anyone who has it can open it.
+
+### Routes
+
+Signed-in sessions and API keys can use them. Each person reaches only their own sandboxes; any other id is `404`.
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/sandboxes/info` | Limits, rate and how many at once |
+| `GET /v1/sandboxes` | Your sandboxes |
+| `POST /v1/sandboxes` | Start one: `{"timeout_seconds": 600}` |
+| `GET /v1/sandboxes/{id}` | One sandbox |
+| `DELETE /v1/sandboxes/{id}` | Stop it and settle |
+| `POST /v1/sandboxes/{id}/exec` | Run `{"command": "…", "cwd": "…", "timeout_seconds": 60}` |
+| `GET /v1/sandboxes/{id}/files?path=…` | Read a file |
+| `PUT /v1/sandboxes/{id}/files?path=…` | Write a file (raw bytes) |
+| `GET /v1/sandboxes/{id}/ports/{port}` | The public preview address for a port |
+
+### In chat
+
+Tara can start a sandbox for you; it asks first. Apps that cannot ask, and subagents, are not offered it.
+
+### Not yet
+
+There is no sandbox screen on the web, in the terminal or in the desktop app.

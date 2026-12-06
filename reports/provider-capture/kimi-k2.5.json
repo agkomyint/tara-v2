@@ -1,0 +1,170 @@
+{
+  "alias": "kimi-k2.5",
+  "provider": "bedrock",
+  "upstream": "moonshotai.kimi-k2.5",
+  "at": "2026-12-05T15:57:01.043Z",
+  "request": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "Work out 17 * 23, then call save_answer with the result."
+          }
+        ]
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 1024
+    },
+    "toolConfig": {
+      "tools": [
+        {
+          "toolSpec": {
+            "name": "save_answer",
+            "description": "Save the result",
+            "inputSchema": {
+              "json": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "answer"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "status": 200,
+  "header_names": [
+    "connection",
+    "content-type",
+    "date",
+    "transfer-encoding",
+    "x-amzn-requestid"
+  ],
+  "events": [
+    {
+      "type": "messageStart",
+      "payload": {
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKL",
+        "role": "assistant"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": ""
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": " I'll calculate 17 * 23 step by step.\n\n17 * 23 = 17 * (20 + 3) = 17 * 20 + "
+        },
+        "p": "abcdefghij"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 0,
+        "delta": {
+          "text": "17 * 3 = 340 + 51 = 391"
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012345678"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 0,
+        "p": "abcdefghijklmnopqrstuvwxyz"
+      }
+    },
+    {
+      "type": "contentBlockStart",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefgh",
+        "start": {
+          "toolUse": {
+            "name": "save_answer",
+            "toolUseId": "functions.save_answer:0"
+          }
+        }
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 1,
+        "delta": {
+          "toolUse": {
+            "input": "{\"answer\": 391}"
+          }
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 1,
+        "p": "abcdefghijklm"
+      }
+    },
+    {
+      "type": "contentBlockDelta",
+      "payload": {
+        "contentBlockIndex": 2,
+        "delta": {
+          "text": ""
+        },
+        "p": "abcde"
+      }
+    },
+    {
+      "type": "contentBlockStop",
+      "payload": {
+        "contentBlockIndex": 2,
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRS"
+      }
+    },
+    {
+      "type": "messageStop",
+      "payload": {
+        "p": "abcdefghijklmnopqrst",
+        "stopReason": "tool_use"
+      }
+    },
+    {
+      "type": "metadata",
+      "payload": {
+        "metrics": {
+          "latencyMs": 921
+        },
+        "p": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX",
+        "usage": {
+          "inputTokens": 80,
+          "outputTokens": 63,
+          "serverToolUsage": {},
+          "totalTokens": 143
+        }
+      }
+    }
+  ],
+  "ms": 1765
+}

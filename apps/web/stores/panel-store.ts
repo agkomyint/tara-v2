@@ -1,7 +1,7 @@
 import type { ActionShow } from "@tara/sdk";
 import { create } from "zustand";
 
-import { EMPTY_VIEW, type AppId, type OrbitView } from "@/lib/orbit/apps";
+import { EMPTY_VIEW, isApp, type AppId, type OrbitView } from "@/lib/orbit/apps";
 import { MAX_PICTURES, type Picture } from "@/lib/pictures";
 
 export type { AppId };
@@ -12,7 +12,7 @@ const OPEN_KEY = "tara:v2:panel";
 /** Session storage, so pictures survive the trip to Google and back, and go when the tab does. */
 const ATTACHED_KEY = "tara:v2:attached";
 
-/** `tabs`, `active`, `artifact`, `space`, `thread` and `item` are the view of the session being looked at. */
+/** `tabs`, `active`, `artifact`, `space`, `thread`, `item` and `note` are the view of the session being looked at. */
 export type PanelState = OrbitView & {
   open: boolean;
   /** Whether `open` has been read from what was saved. Until then Orbit only holds its place. */
@@ -25,12 +25,19 @@ export type PanelState = OrbitView & {
   attached: Picture[];
   /** Pictures added on this visit. */
   library: Picture[];
+  /** The code of a call Tara started or found, offered in Gather. */
+  call: string | null;
+  /** A secret Tara asked the person to paste: the vault's form opens filled in. Never saved. */
+  secretAsk: { name: string; kind: string } | null;
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
   /** Goes up when artifacts, Spaces, messages, the calendar or reviews changed, so lists are read again. */
   changed: number;
   /** Artifacts changed and have not been looked at: shown as a dot. */
   unseen: boolean;
+  /** Text an app put into the message box. A new object each time, so the same words twice still arrive. */
+  said: { text: string } | null;
+  say: (text: string) => void;
   /** Opens by default on a wide screen unless it was shut there; a small screen starts shut. */
   init: (wide: boolean) => void;
   /** Only a wide screen's choice is remembered: on a small one the panel covers the chat. */
@@ -43,6 +50,8 @@ export type PanelState = OrbitView & {
   launch: (app: AppId) => void;
   home: () => void;
   closeTab: (app: AppId) => void;
+  /** Shuts every open app at once; the home screen is shown. */
+  closeAll: () => void;
   /** False when the message already has as many as it can. */
   attach: (picture: Picture) => boolean;
   detach: (id: string) => void;
@@ -62,18 +71,19 @@ export type PanelState = OrbitView & {
   setThread: (id: string | null) => void;
   /** Tara wrote or filed something: the tab appears without taking over what is shown. */
   messagesChanged: () => void;
-  /** Tara changed an event or a task: the tab appears without taking over what is shown. */
-  calendarChanged: () => void;
   setItem: (item: string | null) => void;
-  /** Tara posted or changed a review: the tab appears without taking over what is shown. */
-  reviewsChanged: () => void;
+  setNote: (id: string | null) => void;
+  setCall: (code: string | null) => void;
+  setSecretAsk: (ask: { name: string; kind: string } | null) => void;
+  /** Tara changed something in this app: its tab appears without taking over what is shown. */
+  appChanged: (app: AppId) => void;
   /** Tara's action says to open this. A narrow screen is not covered: the app is ready when Orbit is opened. */
   reveal: (show: ActionShow, wide: boolean) => void;
   /** Forgets everything made here, on sign-out. */
   reset: () => void;
 };
 
-export const viewOf = ({ tabs, active, artifact, space, thread, item }: OrbitView): OrbitView => ({ tabs, active, artifact, space, thread, item });
+export const viewOf = ({ tabs, active, artifact, space, thread, item, note }: OrbitView): OrbitView => ({ tabs, active, artifact, space, thread, item, note });
 
 export function createPanelStore(local: () => Storage | undefined, session: () => Storage | undefined) {
   const quietly = <T>(read: () => T): T | undefined => {
@@ -99,9 +109,13 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       kept: {},
       attached: [],
       library: [],
+      call: null,
+      secretAsk: null,
       painting: null,
       changed: 0,
       unseen: false,
+      said: null,
+      say: (text) => set({ said: { text } }),
       init: (wide) => {
         const saved = quietly(() => JSON.parse(session()?.getItem(ATTACHED_KEY) ?? "[]") as Picture[]) ?? [];
         const attached = get().attached.length ? get().attached : saved;
@@ -130,6 +144,7 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         const tabs = get().tabs.filter((other) => other !== app);
         set({ tabs, active: get().active === app ? (tabs.at(-1) ?? null) : get().active });
       },
+      closeAll: () => set({ tabs: [], active: null }),
       attach: (picture) => {
         const { attached } = get();
         if (attached.some((other) => other.id === picture.id)) return true;
@@ -172,29 +187,43 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         const { tabs, changed } = get();
         set({ changed: changed + 1, tabs: tabs.includes("messages") ? tabs : [...tabs, "messages"] });
       },
-      calendarChanged: () => {
-        const { tabs, changed } = get();
-        set({ changed: changed + 1, tabs: tabs.includes("calendar") ? tabs : [...tabs, "calendar"] });
-      },
       setItem: (item) => set({ item }),
-      reviewsChanged: () => {
+      setNote: (note) => set({ note }),
+      setCall: (call) => set({ call }),
+      setSecretAsk: (secretAsk) => set({ secretAsk }),
+      appChanged: (app) => {
         const { tabs, changed } = get();
-        set({ changed: changed + 1, tabs: tabs.includes("reviews") ? tabs : [...tabs, "reviews"] });
+        set({ changed: changed + 1, tabs: tabs.includes(app) ? tabs : [...tabs, app] });
       },
-      reveal: ({ app, id }, wide) => {
+      reveal: ({ app, id, action }, wide) => {
         // Anything else is from a newer server.
-        if (app === "spaces" && id && id.length <= 60) set({ space: id });
-        else if (app === "messages" && id && id.length <= 36) set({ thread: id });
-        // No id is the person's own list.
-        else if (app === "reviews" && id.length <= 120) set({ item: id });
-        // The calendar shows the whole month: no one thing to select.
-        else if (app !== "calendar") return;
+        if (!isApp(app)) return;
+        if (action === "close") {
+          get().closeTab(app);
+          return;
+        }
+        // Only opening: what was selected stays unless something else is named.
+        if (id || !action) {
+          if (app === "spaces" && id && id.length <= 60) set({ space: id });
+          else if (app === "messages" && id && id.length <= 36) set({ thread: id });
+          // After a change, no id is the person's own reviews, or the list of notes.
+          else if (app === "reviews" && id.length <= 120) set({ item: id });
+          else if (app === "notes" && id.length <= 36) set({ note: id || null });
+          else if (app === "artifacts" && id && id.length <= 64) set({ artifact: id });
+          else if (app === "gather" && id?.length === 11) set({ call: id });
+          else if (app === "secrets" && id?.startsWith("new:") && id.length <= 90) {
+            const [, name, kind] = id.split(":");
+            set({ secretAsk: { name, kind: kind ?? "api_key" } });
+          }
+          // The calendar, the leaderboard and Gather's queue have no one thing to select; any other change that names nothing shows nothing.
+          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets") return;
+        }
         get().launch(app);
         if (wide) set({ open: true });
       },
       reset: () => {
         setAttached([]);
-        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], painting: null, unseen: false });
+        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, painting: null, unseen: false });
       },
     };
   });

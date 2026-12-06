@@ -42,8 +42,8 @@ function Contents() {
       {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> : null}
       <section aria-label="Credit" className="space-y-2">
         <h2 className="text-sm font-medium">Credit</h2>
-        <dl className="grid grid-cols-2 gap-3">
-          {([["Free this week", balance?.free], ["Paid", balance?.paid]] as const).map(([name, units]) => <div key={name} className="rounded-xl border border-border bg-card p-3">
+        <dl className="grid gap-3">
+          {([["Credit", balance?.paid]] as const).map(([name, units]) => <div key={name} className="rounded-xl border border-border bg-card p-3">
             <dt className="text-xs text-muted-foreground">{name}</dt>
             <dd className="mt-1 text-lg font-medium tabular-nums">{units === undefined ? "—" : dollars(units)}</dd>
           </div>)}
