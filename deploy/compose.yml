@@ -1,4 +1,5 @@
-# TaraSpace on one machine: docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
+# TaraSpace on one machine. Built here: docker compose -f deploy/compose.yml --env-file deploy/.env up -d --build
+# Pulled (the server, from GitHub Actions): REGISTRY=ghcr.io/<owner>/<repo> TAG=<commit> ... pull && up -d --no-build
 # Only Caddy is reachable from outside (80 and 443). Everything else talks on the private network.
 name: tara
 
@@ -20,7 +21,6 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     environment:
       DOMAIN: ${DOMAIN}
-      ACME_EMAIL: ${ACME_EMAIL:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -28,6 +28,7 @@ services:
     depends_on: [web]
 
   web:
+    image: ${REGISTRY:-tara}/web:${TAG:-latest}
     build: { context: .., dockerfile: deploy/web.Dockerfile, args: { APP: web, NEXT_PUBLIC_SITE_URL: "https://${DOMAIN}" } }
     restart: unless-stopped
     environment:
@@ -41,7 +42,7 @@ services:
     depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
 
   api:
-    image: tara-api
+    image: ${REGISTRY:-tara}/api:${TAG:-latest}
     build: { context: .., dockerfile: deploy/api.Dockerfile }
     restart: unless-stopped
     environment:
@@ -56,7 +57,7 @@ services:
     depends_on: { redis: { condition: service_healthy }, migrate: { condition: service_completed_successfully } }
 
   core:
-    image: tara-core
+    image: ${REGISTRY:-tara}/core:${TAG:-latest}
     build: { context: .., dockerfile: deploy/core.Dockerfile }
     restart: unless-stopped
     # Everything else the core reads (providers, E2B, R2, LiveKit, Supabase, connectors) comes from core.env.
@@ -68,14 +69,14 @@ services:
 
   # Applies both sets of migrations, then exits. Runs before the API and core start, on every `up`.
   migrate:
-    image: tara-core
+    image: ${REGISTRY:-tara}/core:${TAG:-latest}
     entrypoint: ["tara-core", "migrate"]
     environment: *core-env
     depends_on:
       migrate-auth: { condition: service_completed_successfully }
       db: { condition: service_healthy, required: false }
   migrate-auth:
-    image: tara-api
+    image: ${REGISTRY:-tara}/api:${TAG:-latest}
     command: ["bun", "src/db/migrate.ts"]
     environment: { DATABASE_URL: "${DATABASE_URL}" }
     depends_on: { db: { condition: service_healthy, required: false } }

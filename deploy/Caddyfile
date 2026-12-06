@@ -1,15 +1,17 @@
 # HTTPS for the site (and HQ, below), certificates from Let's Encrypt.
-{
-	email {$ACME_EMAIL}
-}
-
 {$DOMAIN} {
 	encode {
 		zstd
 		gzip
-		# Chat streams must arrive piece by piece, never compressed into one block.
+		# Only these types: chat streams (text/event-stream) must arrive piece by piece, never compressed into one block.
 		match {
-			not header Content-Type text/event-stream*
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/plain*
+			header Content-Type application/json*
+			header Content-Type application/javascript*
+			header Content-Type text/javascript*
+			header Content-Type image/svg+xml*
 		}
 	}
 	reverse_proxy web:3000 {
