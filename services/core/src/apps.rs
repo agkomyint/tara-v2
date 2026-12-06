@@ -502,6 +502,8 @@ mod tests {
                 "calendar",
                 "reviews",
                 "leaderboard",
+                "code",
+                "secrets",
                 "notes",
                 "gather",
                 "support",

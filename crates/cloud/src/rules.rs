@@ -125,8 +125,11 @@ mod tests {
     fn first_boot_installs_only_the_customers_key() {
         let script = user_data("ubuntu", "ssh-ed25519 AAAA");
         assert!(script.starts_with("#!/bin/bash"));
-        assert!(script.contains("printf '%s\\n' 'ssh-ed25519 AAAA' > \"/home/$U/.ssh/authorized_keys\""));
+        assert!(script.contains("K='ssh-ed25519 AAAA'"));
+        assert!(script.contains("printf '%s\\n' \"$K\" > \"/home/$U/.ssh/authorized_keys\""));
         assert!(script.contains("get.docker.com"));
+        // No key: nothing is written (Tara reaches the server with Lightsail's short-lived key instead).
+        assert!(user_data("ubuntu", "").contains("K=''\nif [ -n \"$K\" ]"));
     }
 
     #[test]
