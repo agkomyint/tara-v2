@@ -49,8 +49,10 @@ struct Seat {
     left: bool,
 }
 
-async fn seat(State(meet): State<Meet>, headers: HeaderMap, Path(code): Path<String>, Json(input): Json<Seat>) -> Result<StatusCode> {
+/// The body is read after the caller is known, so a stranger is refused without learning what it should hold.
+async fn seat(State(meet): State<Meet>, headers: HeaderMap, Path(code): Path<String>, body: axum::body::Bytes) -> Result<StatusCode> {
     let user = meet.auth.session(&headers).await?;
+    let input: Seat = serde_json::from_slice(&body).map_err(|_| tara_db::Error(StatusCode::BAD_REQUEST, "Send {\"left\": true or false}.".into()))?;
     meet.gather.seat(user.id, &code, input.left).await?;
     Ok(StatusCode::NO_CONTENT)
 }
