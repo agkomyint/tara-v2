@@ -18,7 +18,7 @@ checked that way, treat everything under `/docs` as a placeholder.
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
 `packages/sdk` (the client every app uses), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
 
-`apps/taraverse` is Taraverse, the game layer (see its README). It is not a workspace yet: no check or CI job covers it.
+`apps/taraverse` is Taraverse, the game layer (see its README; the plan for it and the Games app is `docs/games.md`). It is not a workspace yet: no check or CI job covers it.
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),

@@ -5,8 +5,9 @@ Brought in from the `sws` project as it was; work on it has not started here.
 
 ## What it is to become
 
-An MMORPG where players craft things, with a strong story editor: players shoot video and images in the world and
-later make them more realistic with AI. None of this is designed or built yet.
+A block world MMORPG on the real Big Island: the terrain turned into blocks, where players mine, craft, build,
+drive and trade, every change is kept, regions are held by groups of players, and an AI companion builds with
+them on their own credit. The cars stay. The plan is in [docs/games.md](../../docs/games.md); none of it is built.
 
 It is **not** a workspace of this repository yet, so the root install, the checks and CI leave it alone.
 Babylon.js, Rapier and Vite. The scripts are in `package.json`; the story is in `story.md`.
