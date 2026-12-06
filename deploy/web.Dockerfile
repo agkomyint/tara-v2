@@ -13,9 +13,10 @@ RUN bun install --frozen-lockfile
 ENV NEXT_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1 CORE_URL=$CORE_URL API_URL=$API_URL CORE_HQ_URL=$CORE_HQ_URL NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 RUN cd apps/$APP && bunx next build
 # Standalone output keeps the monorepo's layout; static files and public/ are copied in beside the server.
+# The build may already make public/ (files it traced), so copy its contents, never the folder into itself.
 RUN mkdir /out && cp -r apps/$APP/.next/standalone/. /out/ \
     && mkdir -p /out/apps/$APP/.next && cp -r apps/$APP/.next/static /out/apps/$APP/.next/static \
-    && (cp -r apps/$APP/public /out/apps/$APP/public 2>/dev/null || true)
+    && if [ -d apps/$APP/public ]; then mkdir -p /out/apps/$APP/public && cp -r apps/$APP/public/. /out/apps/$APP/public/; fi
 
 FROM node:22-bookworm-slim
 ARG APP=web
