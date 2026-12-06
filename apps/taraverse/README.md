@@ -11,6 +11,8 @@ them on their own credit. The cars stay. The plan is in [docs/games.md](../../do
 
 It is **not** a workspace of this repository yet, so the root install, the checks and CI leave it alone.
 Babylon.js, Rapier and Vite. The scripts are in `package.json`.
+The story builder (`src/game/story.ts`, `campaign.ts`, missions in `src/game/missions/`, see `_template.ts`) and
+the cutscene camera (`src/game/cinema/`) are kept for writing quests and scenes; no missions are written yet.
 
 `assets/cars/` (the car models) is not in git either: they are not final, so each machine needs its own copy.
 
