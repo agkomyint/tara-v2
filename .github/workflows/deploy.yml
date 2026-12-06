@@ -182,7 +182,8 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null' EXIT
           ./switch.sh < /dev/null
           # The deploy is done only when this commit is what serves.
-          ./switch.sh status < /dev/null | head -1 | grep -q "tag $TAG" || { echo "the new images are not live"; exit 1; }
+          # switch.sh records the tag it made live (a pipe into head would break under pipefail).
+          [ "$(cat deployed 2>/dev/null)" = "$TAG" ] || { echo "the new images are not live"; exit 1; }
           echo "live: $TAG"
           EOF
       - name: Check the site answers
