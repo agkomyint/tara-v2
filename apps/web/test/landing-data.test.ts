@@ -3,11 +3,11 @@ import { describe, expect, test } from "bun:test";
 import { explore, orbitApps, partners, providers } from "@/components/marketing/landing/platform-data";
 
 describe("landing page data", () => {
-  test("partners are unique, link out, and have a valid join date", () => {
+  test("partners are unique and link out", () => {
     expect(new Set(partners.map((partner) => partner.key)).size).toBe(partners.length);
     for (const partner of partners) {
       expect(partner.href).toStartWith("https://");
-      expect(Number.isNaN(Date.parse(partner.joined))).toBe(false);
+      expect(partner.name && partner.logo).toBeTruthy();
     }
   });
 

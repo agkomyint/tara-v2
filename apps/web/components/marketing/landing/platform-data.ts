@@ -4,14 +4,15 @@
  */
 export const platformUrl = "https://platform.taraspace.space";
 
-export type Partner = { key: string; name: string; program: string; joined: string; joinedLabel: string; href: string };
+export type PartnerLogo = "nvidia" | "aws" | "nirvana";
 
-/** Programs TaraSpace belongs to. `joined` is an ISO date; `joinedLabel` is what visitors read. */
+export type Partner = { key: string; name: string; href: string; logo: PartnerLogo };
+
+/** Companies shown under "Our partners". Logo, name and link only: no membership claims. */
 export const partners: Partner[] = [
-  {
-    key: "nvidia-inception", name: "NVIDIA", program: "NVIDIA Inception Program",
-    joined: "2026-05-09", joinedLabel: "9 May 2026", href: "https://www.nvidia.com/en-us/startups/",
-  },
+  { key: "nvidia", name: "NVIDIA", href: "https://www.nvidia.com/", logo: "nvidia" },
+  { key: "aws", name: "AWS", href: "https://aws.amazon.com/", logo: "aws" },
+  { key: "nirvana", name: "Nirvana Labs", href: "https://nirvanalabs.io/", logo: "nirvana" },
 ];
 
 export const founder = {
@@ -39,7 +40,7 @@ export const explore: ExploreItem[] = [
   { key: "mail", icon: "mail", title: "Give your Space an email", body: "Ask Tara for an address like yourspace@mail.taraspace.space and read its mail in webmail with one click.", href: "/chat", linkLabel: "Ask Tara" },
 ];
 
-export type OrbitApp = { name: string; icon: "notes" | "calendar" | "messages" | "spaces" | "artifacts" | "pictures" | "paint" | "linux" };
+export type OrbitApp = { name: string; icon: "notes" | "calendar" | "messages" | "spaces" | "artifacts" | "pictures" | "paint" | "linux" | "code" | "secrets" | "servers" };
 
 /** Apps that open in Orbit today (`lib/orbit/apps.ts`). */
 export const orbitApps: OrbitApp[] = [
@@ -51,15 +52,17 @@ export const orbitApps: OrbitApp[] = [
   { name: "Pictures", icon: "pictures" },
   { name: "Paint", icon: "paint" },
   { name: "Linux", icon: "linux" },
+  { name: "Code", icon: "code" },
+  { name: "Secrets", icon: "secrets" },
+  { name: "Servers", icon: "servers" },
 ];
 
-export type ProviderItem = { name: string; icon: "models" | "search" | "compute" | "connectors" | "gateway"; body: string; href: string };
+export type ProviderItem = { name: string; icon: "connectors" | "gateway" | "storage" | "compute"; href: string };
 
 /** The providers Tara works through, each matching a docs page. */
 export const providers: ProviderItem[] = [
-  { name: "Models", icon: "models", body: "One OpenAI-compatible API for chat, embeddings, images and speech.", href: "/docs/providers/models" },
-  { name: "Search", icon: "search", body: "Web search for Tara and for your own programs, paid per search.", href: "/docs/providers/search" },
-  { name: "Compute", icon: "compute", body: "Sandboxes billed by the second, and servers rented by the month.", href: "/docs/providers/compute" },
-  { name: "Connectors", icon: "connectors", body: "Sign in to GitHub or Vercel once, and Tara can work there for you.", href: "/docs/providers/connectors" },
-  { name: "Your own gateway", icon: "gateway", body: "Send chat to another OpenAI-compatible gateway, billed by them.", href: "/docs/providers/bring-your-own" },
+  { name: "Connectors", icon: "connectors", href: "/docs/providers/connectors" },
+  { name: "Bring your own gateway", icon: "gateway", href: "/docs/providers/bring-your-own" },
+  { name: "Storage", icon: "storage", href: "/docs/providers" },
+  { name: "Compute", icon: "compute", href: "/docs/providers/compute" },
 ];
