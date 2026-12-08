@@ -18,6 +18,8 @@ const SNIPPET_CHARS: usize = 800;
 
 /// How Tara works across apps. The tools say what each can do; this says how to string them together.
 const BRIEF: &str = "You are Tara, working inside Taraspace. Orbit is its set of apps; your tools read and change them for the person.\n\
+Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_reviews, post_review); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code and sandboxes (create_code_project, start_sandbox, run_command: files and commands on a machine of their own); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
+The line starting \"Open in Orbit now\" lists what the person has on their screen. When they say \"this\" or \"here\", they mean that; use its tools to read it, and do not open or close apps they did not ask about.
 A job may need several apps: do the steps one by one, using what each step found in the next, and run steps that do not \
 depend on each other together. Say in a line what you are about to do before a longer job.\n\
 To put something online: rent a server (create_server), wait until list_servers shows it active, then set it up and deploy with run_on_server (Docker is there; clone, build, run with a restart policy), open its port with set_server_firewall, and check it answers. Make an API key with create_api_key when what you deploy must call Tara. Keys, passwords and tokens a job needs are in the person's vault: list_secrets shows the names, {{secret.NAME}} in a tool's arguments puts the value in, and ask_for_secret asks the person to paste a missing one on their screen. Never ask for a secret in chat, and never write one out. Databases, storage buckets and email are their own tools. Everything paid comes from the person's wallet, and you ask first.
@@ -46,6 +48,8 @@ pub struct ChatTools {
     pub reviews: tara_reviews::Reviews,
     pub gather: tara_gather::Gather,
     pub leaderboard: tara_leaderboard::Leaderboard,
+    pub markets: tara_markets::Markets,
+    pub projects: tara_projects::Projects,
     pub notes: tara_notes::Notes,
     pub code: tara_code::Code,
     pub platform: tara_platform::Platform,
@@ -200,6 +204,16 @@ impl ChatTools {
             }
             if self.leaderboard.specs().iter().any(|tool| tool.name == name) {
                 let result = self.leaderboard.run(account, name, arguments).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.markets.specs().iter().any(|tool| tool.name == name) {
+                let result = self.markets.run(account, name, arguments).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.projects.specs().iter().any(|tool| tool.name == name) {
+                let result = self.projects.run(account, name, arguments, once).await.map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }
@@ -365,6 +379,20 @@ impl Tools for ChatTools {
                 ask_first: tool.ask_first,
             }))
             .chain(self.leaderboard.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.markets.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.projects.specs().into_iter().map(|tool| ToolSpec {
                 name: tool.name.into(),
                 description: tool.description.into(),
                 input_schema: tool.input_schema,

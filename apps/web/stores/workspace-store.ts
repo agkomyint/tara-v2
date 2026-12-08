@@ -8,6 +8,8 @@ import { changesArtifacts, forgetArtifacts } from "@/lib/artifacts/client";
 import { changesCalendar } from "@/lib/calendar/client";
 import { changesReviews } from "@/lib/reviews/client";
 import { changesLeaderboard } from "@/lib/leaderboard/client";
+import { changesMarkets } from "@/lib/markets/client";
+import { changesProjects } from "@/lib/projects/client";
 import { changesNotes } from "@/lib/notes/client";
 import { stopLinux } from "@/lib/orbit/linux";
 import { changesMessages } from "@/lib/messages/client";
@@ -431,6 +433,8 @@ export const useWorkspaceStore = createWorkspaceStore({
     if (changesCalendar(name)) usePanelStore.getState().appChanged("calendar");
     if (changesReviews(name)) usePanelStore.getState().appChanged("reviews");
     if (changesLeaderboard(name)) usePanelStore.getState().appChanged("leaderboard");
+    if (changesMarkets(name)) usePanelStore.getState().appChanged("markets");
+    if (changesProjects(name)) usePanelStore.getState().appChanged("projects");
     if (changesNotes(name)) usePanelStore.getState().appChanged("notes");
   },
   onShow: (show) => {

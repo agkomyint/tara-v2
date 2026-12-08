@@ -47,7 +47,7 @@ export function createOrbitSync({ api, store, delayMs = 800 }: Options) {
   });
 
   return {
-    /** Shows what `session` had open. Null is a new session, which starts empty. */
+    /** Shows what `session` had open. Null is a new session, which keeps the open apps but none of what was being looked at. */
     async open(session: string | null, signedIn: boolean) {
       store.getState().enter(session);
       if (!session || !signedIn) return;

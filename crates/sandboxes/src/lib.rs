@@ -632,6 +632,22 @@ impl Sandboxes {
         self.envd(account, id).await?.write(path, body).await
     }
 
+    /// A terminal on the machine: a new shell, or the one with this pid. The answer is the open stream.
+    pub async fn terminal(&self, account: Uuid, id: Uuid, pid: Option<u32>, cols: u16, rows: u16) -> Result<reqwest::Response> {
+        self.envd(account, id).await?.terminal(pid, cols, rows, "/home/user").await
+    }
+
+    pub async fn type_into(&self, account: Uuid, id: Uuid, pid: u32, bytes: &[u8]) -> Result<()> {
+        if bytes.is_empty() || bytes.len() > 64 * 1024 {
+            return Err(bad("Type 1 to 65536 bytes at a time"));
+        }
+        self.envd(account, id).await?.type_into(pid, bytes).await
+    }
+
+    pub async fn fit_terminal(&self, account: Uuid, id: Uuid, pid: u32, cols: u16, rows: u16) -> Result<()> {
+        self.envd(account, id).await?.fit(pid, cols, rows).await
+    }
+
     /// The public address of a server listening on `port`. Whoever has the address can open it while the
     /// sandbox runs.
     pub async fn preview(&self, account: Uuid, id: Uuid, port: u16) -> Result<String> {

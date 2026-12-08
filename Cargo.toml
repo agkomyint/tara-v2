@@ -20,6 +20,7 @@ serde_json = "1"
 sha2 = "0.10"
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "uuid", "json", "migrate", "macros"] }
 tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 
@@ -29,6 +30,8 @@ tara-calendar = { path = "crates/calendar" }
 tara-reviews = { path = "crates/reviews" }
 tara-gather = { path = "crates/gather" }
 tara-notes = { path = "crates/notes" }
+tara-markets = { path = "crates/markets" }
+tara-projects = { path = "crates/projects" }
 tara-code = { path = "crates/code" }
 tara-platform = { path = "crates/platform" }
 tara-connectors = { path = "crates/connectors" }

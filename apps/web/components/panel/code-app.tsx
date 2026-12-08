@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { appsClient } from "@/lib/orbit/apps-client";
+import { usePanelStore } from "@/stores/panel-store";
 import { CodeEditor } from "@/components/panel/code-editor";
 
 type Project = {
@@ -42,6 +43,8 @@ export function CodeApp({ onText }: { onText: (text: string) => void }) {
   const [busy, setBusy] = useState<string>();
   const [making, setMaking] = useState(false);
   const [reading, setReading] = useState<Project>();
+  const preview = usePanelStore((state) => state.preview);
+  const setPreview = usePanelStore((state) => state.setPreview);
 
   const load = useCallback(async () => {
     try {
@@ -73,7 +76,13 @@ export function CodeApp({ onText }: { onText: (text: string) => void }) {
     }
   };
 
-  if (reading?.sandboxId) return <CodeEditor sandboxId={reading.sandboxId} name={reading.name} onBack={() => { setReading(undefined); void load(); }} />;
+  // A page Tara started shows first, on the project it belongs to if there is one.
+  if (preview) {
+    const project = listing?.projects.find((other) => other.sandboxId === preview.sandboxId);
+    return <CodeEditor key={`${preview.sandboxId}:${preview.port}`} sandboxId={preview.sandboxId} name={project?.name ?? "Machine"} startOnPage={preview.port}
+      onBack={() => { setPreview(null); setReading(undefined); void load(); }} onAsk={onText} />;
+  }
+  if (reading?.sandboxId) return <CodeEditor sandboxId={reading.sandboxId} name={reading.name} onBack={() => { setReading(undefined); void load(); }} onAsk={onText} />;
 
   return <ScrollArea className="min-h-0 flex-1">
     <div className="space-y-4 p-4">

@@ -193,6 +193,12 @@ function MakeKey({ onDone, onClose }: { onDone: () => void; onClose: () => void 
 
 function Row({ secret, onChanged, onReplace }: { secret: Secret; onChanged: () => void; onReplace: () => void }) {
   const [shown, setShown] = useState<string>();
+  // A shown value hides itself, so it is not left on a screen someone walks away from.
+  useEffect(() => {
+    if (shown === undefined) return;
+    const timer = setTimeout(() => setShown(undefined), 30_000);
+    return () => clearTimeout(timer);
+  }, [shown]);
   const [events, setEvents] = useState<SecretEvent[]>();
   const [error, setError] = useState<string>();
 

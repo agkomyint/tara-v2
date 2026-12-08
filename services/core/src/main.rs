@@ -209,6 +209,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
     let leaderboard = Leaderboard::new(db.clone());
     let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), var);
+    let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), secrets.clone(), var);
+    markets.start();
+    let projects = tara_projects::Projects::new(db.clone());
     // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
     let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage, connectors.clone());
     let chat = Chat::new(
@@ -229,6 +232,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             reviews: reviews.clone(),
             gather: gather.clone(),
             leaderboard: leaderboard.clone(),
+            markets: markets.clone(),
+            projects: projects.clone(),
             notes: notes.clone(),
             code: code.clone(),
             platform: platform.clone(),
@@ -261,6 +266,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 reviews,
                 gather,
                 leaderboard,
+                markets,
+                projects,
                 notes,
                 code,
                 platform,

@@ -269,7 +269,7 @@ ${said.text}` : said.text));
   } else if (centered) {
     main = <div className="flex min-h-0 flex-1 flex-col px-4 sm:px-8">
       <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="w-full max-w-2xl translate-y-[6dvh] animate-in duration-700 fade-in slide-in-from-bottom-3">
+        <div className="w-full max-w-2xl animate-in duration-700 fade-in slide-in-from-bottom-3">
           <h1 className="mb-6 text-center font-sans text-2xl leading-snug font-normal tracking-normal text-foreground sm:text-3xl">Where should we start?</h1>
           <div className="mb-3 empty:hidden">{noticeBox}</div>
           {composerInput}
@@ -321,7 +321,7 @@ ${said.text}` : said.text));
           </ConversationContent>
           <ConversationScrollButton />
         </Conversation>
-        <div className="w-full shrink-0 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8">
+        <div className="w-full shrink-0 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8">
           <div className={`mx-auto ${COMPOSER_WIDTH[look.width]}`}>{composerBox}</div>
         </div>
     </>;

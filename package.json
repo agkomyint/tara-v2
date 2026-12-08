@@ -1,10 +1,11 @@
 {
   "name": "tara-v2",
   "private": true,
-  "workspaces": ["apps/web", "apps/hq", "apps/cli", "apps/desktop", "services/api", "packages/*"],
+  "workspaces": ["apps/web", "apps/hq", "apps/mini", "apps/cli", "apps/desktop", "services/api", "packages/*"],
   "scripts": {
     "dev:web": "bun run --cwd apps/web dev",
     "dev:hq": "bun run --cwd apps/hq dev",
+    "dev:mini": "bun run --cwd apps/mini dev",
     "dev:api": "bun run --cwd services/api dev",
     "dev:desktop": "bun run --cwd apps/desktop dev",
     "tara": "bun apps/cli/src/main.ts",

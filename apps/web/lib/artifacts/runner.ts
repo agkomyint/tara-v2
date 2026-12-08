@@ -16,9 +16,21 @@ export const RUNNER_READY = "tara-artifact-ready";
 const REACT = "https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js";
 const REACT_DOM = "https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js";
 const BABEL = "https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js";
+/** SHA-384 of each pinned script: the browser refuses a file that differs, so a changed CDN file cannot run. */
+export const SRI: Record<string, string> = {
+  react: "sha384-DGyLxAyjq0f9SPpVevD6IgztCFlnMF6oW/XQGmfe+IsZ8TqEiDrcHkMLKI6fiB/Z",
+  reactDom: "sha384-gTGxhz21lVGYNMcdJOyq01Edg0jhn/c22nsx0kyqP0TxaV5WVdsSH1fSDUf5YJj1",
+  babel: "sha384-x/ilTFv/u/eu6YSmkFDZl5V5Mm/pkxxcVv2cVJOrr1J0rvILhMvRBCy6yA75wYBj",
+  propTypes: "sha384-/AfDwVDXNopzPvhxMPQ11y1OCpR6mVkWx47qzSwIiquvxkcMkZddEzDNtIOtfCpk",
+  recharts: "sha384-FpBJU6DDrhjmE3UGbVOJBHvdEfJPoLMm1pqkadfiXCsxy7jvPvGGF2kFHKh6NO3+",
+  tone: "sha384-95mmEsk1KEfrCbMjbIKZoTZGUnLGqAHjAcKKceYQa5Nr6JYEV7XtmTvx0O0xml1n",
+};
 const TAILWIND = "https://cdn.tailwindcss.com/3.4.17";
 /** Three.js for 3D and WebGL, loaded only when the code imports it. The CSP opens just this folder. */
 export const THREE_ROOT = "https://cdn.jsdelivr.net/npm/three@0.170.0/";
+/** Recharts for charts (needs prop-types first), loaded only when the code imports it. Same host as React above. */
+export const PROP_TYPES = "https://cdnjs.cloudflare.com/ajax/libs/prop-types/15.8.1/prop-types.min.js";
+export const RECHARTS = "https://cdnjs.cloudflare.com/ajax/libs/recharts/2.15.0/Recharts.min.js";
 /** Microphone samples from the parent page: the frame itself has no origin and cannot ask for a device. */
 export const MIC_MODULE = "tara/mic";
 export const MIC_SOURCE = String.raw`
@@ -65,7 +77,7 @@ function scriptJson(value: unknown): string {
  * `allow-same-origin`, so the code gets an opaque origin: it cannot read Tara's cookies or call its APIs.
  * The CSP also blocks every network request except the pinned scripts above, so an artifact cannot send data out.
  * Relative imports resolve between project files (with per-file error messages); every `*.css` file is loaded
- * as a global stylesheet. Imports of `three` resolve through the import map, `tone` loads as a script and
+ * as a global stylesheet. Imports of `three` resolve through the import map, `tone` and `recharts` load as scripts and
  * `tara/beat` (the Beat Studio, built on Tone) is inlined, all before the code runs; nothing else can be imported.
  */
 export function buildRunnerHtml(files: ArtifactFiles): string {
@@ -98,7 +110,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
 <script src="${TAILWIND}"></script>${styles}
 <style>html,body,#root{height:100%;margin:0}body{font-family:system-ui,sans-serif}</style>
 </head><body><div id="root"></div>
-<script src="${REACT}"></script><script src="${REACT_DOM}"></script><script src="${BABEL}"></script>
+<script src="${REACT}" integrity="${SRI.react}" crossorigin="anonymous"></script><script src="${REACT_DOM}" integrity="${SRI.reactDom}" crossorigin="anonymous"></script><script src="${BABEL}" integrity="${SRI.babel}" crossorigin="anonymous"></script>
 <script>
 (function () {
   function report(message) { try { parent.postMessage({ type: ${scriptJson(RUNNER_ERROR)}, message: String(message).slice(0, 2000) }, "*"); } catch (e) {} }
@@ -113,7 +125,8 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   var ENTRY = ${scriptJson(ENTRY_FILE)};
   var SOURCES = ${scriptJson(sources)};
   var tonePromise = null;
-  var ONLY = "Only react, react-dom, tone, tara/beat, tara/mic, three and three/addons/... are available.";
+  var chartsPromise = null;
+  var ONLY = "Only react, react-dom, recharts, tone, tara/beat, tara/mic, three and three/addons/... are available.";
   function childDir(path) { var i = path.lastIndexOf("/"); return i < 0 ? "" : path.slice(0, i); }
   function resolveLocal(from, name) {
     if (name.slice(0, 2) !== "./" && name.slice(0, 3) !== "../") return null;
@@ -166,7 +179,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
       var list = wantedByFile[f];
       for (var i = 0; i < list.length; i++) {
         var name = list[i];
-        if (name === "tone" || name === BEAT || name === MIC || isThree(name)) continue;
+        if (name === "tone" || name === "recharts" || name === BEAT || name === MIC || isThree(name)) continue;
         if (isRelative(name) ? !resolveLocal(f, name) : true) { if (bad.indexOf(name) < 0) bad.push(name); }
       }
     }
@@ -189,6 +202,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
     if (usesBeat && wanted.indexOf("tone") < 0) wanted.push("tone");
     Promise.all(wanted.map(function (name) {
       if (name === MIC) { modules[MIC] = loadMic(); return null; }
+      if (name === "recharts") return loadCharts().then(function (m) { modules.recharts = m; });
       if (name === "tone" || name === BEAT) return loadTone().then(function (m) { modules.tone = m; if (name === BEAT) modules[BEAT] = loadBeat(); });
       // Project files load on require; only bare packages go through a dynamic import.
       if (name in modules || isRelative(name)) return null;
@@ -200,10 +214,28 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   }
   // iPhones play web audio as "ambient" sound, which the silent switch mutes; "playback" plays like a music app.
   try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+  function addScript(src, hash, ready, what) {
+    return new Promise(function (resolve, reject) {
+      var tag = document.createElement("script");
+      tag.src = src;
+      tag.integrity = hash;
+      tag.crossOrigin = "anonymous";
+      tag.onload = function () { ready() ? resolve() : reject(new Error(what + " did not start.")); };
+      tag.onerror = function () { reject(new Error(what + " did not load.")); };
+      document.head.appendChild(tag);
+    });
+  }
+  function loadCharts() {
+    return chartsPromise || (chartsPromise = addScript(${scriptJson(PROP_TYPES)}, ${scriptJson(SRI.propTypes)}, function () { return !!window.PropTypes; }, "prop-types")
+      .then(function () { return addScript(${scriptJson(RECHARTS)}, ${scriptJson(SRI.recharts)}, function () { return !!window.Recharts; }, "Recharts"); })
+      .then(function () { return window.Recharts; }));
+  }
   function loadTone() {
     return tonePromise || (tonePromise = new Promise(function (resolve, reject) {
       var tag = document.createElement("script");
       tag.src = ${scriptJson(TONE)};
+      tag.integrity = ${scriptJson(SRI.tone)};
+      tag.crossOrigin = "anonymous";
       tag.onload = function () { window.Tone ? resolve(window.Tone) : reject(new Error("Tone.js did not start.")); };
       tag.onerror = function () { reject(new Error("Tone.js did not load.")); };
       document.head.appendChild(tag);

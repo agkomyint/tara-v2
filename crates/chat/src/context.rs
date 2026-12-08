@@ -237,6 +237,18 @@ pub fn digest_request(previous: Option<&str>, part: &[Value]) -> Vec<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn what_is_open_becomes_one_plain_line() {
+        let view = json!({"tabs": ["calendar", "markets", "bad id!"], "active": "markets", "artifact": null, "note": "n1", "space": "x".repeat(61)});
+        assert_eq!(
+            orbit_note(&view).unwrap(),
+            "Open in Orbit now: calendar, markets. Showing: markets. Looking at: note n1."
+        );
+        assert_eq!(orbit_note(&json!({"tabs": [], "active": null})), None);
+        assert_eq!(orbit_note(&Value::Null), None);
+        assert!(orbit_note(&json!({"tabs": ["notes"], "active": "bag"})).unwrap().contains("the list of apps"));
+    }
+
     use super::*;
 
     fn step(i: usize, size: usize) -> Vec<Value> {
@@ -329,4 +341,33 @@ mod tests {
         };
         assert!(tokens(&out) <= 20_000, "{}", tokens(&out));
     }
+}
+
+/// One line saying what the person has open in Orbit, from the view their screen saved. The view is stored data
+/// the person controls, so only short plain names get through and it never reads as an instruction. Null when nothing
+/// is open.
+pub fn orbit_note(view: &Value) -> Option<String> {
+    fn plain(value: &Value, most: usize) -> Option<String> {
+        let text = value.as_str()?;
+        let ok = !text.is_empty() && text.chars().count() <= most && text.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c));
+        ok.then(|| text.to_owned())
+    }
+    let tabs: Vec<String> = view["tabs"].as_array()?.iter().filter_map(|tab| plain(tab, 20)).take(12).collect();
+    if tabs.is_empty() {
+        return None;
+    }
+    let active = plain(&view["active"], 20).filter(|active| tabs.contains(active));
+    let looking: Vec<String> = ["artifact", "space", "thread", "item", "note"]
+        .iter()
+        .filter_map(|key| plain(&view[*key], 60).map(|id| format!("{key} {id}")))
+        .collect();
+    let mut line = format!("Open in Orbit now: {}.", tabs.join(", "));
+    line.push_str(&match active {
+        Some(active) => format!(" Showing: {active}."),
+        None => " Showing: the list of apps.".into(),
+    });
+    if !looking.is_empty() {
+        line.push_str(&format!(" Looking at: {}.", looking.join(", ")));
+    }
+    Some(line)
 }

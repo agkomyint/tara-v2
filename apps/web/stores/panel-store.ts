@@ -29,6 +29,9 @@ export type PanelState = OrbitView & {
   call: string | null;
   /** A secret Tara asked the person to paste: the vault's form opens filled in. Never saved. */
   secretAsk: { name: string; kind: string } | null;
+  /** A page Tara started on a machine, for the Code app to show. Never saved. */
+  preview: { sandboxId: string; port: number } | null;
+  setPreview: (preview: { sandboxId: string; port: number } | null) => void;
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
   /** Goes up when artifacts, Spaces, messages, the calendar or reviews changed, so lists are read again. */
@@ -112,6 +115,8 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       call: null,
       secretAsk: null,
       painting: null,
+      preview: null,
+      setPreview: (preview) => set({ preview }),
       changed: 0,
       unseen: false,
       said: null,
@@ -134,7 +139,10 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         const state = get();
         if (state.session === session) return;
         const kept = state.session ? { ...state.kept, [state.session]: viewOf(state) } : state.kept;
-        set({ ...((session && kept[session]) || EMPTY_VIEW), session, kept, unseen: false });
+        // A new session keeps the apps that are open, as a new chat is not a new desktop, but not what was being looked
+        // at: that belongs to the conversation it came from.
+        const fresh = session ? EMPTY_VIEW : { ...EMPTY_VIEW, tabs: state.tabs, active: state.active };
+        set({ ...((session && kept[session]) || fresh), session, kept, unseen: false });
       },
       adopt: (session) => set({ session }),
       restore: (view) => set(viewOf(view)),
@@ -211,19 +219,23 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
           else if (app === "notes" && id.length <= 36) set({ note: id || null });
           else if (app === "artifacts" && id && id.length <= 64) set({ artifact: id });
           else if (app === "gather" && id?.length === 11) set({ call: id });
+          else if (app === "code" && id?.startsWith("preview:")) {
+            const [, sandboxId, port] = id.split(":");
+            if (sandboxId && sandboxId.length <= 40 && Number(port) >= 1 && Number(port) <= 65535) set({ preview: { sandboxId, port: Number(port) } });
+          }
           else if (app === "secrets" && id?.startsWith("new:") && id.length <= 90) {
             const [, name, kind] = id.split(":");
             set({ secretAsk: { name, kind: kind ?? "api_key" } });
           }
           // The calendar, the leaderboard and Gather's queue have no one thing to select; any other change that names nothing shows nothing.
-          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets") return;
+          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets" && app !== "markets" && app !== "projects") return;
         }
         get().launch(app);
         if (wide) set({ open: true });
       },
       reset: () => {
         setAttached([]);
-        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, painting: null, unseen: false });
+        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, unseen: false });
       },
     };
   });

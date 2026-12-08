@@ -100,7 +100,7 @@ export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onErro
   }, [onError, html]);
 
   return <div className="relative flex min-h-0 flex-1 flex-col">
-    <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay; microphone" srcDoc={html} className={`min-h-0 w-full flex-1 border-0 bg-white transition-opacity duration-200 motion-reduce:transition-none ${starting ? "opacity-0" : "opacity-100"}`} />
+    <iframe ref={frame} key={html} title="Artifact preview" sandbox="allow-scripts allow-pointer-lock" allow="autoplay" referrerPolicy="no-referrer" srcDoc={html} className={`min-h-0 w-full flex-1 border-0 bg-white transition-opacity duration-200 motion-reduce:transition-none ${starting ? "opacity-0" : "opacity-100"}`} />
     {starting ? <div role="status" className="absolute inset-0 grid place-items-center bg-background">
       <div className="flex flex-col items-center gap-3 text-sm text-muted-foreground">
         <LoaderCircle className="size-6 animate-spin text-accent motion-reduce:animate-none" aria-hidden="true" />

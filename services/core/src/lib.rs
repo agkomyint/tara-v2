@@ -72,6 +72,7 @@ pub fn full_router(
             .merge(services.platform.router())
             .merge(tara_connectors::router(services.connectors.clone()))
             .merge(tara_secrets::router(services.secrets.clone()))
+            .merge(tara_markets::router(services.markets.clone(), account.auth.clone()))
             .merge(artifacts)
             .merge(tara_sandboxes::router(sandboxes))
             .merge(tara_spaces::router(services.spaces))

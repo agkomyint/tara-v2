@@ -62,6 +62,17 @@ export function createTaraSandboxes({ baseUrl, token, fetch: send = (input, init
     writeFile: async (id: string, path: string, content: string | ArrayBuffer | Blob) =>
       ((await (await request(file(id, path), "PUT", content, "application/octet-stream")).json()) as { path: string }).path,
     /** The public address of a server on `port`: anyone who has it can open it while the sandbox runs. */
+    /** A terminal: server-sent events `pid`, `data` (base64), `exit` and `fail`. Pass the pid to join a shell again. */
+    terminal: async (id: string, options: { pid?: number; cols: number; rows: number; signal?: AbortSignal }) => {
+      const query = new URLSearchParams({ cols: String(options.cols), rows: String(options.rows), ...(options.pid ? { pid: String(options.pid) } : {}) });
+      const headers = { authorization: `Bearer ${await token()}`, accept: "text/event-stream" };
+      const response = await send(`${base}/v1/sandboxes${one(id)}/terminal?${query}`, { headers, signal: options.signal });
+      if (!response.ok || !response.body) throw new TaraError(response.status, `The terminal did not open (${response.status})`);
+      return response.body;
+    },
+    /** `data` is base64 of what was typed. */
+    typeInto: async (id: string, pid: number, data: string) => void (await post(`${one(id)}/terminal/input`, { pid, data })),
+    resizeTerminal: async (id: string, pid: number, cols: number, rows: number) => void (await post(`${one(id)}/terminal/size`, { pid, cols, rows })),
     preview: async (id: string, port: number) => ((await (await request(`${one(id)}/ports/${port}`)).json()) as { url: string }).url,
   };
 }

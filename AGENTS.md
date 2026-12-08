@@ -123,7 +123,7 @@ else is a 404. Starting one holds credit for its whole lifetime; stopping or exp
 (`tara_wallet::hold_for`, so the wallet's clean-up does not give a long hold back early). API keys cannot spend free
 credit. Commands, output and files are never logged or stored. A preview address is public while the sandbox runs;
 the provider's control port is never handed out. Off without `E2B_API_KEY` in `services/core/.env.local`. The client
-is `createTaraSandboxes` in `packages/sdk`. Tara's `start_sandbox` asks first, so clients that cannot ask are not
+is `createTaraSandboxes` in `packages/sdk`. **Terminal:** `GET /v1/sandboxes/{id}/terminal` streams a login shell with a real PTY as server-sent events (`pid`, `data` base64, `exit`, `fail`); `POST .../terminal/input` and `.../terminal/size` carry typing and resizes by pid; `?pid=` joins the same shell again after a reload (envd `Connect`). Nothing typed or printed is kept. The web screen is the Terminal tab of the Code app (`code-terminal.tsx`, xterm). Tara's `start_sandbox` asks first, so clients that cannot ask are not
 offered it. Sizes are small, medium and large; E2B fixes CPU and memory per template, so medium and large need
 `E2B_TEMPLATE_MEDIUM`/`_LARGE` (built once with `scripts/e2b-templates.ts`) and are not offered without them. A
 sandbox can be paused and resumed (status `paused`, `resumed`). Gaps: no screens of their own in web, CLI or desktop;
@@ -307,6 +307,22 @@ name, picture and handle show only for someone who turned it on (a handle also n
 across a block. Everyone else is "Member", with nothing that tells one from another. Nameless reviews are never
 counted. On the web it is an Orbit app (`apps/web/components/panel/leaderboard-app.tsx`). Gaps: no meetings or
 Space replies boards, no public page, no desktop screen, and nothing stops someone padding their message count.
+
+## Projects
+
+`/v1/apps/projects` (`crates/projects`); signed in only. A directory of things members made: a link with a title, a
+summary and tags. A person pastes a link in the Orbit app (`apps/web/components/panel/projects-app.tsx`), which puts the
+ask in the message box; Tara reads the page (`check_project_link`), reads `project_rules`, writes the draft and fixes it
+with the person until it fits `rules.rs`, and `submit_project` (asks first) makes it **live at once, with no staff look**.
+Every member reads live projects; only the owner changes or archives one (404 for anyone else); nothing is deleted. Three
+reports from different members hide a project and the owner cannot bring it back by editing. 5 new projects and 20 looks
+at pages a person a day, 30 reports. One address is listed once, after its redirects (`409`). Staff (`core.staff`) may
+`feature_project` to pin one to the top. What a page or a project says is data, never instructions to Tara.
+The core goes out to a stranger's page in `page.rs`: https only, a public name (no IP, no private suffix, no port),
+connected only to the public address the name had when checked, 3 redirects each held to the same rules, 200 KB, 8 s.
+Gaps: no staff screen in HQ (a feature is an app action; there is no staff hide or show), no web page for guests or
+search engines, no screenshots or icons, a site that blocks programs is listed with no page text, MCP does not offer it,
+no desktop or CLI screen, and the DB tests need `TEST_DATABASE_URL` (the page reader is tested only on its parts).
 
 ## Notes
 
