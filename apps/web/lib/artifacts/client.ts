@@ -1,6 +1,7 @@
 import { createTaraArtifacts, type Artifact, type ArtifactSummary } from "@tara/sdk";
 
 import { authorization } from "@/lib/core";
+import { warmRunnerScripts } from "@/lib/artifacts/runner";
 
 /** The website calls its own address; `next.config.ts` passes it on to the core. */
 export const artifactsClient = createTaraArtifacts({ baseUrl: "", token: async () => (await authorization()).authorization.slice("Bearer ".length) });
@@ -19,6 +20,8 @@ const reading = new Map<string, Promise<Artifact>>();
 export const cachedArtifact = (id: string) => newest.get(id);
 
 export function readArtifact(id: string): Promise<Artifact> {
+  // While the artifact's files travel, its runner scripts can be warming in the browser cache.
+  warmRunnerScripts();
   const now = reading.get(id);
   if (now) return now;
   const read = artifactsClient.read(id).then((artifact) => { newest.set(id, artifact); return artifact; }).finally(() => reading.delete(id));

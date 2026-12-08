@@ -26,6 +26,23 @@ export const SRI: Record<string, string> = {
   tone: "sha384-95mmEsk1KEfrCbMjbIKZoTZGUnLGqAHjAcKKceYQa5Nr6JYEV7XtmTvx0O0xml1n",
 };
 const TAILWIND = "https://cdn.tailwindcss.com/3.4.17";
+let warmed = false;
+/**
+ * Pulls the pinned runner scripts into the browser's cache before any artifact opens, so the sandboxed
+ * frame's copies are cache hits instead of fresh downloads. Once per visit; safe to call often.
+ */
+export function warmRunnerScripts() {
+  if (warmed || typeof document === "undefined") return;
+  warmed = true;
+  for (const src of [REACT, REACT_DOM, BABEL, TAILWIND]) {
+    const link = document.createElement("link");
+    link.rel = "prefetch";
+    link.as = "script";
+    link.href = src;
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+  }
+}
 /** Three.js for 3D and WebGL, loaded only when the code imports it. The CSP opens just this folder. */
 export const THREE_ROOT = "https://cdn.jsdelivr.net/npm/three@0.170.0/";
 /** Recharts for charts (needs prop-types first), loaded only when the code imports it. Same host as React above. */
@@ -90,6 +107,9 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   const beatSource = usesBeat ? BEAT_STUDIO_SOURCE : "";
   const usesMic = paths.some((path) => !path.endsWith(".css") && files[path].includes(MIC_MODULE));
   const micSource = usesMic ? MIC_SOURCE : "";
+  // The Tailwind Play CDN is the heaviest script in the frame; artifacts that style themselves
+  // (own CSS, inline styles) never need it, so it is only sent where a class is actually written.
+  const usesTailwind = paths.some((path) => !path.endsWith(".css") && /class(Name)?\s*=/.test(files[path]));
   const csp = [
     "default-src 'none'",
     `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com ${THREE_ROOT}`,
@@ -107,7 +127,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <script type="importmap">${scriptJson(IMPORT_MAP)}</script>
-<script src="${TAILWIND}"></script>${styles}
+${usesTailwind ? `<script src="${TAILWIND}"></script>` : ""}${styles}
 <style>html,body,#root{height:100%;margin:0}body{font-family:system-ui,sans-serif}</style>
 </head><body><div id="root"></div>
 <script src="${REACT}" integrity="${SRI.react}" crossorigin="anonymous"></script><script src="${REACT_DOM}" integrity="${SRI.reactDom}" crossorigin="anonymous"></script><script src="${BABEL}" integrity="${SRI.babel}" crossorigin="anonymous"></script>

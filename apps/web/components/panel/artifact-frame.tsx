@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle } from "lucide-react";
 
-import { buildRunnerHtml, RUNNER_ERROR, RUNNER_READY, type ArtifactFiles } from "@/lib/artifacts/runner";
+import { buildRunnerHtml, RUNNER_ERROR, RUNNER_READY, warmRunnerScripts, type ArtifactFiles } from "@/lib/artifacts/runner";
 
 const MIC_REQUEST = "tara-artifact-mic";
 const MIC_DATA = "tara-mic-data";
@@ -40,6 +40,8 @@ export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onErro
   // (or broke), a spinner covers the blank page.
   const [up, setUp] = useState<string | null>(null);
   const starting = up !== html;
+
+  useEffect(() => { warmRunnerScripts(); }, []);
 
   useEffect(() => {
     const stopMic = () => {

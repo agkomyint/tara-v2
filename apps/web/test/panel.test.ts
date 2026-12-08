@@ -169,6 +169,11 @@ describe("Orbit", () => {
     expect(html).not.toContain("</style><b>");
   });
 
+  test("the Tailwind CDN ships only to artifacts that write a class", () => {
+    expect(buildRunnerHtml({ "App.jsx": "export default () => null" })).not.toContain('<script src="https://cdn.tailwindcss.com');
+    expect(buildRunnerHtml({ "App.jsx": 'export default () => <div className="p-4" />' })).toContain('<script src="https://cdn.tailwindcss.com');
+  });
+
   test("the mic bridge ships only to artifacts that import it", () => {
     const plain = buildRunnerHtml({ "App.jsx": "export default () => null" });
     expect(plain).not.toContain("tara-mic-data");
