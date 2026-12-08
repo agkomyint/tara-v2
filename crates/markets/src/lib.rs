@@ -108,7 +108,10 @@ enum Reply {
 }
 
 fn busy() -> Error {
-    Error(StatusCode::TOO_MANY_REQUESTS, "CoinGecko is busy. Try again in a minute, or add your own key in Markets.".into())
+    Error(
+        StatusCode::TOO_MANY_REQUESTS,
+        "CoinGecko is busy. Try again in a minute, or add your own key in Markets.".into(),
+    )
 }
 
 fn secs(n: u64) -> Duration {
@@ -118,7 +121,11 @@ fn secs(n: u64) -> Duration {
 impl Markets {
     pub fn new(db: PgPool, http: Client, secrets: Secrets, var: impl Fn(&str) -> Option<String>) -> Self {
         let shared = var(KEY_NAME).filter(|key| !key.trim().is_empty()).map(|key| {
-            let plan = if var("COINGECKO_PLAN").is_some_and(|plan| plan.eq_ignore_ascii_case("demo")) { Plan::Demo } else { Plan::Pro };
+            let plan = if var("COINGECKO_PLAN").is_some_and(|plan| plan.eq_ignore_ascii_case("demo")) {
+                Plan::Demo
+            } else {
+                Plan::Pro
+            };
             (plan, key.trim().to_owned())
         });
         let stream_key = shared.as_ref().filter(|(plan, _)| *plan == Plan::Pro).map(|(_, key)| key.clone());
@@ -173,7 +180,10 @@ impl Markets {
         if let Some(key) = key {
             request = request.header(plan.header(), key);
         }
-        let response = request.send().await.map_err(|_| Error(StatusCode::BAD_GATEWAY, "CoinGecko did not answer".into()))?;
+        let response = request
+            .send()
+            .await
+            .map_err(|_| Error(StatusCode::BAD_GATEWAY, "CoinGecko did not answer".into()))?;
         let status = response.status().as_u16();
         let body: Value = response.json().await.unwrap_or(Value::Null);
         match status {
@@ -188,12 +198,22 @@ impl Markets {
 
     /// One GET, from the cache when it is fresh. `account` is None for the live feed, which is never a member's.
     pub(crate) async fn get(&self, account: Option<Uuid>, path: &str, query: &[(&str, String)], ttl: Duration) -> Result<Value> {
-        let cache_key = format!("{path}?{}", query.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("&"));
+        let cache_key = format!(
+            "{path}?{}",
+            query.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("&")
+        );
         if let Some(value) = self.cached(&cache_key, ttl) {
             return Ok(value);
         }
         let own = match account {
-            Some(account) => self.inner.secrets.named(account, KEY_NAME).await.ok().flatten().filter(|key| !key.trim().is_empty()),
+            Some(account) => self
+                .inner
+                .secrets
+                .named(account, KEY_NAME)
+                .await
+                .ok()
+                .flatten()
+                .filter(|key| !key.trim().is_empty()),
             None => None,
         };
         if let (Some(account), Some(key)) = (account, own) {
@@ -215,7 +235,10 @@ impl Markets {
             if let Ok(mut plans) = self.inner.plans.lock() {
                 plans.remove(&account);
             }
-            return Err(Error(StatusCode::UNAUTHORIZED, "CoinGecko did not accept your key. Check it in Markets > Key.".into()));
+            return Err(Error(
+                StatusCode::UNAUTHORIZED,
+                "CoinGecko did not accept your key. Check it in Markets > Key.".into(),
+            ));
         }
         let who = account.map_or_else(|| "feed".to_owned(), |account| account.to_string());
         if let Some((plan, shared)) = &self.inner.shared {
@@ -273,7 +296,13 @@ impl Markets {
         }
         let found = self.get(Some(account), "/search", &[("query", base.to_owned())], secs(3600)).await?;
         let coins = found["coins"].as_array().cloned().unwrap_or_default();
-        let by = |wanted: &dyn Fn(&Value) -> bool| coins.iter().filter(|coin| wanted(coin)).min_by_key(|coin| coin["market_cap_rank"].as_u64().unwrap_or(u64::MAX)).cloned();
+        let by = |wanted: &dyn Fn(&Value) -> bool| {
+            coins
+                .iter()
+                .filter(|coin| wanted(coin))
+                .min_by_key(|coin| coin["market_cap_rank"].as_u64().unwrap_or(u64::MAX))
+                .cloned()
+        };
         let hit = by(&|coin| coin["id"].as_str() == Some(base))
             .or_else(|| by(&|coin| coin["symbol"].as_str().is_some_and(|symbol| symbol.eq_ignore_ascii_case(base))))
             .or_else(|| by(&|coin| coin["name"].as_str().is_some_and(|name| name.eq_ignore_ascii_case(base))))
@@ -313,15 +342,20 @@ impl Markets {
     // ---------- the watchlist ----------
 
     pub async fn watched(&self, account: Uuid) -> Result<Vec<String>> {
-        Ok(sqlx::query_scalar("SELECT coin_id FROM core.market_watch WHERE account_id = $1 ORDER BY created_at, coin_id")
-            .bind(account)
-            .fetch_all(&self.inner.db)
-            .await?)
+        Ok(
+            sqlx::query_scalar("SELECT coin_id FROM core.market_watch WHERE account_id = $1 ORDER BY created_at, coin_id")
+                .bind(account)
+                .fetch_all(&self.inner.db)
+                .await?,
+        )
     }
 
     pub async fn watch(&self, account: Uuid, coin: &str, on: bool) -> Result<()> {
         if on {
-            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.market_watch WHERE account_id = $1").bind(account).fetch_one(&self.inner.db).await?;
+            let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.market_watch WHERE account_id = $1")
+                .bind(account)
+                .fetch_one(&self.inner.db)
+                .await?;
             if count >= MAX_WATCHED {
                 return Err(bad(&format!("You can follow at most {MAX_WATCHED} coins")));
             }
@@ -331,7 +365,11 @@ impl Markets {
                 .execute(&self.inner.db)
                 .await?;
         } else {
-            sqlx::query("DELETE FROM core.market_watch WHERE account_id = $1 AND coin_id = $2").bind(account).bind(coin).execute(&self.inner.db).await?;
+            sqlx::query("DELETE FROM core.market_watch WHERE account_id = $1 AND coin_id = $2")
+                .bind(account)
+                .bind(coin)
+                .execute(&self.inner.db)
+                .await?;
         }
         Ok(())
     }
@@ -343,7 +381,9 @@ pub(crate) fn thin(values: &[Value], n: usize) -> Vec<Value> {
         return values.to_vec();
     }
     let step = (values.len() - 1) as f64 / (n - 1) as f64;
-    (0..n).map(|at| values[((at as f64 * step).round() as usize).min(values.len() - 1)].clone()).collect()
+    (0..n)
+        .map(|at| values[((at as f64 * step).round() as usize).min(values.len() - 1)].clone())
+        .collect()
 }
 
 fn row(coin: &Value) -> Value {
@@ -361,12 +401,26 @@ fn row(coin: &Value) -> Value {
 /// The change and spread of a price series, for a person or a model to read. `prices` are `[time, price]` pairs.
 pub fn summarize(prices: &[(f64, f64)]) -> Value {
     let values: Vec<f64> = prices.iter().map(|(_, price)| *price).collect();
-    let (Some(first), Some(last)) = (values.first().copied(), values.last().copied()) else { return Value::Null };
+    let (Some(first), Some(last)) = (values.first().copied(), values.last().copied()) else {
+        return Value::Null;
+    };
     let high = values.iter().cloned().fold(f64::MIN, f64::max);
     let low = values.iter().cloned().fold(f64::MAX, f64::min);
-    let returns: Vec<f64> = values.windows(2).filter(|pair| pair[0] > 0.0).map(|pair| (pair[1] / pair[0] - 1.0) * 100.0).collect();
-    let mean = if returns.is_empty() { 0.0 } else { returns.iter().sum::<f64>() / returns.len() as f64 };
-    let spread = if returns.len() < 2 { 0.0 } else { (returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / (returns.len() - 1) as f64).sqrt() };
+    let returns: Vec<f64> = values
+        .windows(2)
+        .filter(|pair| pair[0] > 0.0)
+        .map(|pair| (pair[1] / pair[0] - 1.0) * 100.0)
+        .collect();
+    let mean = if returns.is_empty() {
+        0.0
+    } else {
+        returns.iter().sum::<f64>() / returns.len() as f64
+    };
+    let spread = if returns.len() < 2 {
+        0.0
+    } else {
+        (returns.iter().map(|r| (r - mean).powi(2)).sum::<f64>() / (returns.len() - 1) as f64).sqrt()
+    };
     json!({
         "first": first, "last": last, "high": high, "low": low,
         "changePercent": if first > 0.0 { Some((last / first - 1.0) * 100.0) } else { None },

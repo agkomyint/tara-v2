@@ -115,13 +115,33 @@ impl Projects {
             }
             "submit_project" => {
                 let input: Submit = parse(arguments)?;
-                let id = self.submit(account, New { url: input.url, title: input.title, summary: input.summary, tags: input.tags }, once).await?;
+                let id = self
+                    .submit(
+                        account,
+                        New {
+                            url: input.url,
+                            title: input.title,
+                            summary: input.summary,
+                            tags: input.tags,
+                        },
+                        once,
+                    )
+                    .await?;
                 json!({"projectId": id, "status": "live"})
             }
             "update_project" => {
                 let input: Update = parse(arguments)?;
                 let status = self
-                    .change(account, input.project_id, Change { title: input.title, summary: input.summary, tags: input.tags, archived: input.archived })
+                    .change(
+                        account,
+                        input.project_id,
+                        Change {
+                            title: input.title,
+                            summary: input.summary,
+                            tags: input.tags,
+                            archived: input.archived,
+                        },
+                    )
                     .await?;
                 json!({"projectId": input.project_id, "status": status})
             }

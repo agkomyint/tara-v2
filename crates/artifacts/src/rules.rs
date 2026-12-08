@@ -85,8 +85,10 @@ fn check_imports(files: &Files) -> Result<(), String> {
 }
 
 fn allowed(name: &str) -> bool {
-    matches!(name, "react" | "react-dom" | "react-dom/client" | "recharts" | "tone" | "tara/beat" | "tara/mic" | "three")
-        || (name.starts_with("three/addons/") && name.ends_with(".js") && !name.contains(".."))
+    matches!(
+        name,
+        "react" | "react-dom" | "react-dom/client" | "recharts" | "tone" | "tara/beat" | "tara/mic" | "three"
+    ) || (name.starts_with("three/addons/") && name.ends_with(".js") && !name.contains(".."))
 }
 
 fn resolve<'a>(from: &str, name: &str, files: &'a Files) -> Option<&'a str> {

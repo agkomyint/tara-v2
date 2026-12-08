@@ -47,7 +47,12 @@ pub(crate) struct Hub {
 
 impl Hub {
     pub(crate) fn new(key: Option<String>) -> Self {
-        Self { tx: broadcast::channel(512).0, wanted: Mutex::default(), key, upstream: AtomicBool::new(false) }
+        Self {
+            tx: broadcast::channel(512).0,
+            wanted: Mutex::default(),
+            key,
+            upstream: AtomicBool::new(false),
+        }
     }
 
     /// Whether prices are being pushed by CoinGecko now, and not only polled.
@@ -236,9 +241,19 @@ pub fn router(markets: Markets, auth: Auth) -> Router {
     Router::new().route("/v1/markets/stream", get(live)).with_state(Shared { markets, auth })
 }
 
-async fn live(State(shared): State<Shared>, headers: HeaderMap, Query(query): Query<Coins>) -> Result<Sse<impl Stream<Item = std::result::Result<Event, Infallible>>>> {
+async fn live(
+    State(shared): State<Shared>,
+    headers: HeaderMap,
+    Query(query): Query<Coins>,
+) -> Result<Sse<impl Stream<Item = std::result::Result<Event, Infallible>>>> {
     let user = shared.auth.session(&headers).await?;
-    let terms: Vec<String> = query.coins.split(',').map(|term| term.trim().to_owned()).filter(|term| !term.is_empty()).take(20).collect();
+    let terms: Vec<String> = query
+        .coins
+        .split(',')
+        .map(|term| term.trim().to_owned())
+        .filter(|term| !term.is_empty())
+        .take(20)
+        .collect();
     if terms.is_empty() {
         return Err(bad("Name at least one coin, like ?coins=bitcoin,ethereum"));
     }
@@ -246,7 +261,12 @@ async fn live(State(shared): State<Shared>, headers: HeaderMap, Query(query): Qu
     let ids = markets.resolve_all(user.id, &terms).await?;
     let first = markets.rows(Some(user.id), &ids, "usd", None).await?;
     let rx = markets.inner.hub.tx.subscribe();
-    let state = Open { rx, ids: ids.iter().cloned().collect(), first: Some(first), _watching: Watching::new(markets, ids) };
+    let state = Open {
+        rx,
+        ids: ids.iter().cloned().collect(),
+        first: Some(first),
+        _watching: Watching::new(markets, ids),
+    };
     let events = stream::unfold(state, |mut open| async move {
         if let Some(rows) = open.first.take() {
             return Some((Ok(event("snapshot", &json!({"coins": rows}))), open));

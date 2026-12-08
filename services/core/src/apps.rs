@@ -105,13 +105,37 @@ const APPS: &[Manifest] = &[
         app: "markets",
         name: "Markets",
         description: "Live crypto prices, charts and coins you follow, to study with Tara",
-        keywords: &["crypto", "coin", "price", "bitcoin", "ethereum", "market", "chart", "trade", "coingecko", "token", "watchlist"],
+        keywords: &[
+            "crypto",
+            "coin",
+            "price",
+            "bitcoin",
+            "ethereum",
+            "market",
+            "chart",
+            "trade",
+            "coingecko",
+            "token",
+            "watchlist",
+        ],
     },
     Manifest {
         app: "projects",
         name: "Projects",
         description: "A directory of things members made: list yours, find others to try",
-        keywords: &["project", "directory", "showcase", "demo", "submit", "list", "link", "app", "game", "tool", "share"],
+        keywords: &[
+            "project",
+            "directory",
+            "showcase",
+            "demo",
+            "submit",
+            "list",
+            "link",
+            "app",
+            "game",
+            "tool",
+            "share",
+        ],
     },
     Manifest {
         app: "notes",
@@ -295,7 +319,11 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
     if tool == "preview_sandbox" {
         let sandbox = arguments["sandboxId"].as_str()?;
         let port = arguments["port"].as_u64()?;
-        return Some(Show { app: "code", id: format!("preview:{sandbox}:{port}"), action: None });
+        return Some(Show {
+            app: "code",
+            id: format!("preview:{sandbox}:{port}"),
+            action: None,
+        });
     }
     let (app, id) = match tool {
         "create_space" => ("spaces", result["space"]["slug"].as_str()),
@@ -577,7 +605,12 @@ mod tests {
             assert!(SCREENS.contains(&app.app), "{}", app.app);
         }
         assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");
-        let page = show("preview_sandbox", &json!({"sandboxId": "0b1c", "port": 8080}), &json!({"url": "https://8080-x.e2b.app"})).unwrap();
+        let page = show(
+            "preview_sandbox",
+            &json!({"sandboxId": "0b1c", "port": 8080}),
+            &json!({"url": "https://8080-x.e2b.app"}),
+        )
+        .unwrap();
         assert_eq!((page.app, page.id.as_str()), ("code", "preview:0b1c:8080"));
         assert_eq!(show("update_note", &json!({}), &json!({"noteId": "n2", "archived": true})).unwrap().id, "");
     }

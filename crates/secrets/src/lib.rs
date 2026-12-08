@@ -451,7 +451,10 @@ impl Secrets {
     pub async fn named(&self, account: Uuid, name: &str) -> Result<Option<String>> {
         let found = self.values(account).await?.into_iter().find(|(_, held, ..)| held == name);
         if let Some((id, _, _, value)) = found {
-            sqlx::query("UPDATE core.secret SET used_at = now() WHERE id = $1").bind(id).execute(&self.db).await?;
+            sqlx::query("UPDATE core.secret SET used_at = now() WHERE id = $1")
+                .bind(id)
+                .execute(&self.db)
+                .await?;
             return Ok(Some(value));
         }
         Ok(None)

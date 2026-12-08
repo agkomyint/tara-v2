@@ -21,7 +21,16 @@ pub const RULES: [&str; 8] = [
     "Three reports from different members hide a project.",
 ];
 
-const SPAM: [&str; 8] = ["click here", "buy now", "guaranteed", "get rich", "free money", "act now", "limited time", "work from home"];
+const SPAM: [&str; 8] = [
+    "click here",
+    "buy now",
+    "guaranteed",
+    "get rich",
+    "free money",
+    "act now",
+    "limited time",
+    "work from home",
+];
 const TRACKING: [&str; 6] = ["fbclid", "gclid", "mc_cid", "mc_eid", "igshid", "msclkid"];
 const PRIVATE_ENDINGS: [&str; 8] = [".local", ".internal", ".localhost", ".lan", ".home", ".corp", ".test", ".invalid"];
 
@@ -71,7 +80,11 @@ pub fn address(raw: &str) -> Result<Url> {
 /// The link as it is stored: the same address is always the same text.
 pub fn stored(url: &Url) -> String {
     let text = url.as_str();
-    if url.path() == "/" && url.query().is_none() { text.trim_end_matches('/').to_owned() } else { text.to_owned() }
+    if url.path() == "/" && url.query().is_none() {
+        text.trim_end_matches('/').to_owned()
+    } else {
+        text.to_owned()
+    }
 }
 
 fn shouting(text: &str) -> bool {
@@ -86,8 +99,18 @@ fn has_link(text: &str) -> bool {
 
 /// One tag in its one form, or nothing when nothing of it is left.
 pub fn tag(raw: &str) -> String {
-    let mapped: String = raw.trim().to_lowercase().chars().map(|c| if c.is_whitespace() || c == '_' { '-' } else { c }).collect();
-    mapped.chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-').collect::<String>().trim_matches('-').to_owned()
+    let mapped: String = raw
+        .trim()
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_whitespace() || c == '_' { '-' } else { c })
+        .collect();
+    mapped
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+        .collect::<String>()
+        .trim_matches('-')
+        .to_owned()
 }
 
 /// The draft made right, or what to change, all at once so one more try is enough. Returns the tags cleaned.

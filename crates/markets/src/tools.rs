@@ -66,7 +66,13 @@ impl Markets {
                 json!({"coin": coin_arg(), "currency": currency_arg()}),
                 &["coin"],
             ),
-            spec("market_trending", "trending", "The coins people search for most on CoinGecko right now.", json!({}), &[]),
+            spec(
+                "market_trending",
+                "trending",
+                "The coins people search for most on CoinGecko right now.",
+                json!({}),
+                &[],
+            ),
             spec(
                 "market_search",
                 "search",
@@ -173,7 +179,14 @@ impl Markets {
                 if let Some(interval) = input.interval {
                     query.push(("interval", interval_of(&interval)?));
                 }
-                let found = self.get(Some(account), &format!("/coins/{id}/ohlc"), &query, Duration::from_secs(if days == 1 { 60 } else { 300 })).await?;
+                let found = self
+                    .get(
+                        Some(account),
+                        &format!("/coins/{id}/ohlc"),
+                        &query,
+                        Duration::from_secs(if days == 1 { 60 } else { 300 }),
+                    )
+                    .await?;
                 let candles: Vec<Value> = found.as_array().cloned().unwrap_or_default();
                 json!({"id": id, "currency": currency, "days": days, "candles": thin(&candles, 200), "columns": ["time ms", "open", "high", "low", "close"]})
             }
@@ -190,7 +203,9 @@ impl Markets {
                 if let Some(interval) = input.interval {
                     query.push(("interval", interval_of(&interval)?));
                 }
-                let found = self.get(Some(account), &format!("/coins/{id}/market_chart/range"), &query, Duration::from_secs(600)).await?;
+                let found = self
+                    .get(Some(account), &format!("/coins/{id}/market_chart/range"), &query, Duration::from_secs(600))
+                    .await?;
                 let all: Vec<Value> = found["prices"].as_array().cloned().unwrap_or_default();
                 let pairs: Vec<(f64, f64)> = all.iter().filter_map(|point| Some((point[0].as_f64()?, point[1].as_f64()?))).collect();
                 if pairs.is_empty() {
@@ -210,7 +225,12 @@ impl Markets {
                 let id = self.resolve(account, &input.coin).await?;
                 let currency = currency(input.currency)?;
                 let found = self
-                    .get(Some(account), &format!("/coins/{id}/history"), &[("date", format!("{date:02}-{month:02}-{year}")), ("localization", "false".into())], Duration::from_secs(3600))
+                    .get(
+                        Some(account),
+                        &format!("/coins/{id}/history"),
+                        &[("date", format!("{date:02}-{month:02}-{year}")), ("localization", "false".into())],
+                        Duration::from_secs(3600),
+                    )
                     .await?;
                 let market = &found["market_data"];
                 if market.is_null() {
@@ -227,9 +247,16 @@ impl Markets {
                 let id = self.resolve(account, &input.coin).await?;
                 let currency = currency(input.currency)?;
                 let found = self
-                    .get(Some(account), &format!("/coins/{id}/market_chart"), &[("vs_currency", currency.clone()), ("days", days.to_string()), ("interval", "daily".into())], Duration::from_secs(600))
+                    .get(
+                        Some(account),
+                        &format!("/coins/{id}/market_chart"),
+                        &[("vs_currency", currency.clone()), ("days", days.to_string()), ("interval", "daily".into())],
+                        Duration::from_secs(600),
+                    )
                     .await?;
-                let pairs: Vec<(f64, f64)> = found["prices"].as_array().map_or_else(Vec::new, |all| all.iter().filter_map(|point| Some((point[0].as_f64()?, point[1].as_f64()?))).collect());
+                let pairs: Vec<(f64, f64)> = found["prices"].as_array().map_or_else(Vec::new, |all| {
+                    all.iter().filter_map(|point| Some((point[0].as_f64()?, point[1].as_f64()?))).collect()
+                });
                 if pairs.len() < 35 {
                     return Err(bad("Not enough history for indicators on this coin"));
                 }
@@ -285,7 +312,9 @@ impl Markets {
                 if query.is_empty() {
                     return Err(bad("Type a name or symbol"));
                 }
-                let found = self.get(Some(account), "/search", &[("query", query.to_owned())], Duration::from_secs(3600)).await?;
+                let found = self
+                    .get(Some(account), "/search", &[("query", query.to_owned())], Duration::from_secs(3600))
+                    .await?;
                 let coins: Vec<Value> = found["coins"]
                     .as_array()
                     .map(|items| items.iter().take(10).map(|coin| json!({"id": coin["id"], "symbol": coin["symbol"], "name": coin["name"], "rank": coin["market_cap_rank"], "image": coin["thumb"]})).collect())
@@ -299,7 +328,11 @@ impl Markets {
             "market_watchlist" => {
                 let input: Listing = parse(arguments)?;
                 let ids = self.watched(account).await?;
-                let coins = if ids.is_empty() { Vec::new() } else { self.rows(Some(account), &ids, &currency(input.currency)?, None).await? };
+                let coins = if ids.is_empty() {
+                    Vec::new()
+                } else {
+                    self.rows(Some(account), &ids, &currency(input.currency)?, None).await?
+                };
                 json!({"coins": coins, "following": ids, "most": MAX_WATCHED})
             }
             "market_watch" => {
@@ -346,7 +379,10 @@ fn coin_page(coin: &Value, currency: &str) -> Value {
     let market = &coin["market_data"];
     let at = |field: &str| market[field][currency].clone();
     let description: String = coin["description"]["en"].as_str().unwrap_or("").chars().take(600).collect();
-    let categories: Vec<Value> = coin["categories"].as_array().map(|items| items.iter().filter(|item| !item.is_null()).take(6).cloned().collect()).unwrap_or_default();
+    let categories: Vec<Value> = coin["categories"]
+        .as_array()
+        .map(|items| items.iter().filter(|item| !item.is_null()).take(6).cloned().collect())
+        .unwrap_or_default();
     json!({
         "id": coin["id"], "symbol": coin["symbol"], "name": coin["name"], "image": coin["image"]["small"],
         "rank": coin["market_cap_rank"], "currency": currency,

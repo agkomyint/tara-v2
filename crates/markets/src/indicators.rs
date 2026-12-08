@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 type Series = Vec<Option<f64>>;
 
 pub fn sma_series(values: &[f64], n: usize) -> Series {
-    (0..values.len()).map(|at| (n > 0 && at + 1 >= n).then(|| values[at + 1 - n..=at].iter().sum::<f64>() / n as f64)).collect()
+    (0..values.len())
+        .map(|at| (n > 0 && at + 1 >= n).then(|| values[at + 1 - n..=at].iter().sum::<f64>() / n as f64))
+        .collect()
 }
 
 /// Exponential average, seeded with the plain average of the first `n` values.
@@ -36,7 +38,13 @@ pub fn rsi_series(values: &[f64], n: usize) -> Series {
         if change >= 0.0 { gain += change } else { loss -= change }
     }
     let (mut gain, mut loss) = (gain / n as f64, loss / n as f64);
-    let strength = |gain: f64, loss: f64| if gain + loss == 0.0 { 50.0 } else { 100.0 - 100.0 / (1.0 + gain / loss.max(f64::MIN_POSITIVE)) };
+    let strength = |gain: f64, loss: f64| {
+        if gain + loss == 0.0 {
+            50.0
+        } else {
+            100.0 - 100.0 / (1.0 + gain / loss.max(f64::MIN_POSITIVE))
+        }
+    };
     out[n] = Some(strength(gain, loss));
     for at in n + 1..values.len() {
         let change = values[at] - values[at - 1];
@@ -113,7 +121,10 @@ pub fn analyze(points: &[(f64, f64)], keep: usize) -> Value {
         });
     }
     if let (Some(fast), Some(slow)) = (last(&sma20), last(&sma50)) {
-        readings.push(format!("The 20-day average is {} the 50-day average.", if fast >= slow { "above" } else { "below" }));
+        readings.push(format!(
+            "The 20-day average is {} the 50-day average.",
+            if fast >= slow { "above" } else { "below" }
+        ));
     }
     if let Some(slow) = last(&sma200) {
         readings.push(format!("Price is {} the 200-day average.", if price >= slow { "above" } else { "below" }));
@@ -131,7 +142,10 @@ pub fn analyze(points: &[(f64, f64)], keep: usize) -> Value {
         } else if price <= low {
             readings.push("Price is at or below the lower Bollinger band.".into());
         } else {
-            readings.push(format!("Price sits {:.0}% of the way up the Bollinger bands.", (price - low) / (high - low) * 100.0));
+            readings.push(format!(
+                "Price sits {:.0}% of the way up the Bollinger bands.",
+                (price - low) / (high - low) * 100.0
+            ));
         }
     }
 
@@ -220,7 +234,13 @@ mod tests {
         let points: Vec<(f64, f64)> = (0..120).map(|n| (n as f64 * 86_400_000.0, 100.0 + n as f64)).collect();
         let found = analyze(&points, 30);
         assert_eq!(found["series"]["rsi14"].as_array().unwrap().len(), 30);
-        assert!(found["readings"].as_array().unwrap().iter().any(|line| line.as_str().unwrap().contains("overbought")));
+        assert!(
+            found["readings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|line| line.as_str().unwrap().contains("overbought"))
+        );
         assert_eq!(analyze(&[], 30), Value::Null);
     }
 

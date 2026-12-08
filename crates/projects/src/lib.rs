@@ -115,7 +115,10 @@ impl Projects {
             return page::read(raw).await;
         }
         let url = rules::address(raw)?;
-        Ok(Page { url: rules::stored(&url), ..Page::default() })
+        Ok(Page {
+            url: rules::stored(&url),
+            ..Page::default()
+        })
     }
 
     /// Live projects, featured first and then newest; or with `mine`, all of the person's own. Every word of `query`
@@ -130,7 +133,13 @@ impl Projects {
                                WHERE strpos(lower(p.title || ' ' || p.summary || ' ' || array_to_string(p.tags, ' ')), word) = 0)
              ORDER BY CASE WHEN $4 THEN false ELSE p.featured END DESC, p.created_at DESC, p.id LIMIT {PAGE}"
         );
-        let rows = sqlx::query(&sql).bind(account).bind(words).bind(rules::tag(tag)).bind(mine).fetch_all(&self.db).await?;
+        let rows = sqlx::query(&sql)
+            .bind(account)
+            .bind(words)
+            .bind(rules::tag(tag))
+            .bind(mine)
+            .fetch_all(&self.db)
+            .await?;
         Ok(rows.iter().map(project).collect())
     }
 
@@ -145,7 +154,10 @@ impl Projects {
         // The address is judged before the person's count is spent.
         rules::address(raw)?;
         let mut tx = self.db.begin().await?;
-        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE").bind(account).execute(&mut *tx).await?;
+        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
         let recent: i64 = sqlx::query_scalar("SELECT count(*) FROM core.project_check WHERE account_id = $1 AND created_at > now() - interval '1 hour'")
             .bind(account)
             .fetch_one(&mut *tx)
@@ -153,7 +165,10 @@ impl Projects {
         if recent >= CHECKS_PER_HOUR {
             return Err(Error(StatusCode::TOO_MANY_REQUESTS, "That is enough looks at links for one hour".into()));
         }
-        sqlx::query("INSERT INTO core.project_check (account_id) VALUES ($1)").bind(account).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO core.project_check (account_id) VALUES ($1)")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         let page = self.page(raw).await?;
         let listed: Option<Uuid> = sqlx::query_scalar("SELECT id FROM core.project WHERE url = $1 AND (status = 'live' OR account_id = $2)")
@@ -178,7 +193,10 @@ impl Projects {
         let url = rules::stored(&rules::address(&page.url)?);
         let mut tx = self.db.begin().await?;
         // One at a time per person, so the daily count holds.
-        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE").bind(account).execute(&mut *tx).await?;
+        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
         let made: Option<Uuid> = sqlx::query_scalar("SELECT id FROM core.project WHERE account_id = $1 AND once = $2")
             .bind(account)
             .bind(once)

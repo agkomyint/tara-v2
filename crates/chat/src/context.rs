@@ -240,7 +240,10 @@ mod tests {
     #[test]
     fn what_is_open_becomes_one_plain_line() {
         let view = json!({"tabs": ["calendar", "markets", "bad id!"], "active": "markets", "artifact": null, "note": "n1", "space": "x".repeat(61)});
-        assert_eq!(orbit_note(&view).unwrap(), "Open in Orbit now: calendar, markets. Showing: markets. Looking at: note n1.");
+        assert_eq!(
+            orbit_note(&view).unwrap(),
+            "Open in Orbit now: calendar, markets. Showing: markets. Looking at: note n1."
+        );
         assert_eq!(orbit_note(&json!({"tabs": [], "active": null})), None);
         assert_eq!(orbit_note(&Value::Null), None);
         assert!(orbit_note(&json!({"tabs": ["notes"], "active": "bag"})).unwrap().contains("the list of apps"));

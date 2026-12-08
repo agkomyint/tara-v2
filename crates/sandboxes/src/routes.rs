@@ -171,7 +171,9 @@ struct Typed {
 async fn terminal_input(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Typed>) -> Result<Json<Value>> {
     use base64::Engine;
     let user = app.auth.caller(&headers).await?;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(input.data).map_err(|_| tara_db::bad("data must be base64"))?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(input.data)
+        .map_err(|_| tara_db::bad("data must be base64"))?;
     app.type_into(user.id, id, input.pid, &bytes).await?;
     Ok(Json(json!({ "ok": true })))
 }

@@ -92,7 +92,10 @@ pub async fn read(raw: &str) -> Result<Page> {
         if !status.is_success() && !turned_away {
             return Err(bad(&format!("That page answers with {}, so it cannot be listed", status.as_u16())));
         }
-        let mut page = Page { url: rules::stored(&url), ..Page::default() };
+        let mut page = Page {
+            url: rules::stored(&url),
+            ..Page::default()
+        };
         let html = response
             .headers()
             .get(header::CONTENT_TYPE)
@@ -148,7 +151,11 @@ pub fn describe(html: &str) -> (String, String) {
         let end = lower[begin..].find('>').map_or(lower.len(), |close| begin + close);
         let tag = &html[begin..end.min(html.len())];
         let content = attribute(tag, "content").map(|text| clean(&text)).unwrap_or_default();
-        match attribute(tag, "property").or_else(|| attribute(tag, "name")).map(|name| name.to_lowercase()).as_deref() {
+        match attribute(tag, "property")
+            .or_else(|| attribute(tag, "name"))
+            .map(|name| name.to_lowercase())
+            .as_deref()
+        {
             Some("og:title") => og_title = content,
             Some("og:description") => og_description = content,
             Some("description") => description = content,
@@ -180,7 +187,18 @@ mod tests {
 
     #[test]
     fn only_public_addresses_are_reached() {
-        for refused in ["127.0.0.1", "10.1.2.3", "192.168.0.9", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1"] {
+        for refused in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "192.168.0.9",
+            "169.254.169.254",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+        ] {
             assert!(!public(refused.parse().unwrap()), "{refused}");
         }
         assert!(public("93.184.216.34".parse().unwrap()));

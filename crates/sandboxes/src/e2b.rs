@@ -330,7 +330,10 @@ impl Framer {
                 if let Some(pid) = event["start"]["pid"].as_u64() {
                     out.push(Term::Pid(pid as u32));
                 }
-                if let Some(data) = event["data"]["pty"].as_str().and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok()) {
+                if let Some(data) = event["data"]["pty"]
+                    .as_str()
+                    .and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok())
+                {
                     out.push(Term::Data(data));
                 }
                 if let Some(end) = event.get("end") {
@@ -394,11 +397,19 @@ impl Envd<'_> {
     }
 
     pub async fn type_into(&self, pid: u32, bytes: &[u8]) -> Result<()> {
-        self.unary("/process.Process/SendInput", json!({"process": {"pid": pid}, "input": {"pty": base64::engine::general_purpose::STANDARD.encode(bytes)}})).await
+        self.unary(
+            "/process.Process/SendInput",
+            json!({"process": {"pid": pid}, "input": {"pty": base64::engine::general_purpose::STANDARD.encode(bytes)}}),
+        )
+        .await
     }
 
     pub async fn fit(&self, pid: u32, cols: u16, rows: u16) -> Result<()> {
-        self.unary("/process.Process/Update", json!({"process": {"pid": pid}, "pty": {"size": {"cols": cols.clamp(2, 1000), "rows": rows.clamp(2, 1000)}}})).await
+        self.unary(
+            "/process.Process/Update",
+            json!({"process": {"pid": pid}, "pty": {"size": {"cols": cols.clamp(2, 1000), "rows": rows.clamp(2, 1000)}}}),
+        )
+        .await
     }
 }
 
@@ -425,7 +436,10 @@ mod tests {
         let mut framer = Framer::default();
         let pieces: Vec<Term> = raw.chunks(3).flat_map(|piece| framer.push(piece)).collect();
         assert_eq!(pieces, whole);
-        assert_eq!(Framer::default().push(&frame(&json!({"event": {"end": {"exited": true}}}))), vec![Term::Exit(0)]);
+        assert_eq!(
+            Framer::default().push(&frame(&json!({"event": {"end": {"exited": true}}}))),
+            vec![Term::Exit(0)]
+        );
     }
 
     #[test]
