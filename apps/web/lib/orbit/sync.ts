@@ -39,6 +39,9 @@ export function createOrbitSync({ api, store, delayMs = 800 }: Options) {
 
   store.subscribe((state) => {
     const { session } = state;
+    try {
+      sessionStorage.setItem("tara:v2:kept", JSON.stringify(state.kept));
+    } catch { /* private mode: this visit only */ }
     if (!session) return;
     const view = text(state);
     // Nothing to say about a session that never had anything open.
