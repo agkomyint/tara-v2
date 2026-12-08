@@ -3,7 +3,7 @@
 //! new version.
 #![forbid(unsafe_code)]
 
-mod data;
+pub mod data;
 mod routes;
 pub mod rules;
 mod tools;

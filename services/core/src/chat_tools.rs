@@ -52,6 +52,7 @@ pub struct ChatTools {
     pub projects: tara_projects::Projects,
     pub notes: tara_notes::Notes,
     pub code: tara_code::Code,
+    pub erp: tara_erp::Erp,
     pub platform: tara_platform::Platform,
     pub connectors: tara_connectors::Connectors,
     pub secrets: tara_secrets::Secrets,
@@ -226,6 +227,11 @@ impl ChatTools {
             }
             if self.code.specs().iter().any(|tool| tool.name == name) {
                 let result = self.code.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.erp.specs().iter().any(|tool| tool.name == name) {
+                let result = self.erp.run(account, name, arguments, once).await.map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }
@@ -413,6 +419,13 @@ impl Tools for ChatTools {
             .chain(self.code.specs().into_iter().map(|tool| ToolSpec {
                 name: tool.name.into(),
                 description: tool.description,
+                input_schema: tool.input_schema,
+                repeatable: false,
+                ask_first: tool.ask_first,
+            }))
+            .chain(self.erp.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
                 input_schema: tool.input_schema,
                 repeatable: false,
                 ask_first: tool.ask_first,

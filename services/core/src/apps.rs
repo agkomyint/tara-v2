@@ -191,6 +191,12 @@ const APPS: &[Manifest] = &[
         description: "Similar items, search and picks for your own users",
         keywords: &["recommend", "recommendations", "similar", "search", "personalize", "vector"],
     },
+    Manifest {
+        app: "erp",
+        name: "ERP",
+        description: "Small-business ERP on your own database: sales, inventory and suppliers",
+        keywords: &["erp", "sales", "inventory", "stock", "supplier", "purchase", "business", "pos"],
+    },
 ];
 
 #[derive(Clone, Copy)]
@@ -208,6 +214,7 @@ pub(crate) enum Kind {
     Projects,
     Code,
     Secrets,
+    Erp,
     Platform,
 }
 
@@ -233,7 +240,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 29] = [
+pub const SCREENS: [&str; 30] = [
     "models",
     "markets",
     "projects",
@@ -263,6 +270,7 @@ pub const SCREENS: [&str; 29] = [
     "runners",
     "email",
     "recs",
+    "erp",
 ];
 
 /// What a screen opens: an Orbit app, and the thing in it. A program without a screen can ignore it.
@@ -364,6 +372,13 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "write_note" => ("notes", result["noteId"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),
         "update_note" => ("notes", result["noteId"].as_str()),
+        "sale_record" => ("erp", result["id"].as_str()),
+        "inventory_upsert" => ("erp", Some("")),
+        "inventory_move" => ("erp", Some("")),
+        "supplier_upsert" => ("erp", result["id"].as_str()),
+        "po_create" => ("erp", result["id"].as_str()),
+        "po_receive" => ("erp", result["id"].as_str()),
+        "erp_init" => ("erp", Some("")),
         _ => return None,
     };
     Some(Show {
@@ -397,6 +412,7 @@ pub struct Services {
     pub code: tara_code::Code,
     /// What akmrouter sold, carried over raw: support, announcements, storage, databases, runners, email, recs.
     pub platform: Platform,
+    pub erp: tara_erp::Erp,
     /// The person's sign-ins to outside services (GitHub, Vercel), whose MCP servers Tara calls.
     pub connectors: tara_connectors::Connectors,
     /// The member's vault. Values go in only through its own routes, never an action.
@@ -461,6 +477,7 @@ impl Apps {
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
             "secrets" => (Kind::Secrets, actions!(services.secrets.specs())),
+            "erp" => (Kind::Erp, actions!(services.erp.specs())),
             app if tara_platform::actions::APPS.contains(&app) => (Kind::Platform, actions!(services.platform.specs(app))),
             _ => return Err(Error(StatusCode::NOT_FOUND, "There is no such app".into())),
         })
@@ -503,6 +520,7 @@ impl Apps {
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
             Kind::Secrets => services.secrets.run(user, tool, arguments).await,
+            Kind::Erp => services.erp.run(user, tool, arguments, once).await,
             Kind::Platform => services.platform.run(headers, tool, arguments, once).await,
         };
         // As in chat: that it ran and how it went, never what went in or came out.
@@ -576,7 +594,8 @@ mod tests {
                 "databases",
                 "runners",
                 "email",
-                "recs"
+                "recs",
+                "erp"
             ]
         );
         assert_eq!(found("inbox"), ["messages"]);

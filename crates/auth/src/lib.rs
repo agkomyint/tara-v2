@@ -54,6 +54,61 @@ pub const ALL_GATEWAY_SCOPES: &[&str] = &[
     SCOPE_SEARCH_QUERY,
 ];
 
+/// Orbit scopes. Same rule: empty = full access, non-empty must contain the route's scope.
+pub const SCOPE_ORBITS_MANIFEST: &str = "orbits.manifest.read";
+pub const SCOPE_ORBITS_DESKS_READ: &str = "orbits.desks.read";
+pub const SCOPE_ORBITS_DESKS_WRITE: &str = "orbits.desks.write";
+pub const SCOPE_ORBITS_ITEMS_READ: &str = "orbits.items.read";
+pub const SCOPE_ORBITS_ITEMS_WRITE: &str = "orbits.items.write";
+pub const SCOPE_ORBITS_WORKFLOWS_READ: &str = "orbits.workflows.read";
+pub const SCOPE_ORBITS_WORKFLOWS_WRITE: &str = "orbits.workflows.write";
+pub const SCOPE_ORBITS_WORKFLOWS_RUN: &str = "orbits.workflows.run";
+pub const SCOPE_ORBITS_NOTES_LIST: &str = "orbits.notes.list";
+pub const SCOPE_ORBITS_NOTES_CREATE: &str = "orbits.notes.create";
+pub const SCOPE_ORBITS_NOTES_READ: &str = "orbits.notes.read";
+pub const SCOPE_ORBITS_NOTES_UPDATE: &str = "orbits.notes.update";
+pub const SCOPE_ORBITS_CALENDAR_EVENTS_LIST: &str = "orbits.calendar.events.list";
+pub const SCOPE_ORBITS_CALENDAR_EVENTS_CREATE: &str = "orbits.calendar.events.create";
+pub const SCOPE_ORBITS_CALENDAR_EVENTS_UPDATE: &str = "orbits.calendar.events.update";
+pub const SCOPE_ORBITS_CALENDAR_EVENTS_ANSWER: &str = "orbits.calendar.events.answer";
+pub const SCOPE_ORBITS_CALENDAR_TASKS_LIST: &str = "orbits.calendar.tasks.list";
+pub const SCOPE_ORBITS_CALENDAR_TASKS_CREATE: &str = "orbits.calendar.tasks.create";
+pub const SCOPE_ORBITS_CALENDAR_TASKS_UPDATE: &str = "orbits.calendar.tasks.update";
+pub const SCOPE_ORBITS_REVIEWS_SEARCH: &str = "orbits.reviews.search";
+pub const SCOPE_ORBITS_REVIEWS_READ: &str = "orbits.reviews.read";
+pub const SCOPE_ORBITS_REVIEWS_MINE: &str = "orbits.reviews.mine";
+pub const SCOPE_ORBITS_REVIEWS_CREATE: &str = "orbits.reviews.create";
+pub const SCOPE_ORBITS_REVIEWS_UPDATE: &str = "orbits.reviews.update";
+pub const SCOPE_ORBITS_REVIEWS_REPORT: &str = "orbits.reviews.report";
+pub const SCOPE_ORBITS_LEADERBOARD_READ: &str = "orbits.leaderboard.read";
+pub const SCOPE_ORBITS_LEADERBOARD_UPDATE: &str = "orbits.leaderboard.update";
+pub const SCOPE_ORBITS_MESSAGES_LIST: &str = "orbits.messages.list";
+pub const SCOPE_ORBITS_MESSAGES_READ: &str = "orbits.messages.read";
+pub const SCOPE_ORBITS_MESSAGES_SEND: &str = "orbits.messages.send";
+pub const SCOPE_ORBITS_MESSAGES_UPDATE: &str = "orbits.messages.update";
+pub const SCOPE_ORBITS_MESSAGES_REPORT: &str = "orbits.messages.report";
+pub const SCOPE_ORBITS_ARTIFACTS_LIST: &str = "orbits.artifacts.list";
+pub const SCOPE_ORBITS_ARTIFACTS_READ: &str = "orbits.artifacts.read";
+pub const SCOPE_ORBITS_ARTIFACTS_REVERT: &str = "orbits.artifacts.revert";
+pub const SCOPE_ORBITS_GATHER_QUEUE: &str = "orbits.gather.queue";
+pub const SCOPE_ORBITS_GATHER_MEETINGS: &str = "orbits.gather.meetings";
+pub const SCOPE_ORBITS_GATHER_OPENS: &str = "orbits.gather.opens";
+pub const SCOPE_ORBITS_GATHER_JOIN: &str = "orbits.gather.join";
+pub const SCOPE_ORBITS_CODE_LIST: &str = "orbits.code.list";
+pub const SCOPE_ORBITS_CODE_READ: &str = "orbits.code.read";
+pub const SCOPE_ORBITS_CODE_CREATE: &str = "orbits.code.create";
+pub const SCOPE_ORBITS_CODE_OPEN: &str = "orbits.code.open";
+pub const SCOPE_ORBITS_CODE_WRITE: &str = "orbits.code.write";
+pub const SCOPE_ORBITS_CODE_CLOSE: &str = "orbits.code.close";
+pub const SCOPE_ORBITS_ERP_STATUS: &str = "orbits.erp.status";
+pub const SCOPE_ORBITS_ERP_INIT: &str = "orbits.erp.init";
+pub const SCOPE_ORBITS_ERP_SALES_LIST: &str = "orbits.erp.sales.list";
+pub const SCOPE_ORBITS_ERP_SALES_CREATE: &str = "orbits.erp.sales.create";
+pub const SCOPE_ORBITS_ERP_INVENTORY_LIST: &str = "orbits.erp.inventory.list";
+pub const SCOPE_ORBITS_ERP_INVENTORY_MANAGE: &str = "orbits.erp.inventory.manage";
+pub const SCOPE_ORBITS_ERP_SUPPLY_LIST: &str = "orbits.erp.supply.list";
+pub const SCOPE_ORBITS_ERP_SUPPLY_MANAGE: &str = "orbits.erp.supply.manage";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Via {
     /// A person using one of Tara's apps.

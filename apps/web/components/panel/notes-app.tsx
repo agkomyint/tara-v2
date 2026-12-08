@@ -1,7 +1,8 @@
 "use client";
+/* eslint-disable react-hooks/set-state-in-effect -- images resolve async into shown text */
 
 import { useEffect, useRef, useState } from "react";
-import { Archive, ArchiveRestore, ArrowLeft, Copy, Download, FilePlus2, MessageSquarePlus, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowLeft, Copy, Download, FilePlus2, ImagePlus, MessageSquarePlus, Pencil, RefreshCw, Trash2 } from "lucide-react";
 
 import { MessageResponse } from "@/components/ai-elements/message";
 import { AppBar } from "@/components/panel/app-bar";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { errorText } from "@/lib/api";
+import { authorization } from "@/lib/core";
 import { download } from "@/lib/download";
 import { MAX_BODY, MAX_TITLE, notesClient, titleFrom, type Note, type NoteSummary } from "@/lib/notes/client";
 import { usePanelStore } from "@/stores/panel-store";
@@ -131,6 +133,40 @@ function OneNote({ id, bar, onText, onBack, onMade }: { id: string; bar: HTMLEle
   const text = draft?.markdown ?? note?.markdown ?? "";
   const title = draft ? draft.title.trim() || titleFrom(draft.markdown) : (note?.title ?? "");
   const empty = !text.trim();
+  /** `orbit:image:{key}` refs become fetched object URLs, so pictures load with the sign-in, not a bare img. */
+  const [shown, setShown] = useState(text);
+  const shownUrls = useRef<string[]>([]);
+  useEffect(() => {
+    let stale = false;
+    const keys = [...new Set([...text.matchAll(/orbit:image:([^\s)]+)/g)].map((match) => match[1]!))];
+    shownUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    shownUrls.current = [];
+    if (!keys.length) {
+      setShown(text);
+      return () => { stale = true; };
+    }
+    void (async () => {
+      const authz = await authorization().catch(() => null);
+      if (!authz || stale) {
+        if (!stale) setShown(text);
+        return;
+      }
+      let out = text;
+      for (const key of keys) {
+        try {
+          const response = await fetch(`/gateway/v1/orbits/notes/images?key=${encodeURIComponent(key)}`, { headers: authz });
+          if (!response.ok || stale) continue;
+          const url = URL.createObjectURL(await response.blob());
+          shownUrls.current.push(url);
+          out = out.split(`orbit:image:${key}`).join(url);
+        } catch {
+          /* keep the reference text when a picture cannot be read */
+        }
+      }
+      if (!stale) setShown(out);
+    })();
+    return () => { stale = true; };
+  }, [text]);
 
   const save = () => void act(async () => {
     if (!draft) return;
@@ -145,7 +181,22 @@ function OneNote({ id, bar, onText, onBack, onMade }: { id: string; bar: HTMLEle
   });
   const dirty = draft !== null && (fresh ? !empty || draft.title.trim() !== "" : draft.title !== note?.title || draft.markdown !== note?.markdown);
 
+  const photo = useRef<HTMLInputElement>(null);
+  const addPicture = (file: File) => void act(async () => {
+    if (!draft || file.size > 1024 * 1024) throw new Error("That picture is too large (1 MB max).");
+    const authz = await authorization();
+    const response = await fetch("/gateway/v1/orbits/notes/images", { method: "POST", headers: { ...authz, "content-type": file.type || "application/octet-stream" }, body: file });
+    if (!response.ok) throw new Error("The picture could not be kept. Try again.");
+    const saved = (await response.json()) as { key: string };
+    setDraft({ ...draft, markdown: `${draft.markdown}${draft.markdown.endsWith("\n") || !draft.markdown ? "" : "\n"}\n![${file.name || "picture"}](orbit:image:${saved.key})\n` });
+  });
+
   return <div className="flex min-h-0 flex-1 flex-col">
+    <input ref={photo} type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={(event) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (file) addPicture(file);
+    }} />
     <AppBar slot={bar} menu={[
       { label: "Copy all", icon: Copy, onSelect: () => void act(() => navigator.clipboard.writeText(text)), disabled: empty },
       { label: "Download as Markdown", icon: Download, onSelect: () => download("note.md", new Blob([text], { type: "text/markdown" })), disabled: empty },
@@ -156,6 +207,7 @@ function OneNote({ id, bar, onText, onBack, onMade }: { id: string; bar: HTMLEle
     </AppBar>
     <div className="flex items-center gap-1 border-b border-border px-2 py-1.5">
       <Button type="button" size="icon-xs" variant="ghost" aria-label="Back to notes" title={dirty ? "Save or discard your changes first" : "Back to notes"} disabled={dirty && !fresh} onClick={onBack}><ArrowLeft aria-hidden="true" /></Button>
+      {draft ? <Button type="button" size="icon-xs" variant="ghost" aria-label="Add picture" title="Add a picture (1 MB max)" onClick={() => photo.current?.click()}><ImagePlus aria-hidden="true" /></Button> : null}
       {draft ? <Input aria-label="Title" placeholder="Title" maxLength={MAX_TITLE} value={draft.title} onChange={(change) => setDraft({ ...draft, title: change.target.value })} />
         : <h3 className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{note?.title}</h3>}
       {draft ? <Button type="button" size="xs" variant="accent" disabled={busy || !dirty || draft.markdown.length > MAX_BODY} onClick={save}>Save</Button>
@@ -169,7 +221,7 @@ function OneNote({ id, bar, onText, onBack, onMade }: { id: string; bar: HTMLEle
       aria-label="Note"
       placeholder="Jot something down…"
       className="min-h-0 flex-1 resize-none bg-transparent p-4 text-sm leading-relaxed outline-none placeholder:text-muted-foreground"
-    /> : note ? <ScrollArea className="flex-1"><div className="p-4 text-sm leading-relaxed break-words"><MessageResponse>{note.markdown}</MessageResponse></div></ScrollArea>
+    /> : note ? <ScrollArea className="flex-1"><div className="p-4 text-sm leading-relaxed break-words"><MessageResponse>{shown}</MessageResponse></div></ScrollArea>
       : loadProblem ? null : <p className="p-4 text-sm text-muted-foreground">Loading…</p>}
   </div>;
 }

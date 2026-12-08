@@ -29,6 +29,45 @@ const GATEWAY_SCOPES = [
   "gateway.search.query",
 ] as const;
 
+const ORBIT_SCOPES = [
+  "orbits.notes.list",
+  "orbits.notes.create",
+  "orbits.notes.read",
+  "orbits.notes.update",
+  "orbits.calendar.events.list",
+  "orbits.calendar.events.create",
+  "orbits.calendar.events.update",
+  "orbits.calendar.events.answer",
+  "orbits.calendar.tasks.list",
+  "orbits.calendar.tasks.create",
+  "orbits.calendar.tasks.update",
+  "orbits.reviews.search",
+  "orbits.reviews.read",
+  "orbits.reviews.mine",
+  "orbits.reviews.create",
+  "orbits.reviews.update",
+  "orbits.reviews.report",
+  "orbits.leaderboard.read",
+  "orbits.messages.list",
+  "orbits.messages.read",
+  "orbits.messages.send",
+  "orbits.messages.update",
+  "orbits.messages.report",
+  "orbits.artifacts.list",
+  "orbits.artifacts.read",
+  "orbits.artifacts.revert",
+  "orbits.gather.queue",
+  "orbits.gather.meetings",
+  "orbits.gather.opens",
+  "orbits.gather.join",
+  "orbits.code.list",
+  "orbits.code.read",
+  "orbits.code.create",
+  "orbits.code.open",
+  "orbits.code.write",
+  "orbits.code.close",
+] as const;
+
 export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
   const want = normalize(kind);
   const isTaraspace = want === "taraspace";
@@ -95,9 +134,17 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
         <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create {isTaraspace ? "taraspace" : "gateway"} key</Button>
       </div>
       {!isTaraspace ? <fieldset className="space-y-1">
-        <legend className="text-sm text-muted-foreground">Scopes — empty means full gateway access. Pick to restrict:</legend>
+        <legend className="text-sm text-muted-foreground">Scopes — empty means full access. Pick to restrict:</legend>
+        <p className="text-xs font-medium text-muted-foreground">Gateway</p>
         <div className="flex flex-wrap gap-2">
           {GATEWAY_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
+            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
+            {scope}
+          </label>)}
+        </div>
+        <p className="text-xs font-medium text-muted-foreground">Orbit apps</p>
+        <div className="flex flex-wrap gap-2">
+          {ORBIT_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
             <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
             {scope}
           </label>)}

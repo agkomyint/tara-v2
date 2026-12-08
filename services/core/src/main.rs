@@ -204,6 +204,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
     platform.start();
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
@@ -213,7 +214,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     markets.start();
     let projects = tara_projects::Projects::new(db.clone());
     // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
-    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage, connectors.clone());
+    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage.clone(), connectors.clone());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -236,6 +237,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             projects: projects.clone(),
             notes: notes.clone(),
             code: code.clone(),
+            erp: erp.clone(),
             platform: platform.clone(),
             connectors: connectors.clone(),
             secrets: secrets.clone(),
@@ -270,12 +272,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 projects,
                 notes,
                 code,
+                erp,
                 platform,
                 connectors,
                 secrets,
                 live: live_updates,
             },
             // Where people and other agents reach the site: MCP tokens are issued for `{this}/mcp`.
+            storage,
             var("WEB_ORIGIN").unwrap_or_else(|| "http://localhost:3000".into()),
         ),
     )

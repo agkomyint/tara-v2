@@ -51,6 +51,7 @@ pub fn router(app: Arc<App>) -> Router {
 }
 
 /// Everything the public port serves: tools, accounts, wallet and the model gateway. HQ is not here.
+#[allow(clippy::too_many_arguments)]
 pub fn full_router(
     app: Arc<App>,
     account: account::Account,
@@ -58,13 +59,25 @@ pub fn full_router(
     chat: tara_chat::Chat,
     sandboxes: tara_sandboxes::Sandboxes,
     services: apps::Services,
+    storage: tara_spaces::Storage,
     web_origin: String,
 ) -> Router {
     let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
     let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
     let agents = mcp::router(app.clone(), account.auth.clone(), services.clone(), web_origin);
     let meet = meet::router(account.auth.clone(), services.gather.clone());
-    let orbit = tara_orbit::Orbit::new(account.db.clone(), account.auth.clone());
+    let orbit = tara_orbit::Orbit::new(
+        account.db.clone(),
+        account.auth.clone(),
+        storage,
+        services.calendar.clone(),
+        services.reviews.clone(),
+        services.gather.clone(),
+        services.leaderboard.clone(),
+        services.messages.clone(),
+        services.code.clone(),
+        services.erp.clone(),
+    );
     layered(
         tool_routes(app)
             .merge(actions)

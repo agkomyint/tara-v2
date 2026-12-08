@@ -18,7 +18,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "str
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "uuid", "json", "migrate", "macros"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "sqlite", "uuid", "json", "migrate", "macros"] }
 tokio = { version = "1", features = ["full"] }
 tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tracing = "0.1"
@@ -48,4 +48,5 @@ tara-realtime = { path = "crates/realtime" }
 tara-sandboxes = { path = "crates/sandboxes" }
 tara-spaces = { path = "crates/spaces" }
 tara-orbit = { path = "crates/orbit" }
+tara-erp = { path = "crates/erp" }
 tara-wallet = { path = "crates/wallet" }
