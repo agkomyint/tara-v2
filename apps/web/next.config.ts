@@ -64,6 +64,7 @@ const nextConfig: NextConfig = {
       { source: "/.well-known/oauth-authorization-server/api/auth", destination: `${api}/.well-known/oauth-authorization-server/api/auth` },
       { source: "/.well-known/openid-configuration/api/auth", destination: `${api}/.well-known/openid-configuration/api/auth` },
       { source: "/v1/:path(models|wallet|keys|chat/completions|embeddings|rerank|images|audio/speech|search)", destination: `${core}/v1/:path` },
+      { source: "/gateway/v1/:path*", destination: `${core}/gateway/v1/:path*` },
       { source: "/v1/keys/:id", destination: `${core}/v1/keys/:id` },
       { source: "/v1/chats", destination: `${core}/v1/chats` },
       { source: "/v1/chat-style", destination: `${core}/v1/chat-style` },

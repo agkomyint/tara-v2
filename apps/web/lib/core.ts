@@ -2,8 +2,8 @@
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export type Balance = { paid: number; free: number; free_limit: number; free_resets_in: number | null };
-/** `locked` is the built-in key Taraspace's own chat uses: shown, never revoked. */
-export type ApiKey = { id: string; name: string; prefix: string; created_at: string; kind?: string; locked?: boolean };
+/** `locked` is the internal service key Taraspace's own chat uses: shown, never revoked. */
+export type ApiKey = { id: string; name: string; prefix: string; created_at: string; kind?: string; scopes?: string[]; locked?: boolean };
 
 export const browserFetch: Fetch = (url, init) => fetch(url, init);
 
@@ -30,8 +30,9 @@ export function coreApi(fetcher: Fetch = browserFetch) {
   return {
     wallet: async () => (await (await send("/v1/wallet")).json()) as Balance,
     keys: async () => ((await (await send("/v1/keys")).json()) as { keys: ApiKey[] }).keys,
-    /** The returned `key` is shown once and never again. */
-    addKey: async (name: string) => (await (await send("/v1/keys", { method: "POST", body: JSON.stringify({ name }) })).json()) as { id: string; name: string; prefix: string; key: string },
+    /** The returned `key` is shown once and never again. `kind` is `gateway` or `taraspace`. */
+    addKey: async (name: string, kind: "gateway" | "taraspace" = "gateway", scopes: string[] = []) =>
+      (await (await send("/v1/keys", { method: "POST", body: JSON.stringify({ name, kind, scopes }) })).json()) as { id: string; name: string; prefix: string; key: string },
     revokeKey: async (id: string) => void (await send(`/v1/keys/${encodeURIComponent(id)}`, { method: "DELETE" })),
   };
 }

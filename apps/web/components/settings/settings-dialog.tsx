@@ -19,6 +19,7 @@ export type SettingsSectionId =
   | "account"
   | "usage"
   | "api-keys"
+  | "developer"
   | "mcp"
   | "appearance"
   | "chat";
@@ -26,7 +27,8 @@ export type SettingsSectionId =
 export const SETTINGS_SECTIONS: Array<{ id: SettingsSectionId; label: string; icon: typeof UserRound }> = [
   { id: "account", label: "Account", icon: UserRound },
   { id: "usage", label: "Usage", icon: Gauge },
-  { id: "api-keys", label: "API keys", icon: KeyRound },
+  { id: "api-keys", label: "Taraspace API", icon: KeyRound },
+  { id: "developer", label: "Developer", icon: KeyRound },
   { id: "mcp", label: "Tara MCP", icon: Plug },
   { id: "appearance", label: "Appearance", icon: SlidersHorizontal },
   { id: "chat", label: "Chat thread", icon: MessagesSquare },
@@ -72,7 +74,11 @@ export function SettingsDialog({
                 <>
                   {section === "account" ? <AccountSection /> : null}
                   {section === "usage" ? <UsageSection /> : null}
-                  {section === "api-keys" ? <ApiKeysSection /> : null}
+                  {section === "api-keys" ? <ApiKeysSection kind="taraspace" /> : null}
+                  {section === "developer" ? <div className="space-y-8">
+                    <ApiKeysSection kind="taraspace" />
+                    <ApiKeysSection kind="gateway" />
+                  </div> : null}
                   {section === "mcp" ? <McpSection /> : null}
                   {section === "appearance" ? <AppearanceSection /> : null}
                   {section === "chat" ? <ChatStyleSection /> : null}

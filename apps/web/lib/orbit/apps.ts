@@ -51,7 +51,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   databases: { name: "Databases", note: "Managed Postgres", icon: Database, needsAccount: true, group: "cloud" },
   runners: { name: "Runners", note: "GitHub Actions runners", icon: GitBranch, needsAccount: true, group: "cloud" },
   email: { name: "Email", note: "Send and receive email from your domain", icon: AtSign, needsAccount: true, group: "cloud" },
-  models: { name: "Models", note: "The models Tara serves, prices, usage and API keys", icon: Bot, needsAccount: true, group: "tara" },
+  models: { name: "Models", note: "Playground: try models, prices and usage", icon: Bot, needsAccount: true, group: "tara" },
   connectors: { name: "Connectors", note: "Let Tara use your GitHub and Vercel", icon: Cable, needsAccount: true, group: "tara" },
   recs: { name: "Recommendations", note: "Similar items and picks for each user", icon: Sparkles, needsAccount: true, group: "tara" },
 };

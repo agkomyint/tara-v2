@@ -54,13 +54,13 @@ export function GatewaySection() {
 
   const current = choice?.preset === "tara" ? "Tara Gateway" : choice?.presets.find((item) => item.id === choice.preset)?.name ?? choice?.base_url;
 
-  return <section aria-label="Gateway" className="space-y-4">
-    <SectionHeading title="Gateway" description="Where Tara's chat sends its model calls." />
+  return <section aria-label="Chat model source" className="space-y-4">
+    <SectionHeading title="Chat model source" description="Where this chat's model calls go. Tara Gateway bills your credit; another gateway bills there. Your Gateway API keys below call Tara Gateway directly." />
     {choice ? <div className="flex items-start justify-between gap-4 rounded-xl border border-border p-4">
       <div className="min-w-0">
         <p className="text-sm font-medium">{current}</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {choice.preset === "tara" ? "Billed from your credit. Pick any model in the chat." : `Model ${choice.model}. That gateway bills you; Tara charges nothing for these tokens. Tools still use your credit.`}
+          {choice.preset === "tara" ? "Model calls go to the Tara Gateway, billed from your credit. Pick any model in the chat. Your models keys call the same gateway directly." : `Model ${choice.model}. That gateway bills you; Tara charges nothing for these tokens. Tools still use your credit.`}
         </p>
       </div>
       <div className="flex shrink-0 gap-2">

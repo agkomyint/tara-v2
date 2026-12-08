@@ -11,15 +11,37 @@ import { coreApi, type ApiKey } from "@/lib/core";
 
 const subscribe = () => () => {};
 
-export function ApiKeysSection() {
+export type ApiKeyKind = "taraspace" | "gateway" | "platform" | "models";
+
+const normalize = (kind?: string) => {
+  if (kind === "platform") return "taraspace";
+  if (kind === "models") return "gateway";
+  return kind ?? "gateway";
+};
+
+const GATEWAY_SCOPES = [
+  "gateway.models.list",
+  "gateway.chat.create",
+  "gateway.embeddings.create",
+  "gateway.rerank.create",
+  "gateway.images.create",
+  "gateway.speech.create",
+  "gateway.search.query",
+] as const;
+
+export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
+  const want = normalize(kind);
+  const isTaraspace = want === "taraspace";
   const [keys, setKeys] = useState<ApiKey[]>();
   const [name, setName] = useState("");
+  const [scopes, setScopes] = useState<string[]>([]);
   const [created, setCreated] = useState<{ name: string; key: string }>();
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const baseUrl = useSyncExternalStore(subscribe, () => `${window.location.origin}/v1`, () => "/v1");
+  const gatewayBaseUrl = useSyncExternalStore(subscribe, () => `${window.location.origin}/gateway/v1`, () => "/gateway/v1");
 
   useEffect(() => {
     coreApi().keys().then(setKeys, (problem) => setError(errorText(problem)));
@@ -41,21 +63,46 @@ export function ApiKeysSection() {
   const create = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      setCreated(await coreApi().addKey(name));
+      setCreated(await coreApi().addKey(name, want as "gateway" | "taraspace", isTaraspace ? [] : scopes));
       setCopied(false);
       setName("");
+      setScopes([]);
     });
   };
 
-  return <section aria-label="API keys" className="space-y-5">
-    <SectionHeading title="API keys" description="Call Tara's models from your own code. Keys spend your credit." />
-    <p className="text-sm text-muted-foreground">OpenAI-compatible base URL: <code className="break-all text-foreground">{baseUrl}</code></p>
-    <p className="text-sm text-muted-foreground">
-      Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /v1/models</code>.
-    </p>
-    <form onSubmit={create} className="flex flex-col gap-2 sm:flex-row">
-      <Input aria-label="Key name" placeholder="Key name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
-      <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create key</Button>
+  const toggleScope = (scope: string) =>
+    setScopes((now) => (now.includes(scope) ? now.filter((s) => s !== scope) : [...now, scope]));
+
+  const visible = (keys ?? []).filter((key) => !key.locked && normalize(key.kind) === want);
+
+  return <section aria-label={isTaraspace ? "Taraspace API" : "TaraGateway API keys"} className="space-y-5">
+    {isTaraspace ? <>
+      <SectionHeading title="Taraspace API" description="Control-plane: manage account, wallet and Gateway keys. Keys spend your credit." />
+      <p className="text-sm text-muted-foreground">Taraspace base URL (ends in <code>/v1</code>): <code className="break-all text-foreground">{baseUrl}</code></p>
+      <p className="text-sm text-muted-foreground">
+        Taraspace keys manage Gateway keys and account settings. They can also call the gateway. Never share the secret. GUI keeps using JWT sessions, never these keys.
+      </p>
+    </> : <>
+      <SectionHeading title="TaraGateway API keys" description="Data-plane: call models, tools and Orbits from your own code. Keys spend your credit." />
+      <p className="text-sm text-muted-foreground">Gateway base URL (ends in <code>/gateway/v1</code>): <code className="break-all text-foreground">{gatewayBaseUrl}</code></p>
+      <p className="text-sm text-muted-foreground">
+        Gateway keys call <code>/gateway/v1/models</code>, chat, embeddings, images and apps — they cannot create other keys. <code>/v1/*</code> also works for OpenAI-compatible clients. A <code>Default</code> key is made for you on first use. Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /gateway/v1/models</code>.
+      </p>
+    </>}
+    <form onSubmit={create} className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Input aria-label="Key name" placeholder="Key name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
+        <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create {isTaraspace ? "taraspace" : "gateway"} key</Button>
+      </div>
+      {!isTaraspace ? <fieldset className="space-y-1">
+        <legend className="text-sm text-muted-foreground">Scopes — empty means full gateway access. Pick to restrict:</legend>
+        <div className="flex flex-wrap gap-2">
+          {GATEWAY_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
+            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
+            {scope}
+          </label>)}
+        </div>
+      </fieldset> : null}
     </form>
     {created ? <div role="status" className="space-y-2 rounded-xl border border-accent/50 p-4">
       <p className="text-sm font-medium">Copy the key for {created.name} now. It is not shown again.</p>
@@ -66,18 +113,19 @@ export function ApiKeysSection() {
       </div>
     </div> : null}
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    {keys?.length ? <ul className="divide-y divide-border rounded-xl border border-border">
-      {keys.map((key) => <li key={key.id} className="flex items-center justify-between gap-4 p-4">
+    {visible.length ? <ul className="divide-y divide-border rounded-xl border border-border">
+      {visible.map((key) => <li key={key.id} className="flex items-center justify-between gap-4 p-4">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium">{key.name}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{key.locked ? "Used by Tara's own chat. Works only from Taraspace." : `${key.prefix}… · created ${key.created_at.slice(0, 10)}`}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{`${key.prefix}… · created ${key.created_at.slice(0, 10)}`}</p>
+          {key.scopes?.length ? <p className="mt-1 text-xs text-muted-foreground">{key.scopes.join(", ")}</p> : <p className="mt-1 text-xs text-muted-foreground">Full access</p>}
         </div>
-        {key.locked ? <span className="shrink-0 text-sm text-muted-foreground">Built in</span> : revoking === key.id ? <div className="flex shrink-0 gap-2">
+        {revoking === key.id ? <div className="flex shrink-0 gap-2">
           <Button variant="destructive" disabled={busy} onClick={() => void run(() => coreApi().revokeKey(key.id))}>Revoke now</Button>
           <Button variant="ghost" onClick={() => setRevoking(undefined)}>Keep</Button>
         </div> : <Button variant="outline" onClick={() => setRevoking(key.id)}>Revoke</Button>}
       </li>)}
     </ul> : null}
-    {keys && !keys.some((key) => !key.locked) ? <p className="text-sm text-muted-foreground">No keys yet.</p> : null}
+    {keys && !visible.length ? <p className="text-sm text-muted-foreground">No {isTaraspace ? "taraspace" : "gateway"} keys yet.</p> : null}
   </section>;
 }
