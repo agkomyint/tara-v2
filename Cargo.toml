@@ -47,4 +47,5 @@ tara-people = { path = "crates/people" }
 tara-realtime = { path = "crates/realtime" }
 tara-sandboxes = { path = "crates/sandboxes" }
 tara-spaces = { path = "crates/spaces" }
+tara-orbit = { path = "crates/orbit" }
 tara-wallet = { path = "crates/wallet" }

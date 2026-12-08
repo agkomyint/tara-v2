@@ -64,6 +64,7 @@ pub fn full_router(
     let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
     let agents = mcp::router(app.clone(), account.auth.clone(), services.clone(), web_origin);
     let meet = meet::router(account.auth.clone(), services.gather.clone());
+    let orbit = tara_orbit::Orbit::new(account.db.clone(), account.auth.clone());
     layered(
         tool_routes(app)
             .merge(actions)
@@ -77,6 +78,7 @@ pub fn full_router(
             .merge(tara_sandboxes::router(sandboxes))
             .merge(tara_spaces::router(services.spaces))
             .merge(tara_realtime::router(account.auth.clone(), services.live))
+            .merge(tara_orbit::router(orbit))
             .merge(account::router(account))
             .merge(tara_gateway::router(gateway))
             .merge(tara_chat::router(chat)),

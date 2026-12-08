@@ -87,6 +87,10 @@ const nextConfig: NextConfig = {
       { source: "/v1/spaces/:path*", destination: `${core}/v1/spaces/:path*` },
       { source: "/v1/meet/:path*", destination: `${core}/v1/meet/:path*` },
       { source: "/v1/gather/:path*", destination: `${core}/v1/gather/:path*` },
+      { source: "/v1/orbits", destination: `${core}/v1/orbits` },
+      { source: "/v1/orbits/:path*", destination: `${core}/v1/orbits/:path*` },
+      { source: "/gateway/v1/orbits", destination: `${core}/gateway/v1/orbits` },
+      { source: "/gateway/v1/orbits/:path*", destination: `${core}/gateway/v1/orbits/:path*` },
       { source: "/v1/:path((?!admin).*)", destination: `${api}/v1/:path` },
     ];
   },
