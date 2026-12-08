@@ -3,4 +3,4 @@
  * and how, so its place is held from the start. Reads the keys the panel store and the panel save.
  */
 export const orbitBootScript = () =>
-  `try{if(localStorage.getItem("tara:v2:panel")!=="shut"){var r=document.documentElement,l={};try{l=JSON.parse(localStorage.getItem("tara:v2:panel-layout")||"{}")||{}}catch(e){}r.setAttribute("data-orbit-boot",l.side==="left"?"left":"right");var w=Number(l.width);if(w>=25&&w<=75)r.style.setProperty("--orbit-boot-w",w+"%")}}catch(e){}`;
+  `try{var r=document.documentElement,l={};try{l=JSON.parse(localStorage.getItem("tara:v2:panel-layout")||"{}")||{}}catch(e){}var s=l.side==="left"?"left":"right";r.setAttribute("data-orbit-side",s);if(localStorage.getItem("tara:v2:panel")!=="shut"){r.setAttribute("data-orbit-boot",s);var w=Number(l.width);if(w>=25&&w<=75)r.style.setProperty("--orbit-boot-w",Math.round(w)+"%")}}catch(e){}`;

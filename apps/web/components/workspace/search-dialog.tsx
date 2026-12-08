@@ -42,8 +42,8 @@ export function SearchDialog({ onNavigate }: { onNavigate: () => void }) {
   }, []);
 
   return <>
-    <Button type="button" variant="ghost" size="icon-sm" className="rounded-lg" aria-label="Search" title="Search (Ctrl/Cmd+K)" onClick={() => setOpen(true)}>
-      <Search className="size-4" aria-hidden="true" />
+    <Button type="button" variant="ghost" size="icon-sm" className="rounded-lg [&_svg]:size-3.5" aria-label="Search" title="Search (Ctrl/Cmd+K)" onClick={() => setOpen(true)}>
+      <Search className="size-3.5" aria-hidden="true" />
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="top-[12vh] max-h-[76vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 flex">

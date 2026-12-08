@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, Orbit, Play, Square, X } from "lucide-react";
+import { ArrowUp, FileText, Play, Square, X } from "lucide-react";
 import { isOpen, liveParts, replyParts, type ThreadStyle } from "@tara/sdk";
 
 import { GoogleButton } from "@/components/account/google-button";
@@ -18,6 +18,7 @@ import { ModelPicker } from "@/components/chat/model-picker";
 import { SignInCard } from "@/components/chat/sign-in-card";
 import { Bubble, LiveReply, THREAD_CONTINUES, THREAD_SPACING, THREAD_WIDTH, ThreadMessage } from "@/components/chat/thread-message";
 import { addPictureFiles } from "@/components/panel/add-pictures";
+import { OrbitToggle } from "@/components/panel/orbit-toggle";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SidebarMark } from "@/components/brand/sidebar-mark";
 import { TaraLogo } from "@/components/brand/tara-logo";
@@ -96,11 +97,9 @@ ${said.text}` : said.text));
   const [loginOpen, setLoginOpen] = useState(false);
   // What a guest tried to send: it is shown with the way to sign in under it.
   const [held, setHeld] = useState<string | null>(null);
-  const panelOpen = usePanelStore((state) => state.open);
-  const panelReady = usePanelStore((state) => state.ready);
   const setPanelOpen = usePanelStore((state) => state.setOpen);
+  const panelActive = usePanelStore((state) => state.active);
   const showArtifact = usePanelStore((state) => state.showArtifact);
-  const unseen = usePanelStore((state) => state.unseen);
   const attached = usePanelStore((state) => state.attached);
   const detach = usePanelStore((state) => state.detach);
   const setAttached = usePanelStore((state) => state.setAttached);
@@ -168,21 +167,19 @@ ${said.text}` : said.text));
     composer.current?.focus({ preventScroll: true });
   };
 
-  const header = <header className="@container flex h-14 shrink-0 items-center gap-2 px-3 sm:px-5">
-    {guest ? <TaraLogo markClassName="size-6" className="shrink-0 [&>span]:hidden @md:[&>span]:inline" /> : <Button type="button" variant="ghost" size="icon-sm" className={`group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8 ${sidebar.open ? "md:hidden" : ""}`} aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
+  const header = <header className="@container flex h-12 shrink-0 items-center gap-1.5 px-3 sm:px-4">
+    {guest ? <TaraLogo markClassName="size-6" className="shrink-0 [&>span]:hidden @md:[&>span]:inline" /> : <Button type="button" variant="ghost" size="icon-sm" className={`group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8 [&_svg]:size-3.5 ${sidebar.open ? "md:hidden" : ""}`} aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
       <SidebarMark />
     </Button>}
-    {guest ? null : chat ? <h1 className="min-w-0 flex-1 truncate text-sm font-medium">{chat.title}</h1> : <h1 className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">New chat</h1>}
+    {guest ? null : chat ? <h1 className="flex h-5 min-w-0 flex-1 items-center truncate text-sm leading-5 font-medium">{chat.title}</h1> : <h1 className="flex h-5 min-w-0 flex-1 items-center truncate text-sm leading-5 font-medium text-muted-foreground">New chat</h1>}
     {/* An open Orbit has its own hide button. In a narrow column the names give way to the icons. */}
     {guest ? <div className="flex shrink-0 items-center gap-2">
       <Button type="button" variant="outline" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign in</Button>
       <Button type="button" variant="accent" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign up</Button>
-    </div> : <div className="ml-auto flex shrink-0 items-center gap-1">
+    </div> : <div className="ml-auto flex shrink-0 items-center gap-0.5">
       {chat ? <ChatHeaderActions title={chat.title} messages={chat.messages} /> : null}
-      {panelOpen ? null : <Button type="button" variant="ghost" size="sm" className={`relative h-8 gap-1.5 rounded-lg px-2 ${panelReady ? "" : "orbit-boot-hide"}`} aria-label="Orbit" aria-expanded={false} title="Orbit: your apps" onClick={() => setPanelOpen(true, isWide())}>
-        <Orbit aria-hidden="true" /><span className="hidden @md:inline">Orbit</span>
-        {unseen ? <span className="absolute top-1 right-1 size-1.5 rounded-full bg-accent" role="status" aria-label="Something new" /> : null}
-      </Button>}
+      {/* Desktop opens Orbit from the always-present rail; small screens have no rail, so the planet lives here. */}
+      <span className="lg:hidden"><OrbitToggle expanded={false} active={panelActive} onToggle={() => setPanelOpen(true, isWide())} /></span>
     </div>}
   </header>;
 
@@ -194,7 +191,7 @@ ${said.text}` : said.text));
   const next = input.trim() ? `/chat?prompt=${encodeURIComponent(input.trim())}` : "/chat";
   const disclaimer = <p className="mt-2 text-center text-xs leading-4 text-muted-foreground">{guest ? null : "Replies use credit and run in background. "}<Link href="/usage-policy" className="underline underline-offset-2 hover:text-foreground">Usage policy</Link></p>;
   const composerInput = <>
-    <PromptInput className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 ${centered ? "p-2" : "p-2.5"}`} onSubmit={(event) => { event.preventDefault(); submit(); }}
+    <PromptInput className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 ${centered ? "p-1.5" : "p-2"}`} onSubmit={(event) => { event.preventDefault(); submit(); }}
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
         if (!event.dataTransfer.files.length) return;
@@ -237,14 +234,14 @@ ${said.text}` : said.text));
         enterKeyHint="enter"
         autoComplete="off"
         rows={1}
-        className="max-h-[40dvh] min-h-12 overflow-y-auto px-3 text-base leading-relaxed sm:max-h-64 sm:text-sm"
+        className="max-h-[40dvh] min-h-8 overflow-y-auto px-3 text-base leading-normal sm:max-h-64 sm:text-sm"
       />
       <PromptInputActions className="items-center justify-end px-1">
         <AttachMenu onFiles={addFiles} signedIn={viewer.status === "user"} />
         <ModelPicker disabled={working} />
         {working && id && !input.trim() && !attached.length && !files.length
-          ? <Button key="stop" type="button" size="icon" variant="outline" className="size-10 animate-in rounded-full duration-200 fade-in zoom-in transition-transform active:scale-95" aria-label="Stop response" onClick={() => void stop(id)}><Square /></Button>
-          : <PromptInputSubmit key="send" size="icon" className="size-10 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label={working ? "Queue message" : "Send message"} title={working ? "Queue: sent when this reply ends" : "Send message"} disabled={(!input.trim() && !attached.length && !files.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
+          ? <Button key="stop" type="button" size="icon" variant="outline" className="size-9 animate-in rounded-full duration-200 fade-in zoom-in transition-transform active:scale-95" aria-label="Stop response" onClick={() => void stop(id)}><Square /></Button>
+          : <PromptInputSubmit key="send" size="icon" className="size-9 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label={working ? "Queue message" : "Send message"} title={working ? "Queue: sent when this reply ends" : "Send message"} disabled={(!input.trim() && !attached.length && !files.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
       </PromptInputActions>
     </PromptInput>
     {pictureProblem ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{pictureProblem}</p> : null}

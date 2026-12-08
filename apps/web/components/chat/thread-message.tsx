@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 // How a thread is drawn under a style. The chat and its preview in Settings both draw with these.
 
 export const THREAD_SPACING: Record<ThreadStyle["spacing"], string> = { compact: "gap-3", normal: "gap-6", roomy: "gap-10" };
-export const THREAD_WIDTH: Record<ThreadStyle["width"], string> = { normal: "max-w-3xl", wide: "max-w-5xl" };
+export const THREAD_WIDTH: Record<ThreadStyle["width"], string> = { normal: "max-w-2xl", wide: "max-w-5xl" };
 // One reply may take several messages (it speaks, uses a tool, speaks again). They stay together: this takes back
 // most of the space between messages.
 export const THREAD_CONTINUES: Record<ThreadStyle["spacing"], string> = { compact: "-mt-1", normal: "-mt-4", roomy: "-mt-7" };
@@ -27,7 +27,9 @@ const USER: Record<ThreadStyle["userStyle"], string> = {
 
 export function Bubble({ role, text, images, isStreaming, look }: { role: "user" | "assistant"; text: string; images?: string[]; isStreaming?: boolean; look: ThreadStyle }) {
   const size = TEXT_SIZE[look.textSize];
-  const words = text ? <Message from={role} className={role === "assistant" ? "justify-start" : isStreaming ? "justify-start" : "animate-in justify-end duration-200 fade-in slide-in-from-bottom-2"}>
+  // No entrance animation on saved bubbles: it would replay for the whole history on every reload.
+  // New sends appear through the optimistic update; streaming has its own caret.
+  const words = text ? <Message from={role} className={role === "assistant" || isStreaming ? "justify-start" : "justify-end"}>
     <MessageContent from={role} className={cn(role === "user" ? USER[look.userStyle] : "w-full max-w-full border-0 bg-transparent px-0 py-1 shadow-none ring-0", size)}>
       <MessageResponse isStreaming={isStreaming} className={size}>{text}</MessageResponse>
       {isStreaming ? <span aria-hidden="true" className="tara-ai-caret ml-1 inline-block h-4 w-2 translate-y-0.5 rounded-[1px] bg-foreground" /> : null}

@@ -21,10 +21,12 @@ import { MessagesApp } from "@/components/panel/messages-app";
 import { NoiseApp } from "@/components/panel/noise-app";
 import { NotMovedApp } from "@/components/panel/not-moved-app";
 import { NotesApp } from "@/components/panel/notes-app";
+import { ErpApp } from "@/components/panel/erp-app";
 import { ActionsApp } from "@/components/panel/actions-app";
 import { ConnectorsApp } from "@/components/panel/connectors-app";
 import { ModelsApp } from "@/components/panel/models-app";
 import { OrbitRail, OrbitSwitcher } from "@/components/panel/orbit-dock";
+import { OrbitToggle } from "@/components/panel/orbit-toggle";
 import { OrbitHome } from "@/components/panel/orbit-home";
 import { PaintApp } from "@/components/panel/paint-app";
 import { CreditLine } from "@/components/panel/photo-credit";
@@ -62,9 +64,12 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const active = usePanelStore((state) => state.active);
   const launch = usePanelStore((state) => state.launch);
   const home = usePanelStore((state) => state.home);
+  const goHome = usePanelStore((state) => state.goHome);
+  const toHome = () => { home(); goHome(); };
   const closeTab = usePanelStore((state) => state.closeTab);
   const closeAll = usePanelStore((state) => state.closeAll);
   const setOpen = usePanelStore((state) => state.setOpen);
+  const panelOpen = usePanelStore((state) => state.open);
   const unseen = usePanelStore((state) => state.unseen);
   const guest = useWorkspaceStore((state) => state.viewer.status === "guest");
   // The panel is only drawn in the browser, so the saved layout can be read at once.
@@ -95,7 +100,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [active, tabs, setOpen]);
   const orbitMenu = useMemo(() => ({ items, claim }), [items, claim]);
-  const dock = { tabs, active, unseen, onLaunch: launch, onHome: home, onCloseAll: closeEvery };
+  const dock = { tabs, active, unseen, onLaunch: launch, onHome: toHome, onCloseAll: closeEvery };
 
   const setLayout = (next: Layout) => {
     setLayoutState(next);
@@ -159,9 +164,30 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     window.addEventListener("pointercancel", end);
   };
 
+  // Closed: only the rail stays, on the side it belongs to. Its planet is the same button that opened Orbit.
+  if (!panelOpen) {
+    const openPanel = () => setOpen(true, true);
+    return <aside aria-label="Orbit rail" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} className={`hidden w-12 shrink-0 self-stretch bg-background lg:block ${layout.side === "left" ? "order-first border-r border-foreground/15" : "border-l border-foreground/15"}`}>
+      <OrbitRail
+        tabs={tabs}
+        active={active}
+        unseen={unseen}
+        onLaunch={(app) => { launch(app); openPanel(); }}
+        onHome={() => { toHome(); openPanel(); }}
+        onCloseAll={closeEvery}
+        side={layout.side}
+        onClose={close}
+        onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })}
+        onHide={openPanel}
+        expanded={false}
+        onToggle={openPanel}
+      />
+    </aside>;
+  }
+
   return <OrbitMenu.Provider value={orbitMenu}>
   <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
-  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg max-lg:motion-safe:animate-in max-lg:motion-safe:slide-in-from-bottom lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r" : "lg:border-l"}`}>
+  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
     <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
     <div
       role="separator"
@@ -181,13 +207,16 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
     </div>
     {dragging ? <div className="fixed inset-0 z-[60] cursor-col-resize" aria-hidden="true" /> : null}
     <div className="flex min-h-0 flex-1">
-      <OrbitRail {...dock} side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} />
+      <OrbitRail {...dock} side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} expanded onToggle={() => setOpen(false, true)} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The shown app's header: its name, then its main buttons and menu. Orbit's own controls are in the rail, and
             on small screens at the end of the ⋯ menu. One row that wraps: views drop to a full row of their own. */}
-        <div data-orbit-header className="@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-3 py-1">
+        <div data-orbit-header className="@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-1.5 py-0.5">
+          <span className="lg:hidden"><OrbitToggle expanded active={active} onToggle={() => setOpen(false, false)} /></span>
+          {active ? <span className="orbit-current hidden h-5 min-w-0 items-center leading-none lg:flex" aria-current="page">
+            <span className="flex h-5 items-center truncate text-sm leading-5 font-medium text-muted-foreground">{ORBIT_APPS[active].name}</span>
+          </span> : null}
           {tabs.length ? <OrbitSwitcher {...dock} /> : null}
-          <h2 className={`min-w-0 truncate text-base font-semibold ${tabs.length ? "hidden lg:block" : ""}`}>{active ? ORBIT_APPS[active].name : "Orbit"}</h2>
           {/* contents: what an app puts here flows in the header's own row, so its views can take the full width. */}
           <div ref={setBar} className="orbit-header-slot contents" />
           {claims ? null : <div className="ml-auto lg:hidden"><MoreMenu menu={[]} orbit={items} /></div>}
@@ -196,7 +225,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
           {active ? null : <div className={`relative flex min-h-0 flex-1 flex-col bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined}>
             {/* A veil over a photo keeps the app names readable. */}
             {prefs.wallpaper === "photo" ? <div className={`absolute inset-0 ${VEILS[prefs.dim]}`} aria-hidden="true" /> : null}
-            <div className="relative flex min-h-0 flex-1 flex-col"><OrbitHome guest={guest} unseen={unseen} tabs={tabs} onLaunch={launch} bar={bar} /></div>
+            <div className="relative flex min-h-0 flex-1 flex-col"><OrbitHome guest={guest} unseen={unseen} tabs={tabs} onLaunch={launch} onText={(text) => { onText(text); show(); }} bar={bar} /></div>
             {prefs.wallpaper === "photo" && prefs.credit ? <CreditLine credit={prefs.credit} className="relative px-3 py-1" /> : null}
           </div>}
           {/* Open apps stay alive behind the one shown, so switching loses nothing. */}
@@ -220,6 +249,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
               : app === "connectors" ? <ConnectorsApp />
               : app === "models" ? <ModelsApp />
               : app === "code" ? <CodeApp onText={(text) => { onText(text); show(); }} />
+              : app === "erp" ? <ErpApp />
               : app === "secrets" ? <SecretsApp />
               : ACTION_APPS.includes(app) ? <ActionsApp app={app} />
               : <ArtifactsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />}

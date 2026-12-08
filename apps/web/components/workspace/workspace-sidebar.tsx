@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronRight, MessageSquarePlus } from "lucide-react";
+import { ChevronRight, SquarePen } from "lucide-react";
 
 import { SidebarMark } from "@/components/brand/sidebar-mark";
 import { Button } from "@/components/ui/button";
@@ -31,12 +31,12 @@ export function WorkspaceSidebar({ activeId, showNewChat, onDeleted }: {
       </Button>
       <div className="ml-auto flex items-center gap-1">
         {signedIn ? <SearchDialog onNavigate={navigate} /> : null}
-        {showNewChat ? <Button nativeButton={false} render={<Link href="/chat" onClick={() => { startNewChat(); navigate(); }} />} variant="ghost" size="sm" title="New session (Ctrl/Cmd+Shift+O)" className="h-9 gap-2 rounded-lg px-3 text-[15px]">
-          <MessageSquarePlus /><span>New</span>
+        {showNewChat ? <Button nativeButton={false} render={<Link href="/chat" onClick={() => { startNewChat(); navigate(); }} />} variant="ghost" size="sm" title="New session (Ctrl/Cmd+Shift+O)" className="h-8 gap-2 rounded-lg px-3 text-sm [&_svg]:size-3.5">
+          <SquarePen /><span>New</span>
         </Button> : null}
       </div>
     </SidebarHeader>
-    <SidebarContent className="gap-0 px-3 py-2">
+    <SidebarContent className="gap-0 px-3 py-1">
       <nav aria-label="Sessions" className="flex min-h-0 flex-1 flex-col">
         <ScrollArea className="-mr-3 flex-1" viewportProps={{ className: "overscroll-contain pr-3" }}>
           {signedIn ? <SessionList activeId={activeId} onNavigate={navigate} onDeleted={onDeleted} /> : null}

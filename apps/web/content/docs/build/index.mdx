@@ -7,13 +7,12 @@ There are three ways in. Pick by what you want to do.
 
 | You want to | Use | Signs in with |
 | --- | --- | --- |
-| Call models: chat, embeddings, rerank, images, speech, search | [Models API](/docs/build/models-api) | An API key |
-| Run sandboxes from code | [Compute](/docs/providers/compute#routes) | An API key |
+| Call models: chat, embeddings, rerank, images, speech, search | [Models API](/docs/build/models-api) | A models key or a platform key |
+| Run sandboxes from code | [Compute](/docs/providers/compute#routes) | Either API key |
 | Let another agent (an MCP client) use your apps | [MCP](/docs/build/mcp) | You sign in once, in the browser |
-| Run Orbit app actions as yourself | [Apps API](/docs/build/apps-api) | A signed-in session |
+| Run Orbit app actions as yourself | [Apps API](/docs/build/apps-api) | A Tara platform key or a signed-in session |
 
-API keys can call models and sandboxes, and spend added credit only. Anything that acts as *you* inside your
-workspace (notes, messages, Spaces, servers) needs you signed in, through MCP or a session, never an API key.
+Platform keys call everything, including models. Models keys call models (and sandboxes) but never the platform — make one only for a harness that should never touch your workspace. Both spend added credit only.
 
 <Cards>
   <Card title="Models API" href="/docs/build/models-api" description="OpenAI-compatible endpoints for every model kind." />

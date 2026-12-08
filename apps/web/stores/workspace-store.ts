@@ -23,6 +23,8 @@ type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
 const MODEL_KEY = "tara:v2:model";
 const EFFORT_KEY = "tara:v2:effort";
+const SESSIONS_KEY = "tara:v2:sessions";
+const CHAT_KEY = "tara:v2:chat";
 
 export { EFFORTS, effortFor } from "@/lib/chat/efforts";
 
@@ -34,6 +36,8 @@ export type WorkspaceState = {
   viewer: Viewer;
   /** The person's chats as the server lists them. */
   sessions: ChatSummary[];
+  /** Whether the server's session list has answered at least once; until then an empty list means "loading", not "none". */
+  sessionsLoaded: boolean;
   chats: Record<string, ChatView | undefined>;
   live: Record<string, Live | undefined>;
   errors: Record<string, string | undefined>;
@@ -101,13 +105,50 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
   const followed = new Map<string, { turn: string; words: () => string; drop: () => void }>();
   // The newest few chats are read once the list arrives, when the browser has nothing else to do.
   let warmed = false;
-  const idle = (run: () => void) => (typeof requestIdleCallback === "function" ? requestIdleCallback(run, { timeout: 2000 }) : setTimeout(run, 300));
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   return create<WorkspaceState>()((set, get) => {
     const signedIn = () => get().viewer.status === "user";
     const fail = (id: string, problem: unknown) => set({ errors: { ...get().errors, [id]: message(problem) } });
-    const patch = (id: string, change: Partial<ChatSummary>) => set({ sessions: get().sessions.map((session) => (session.id === id ? { ...session, ...change } : session)) });
+    const patch = (id: string, change: Partial<ChatSummary>) => { set({ sessions: get().sessions.map((session) => (session.id === id ? { ...session, ...change } : session)) }); saveSessions(get().sessions); };
+    // The sidebar paints from the last list this account saw, while refresh() replaces it with the server's.
+    // Keyed by account so a different sign-in on this browser never sees the previous one's titles.
+    const sessionsKey = () => { const viewer = get().viewer; return viewer.status === "user" ? `${SESSIONS_KEY}:${viewer.user.id}` : null; };
+    const cachedSessions = (userId: string): ChatSummary[] => {
+      try {
+        const saved = JSON.parse(storage()?.getItem(`${SESSIONS_KEY}:${userId}`) ?? "[]") as ChatSummary[];
+        // Working/asking are live facts, not list facts: a cached spinner would lie, so they start false.
+        return Array.isArray(saved) ? saved.filter((s) => typeof s?.id === "string" && typeof s?.title === "string").slice(0, 100).map((s) => ({ ...s, working: false, asking: false })) : [];
+      } catch { return []; }
+    };
+    const saveSessions = (list: readonly ChatSummary[]) => {
+      try { const key = sessionsKey(); if (key) storage()?.setItem(key, JSON.stringify(list.slice(0, 100))); } catch { /* private mode: no cache */ }
+    };
+    // Whole conversations, cached per account (last 10, each at most ~250 KB) so opening one paints at once
+    // from this browser while load() replaces it with the server's copy. Never the only copy: the server's wins.
+    const chatKey = (id: string) => { const viewer = get().viewer; return viewer.status === "user" ? `${CHAT_KEY}:${viewer.user.id}:${id}` : null; };
+    const cachedChat = (id: string): ChatView | undefined => {
+      try {
+        const key = chatKey(id);
+        const saved = key ? JSON.parse(storage()?.getItem(key) ?? "null") as ChatView | null : null;
+        return saved && saved.id === id && Array.isArray(saved.messages) && Array.isArray(saved.turns) ? saved : undefined;
+      } catch { return undefined; }
+    };
+    const saveChat = (view: ChatView) => {
+      try {
+        const key = chatKey(view.id);
+        const store = storage();
+        if (!key || !store) return;
+        const json = JSON.stringify(view);
+        if (json.length > 250_000) return;
+        store.setItem(key, json);
+        const indexKey = key.slice(0, key.length - view.id.length) + "index";
+        const index = (JSON.parse(store.getItem(indexKey) ?? "[]") as string[]).filter((other) => other !== view.id);
+        index.unshift(view.id);
+        for (const evicted of index.splice(10)) store.removeItem(key.slice(0, key.length - view.id.length) + evicted);
+        store.setItem(indexKey, JSON.stringify(index));
+      } catch { /* full or private mode: no cache */ }
+    };
 
     async function load(id: string, signal?: AbortSignal, live?: Live) {
       const view = await api.read(id, signal);
@@ -121,6 +162,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         live = { text: "", reasoning: "", steps: [] };
       }
       set({ chats: { ...get().chats, [id]: view }, missing: { ...get().missing, [id]: false }, ...(live ? { live: { ...get().live, [id]: live } } : {}) });
+      saveChat(view);
       patch(id, { title: view.title, working: isWorking(view), asking: view.turns.some(isAsking) });
       return view;
     }
@@ -226,6 +268,8 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
     }
 
     function start(id: string) {
+      // Paint the cached copy at once; watch() then replaces it with the server's.
+      if (!get().chats[id]) { const cached = cachedChat(id); if (cached) set({ chats: { ...get().chats, [id]: cached }, missing: { ...get().missing, [id]: false } }); }
       watcher?.controller.abort();
       const controller = new AbortController();
       watcher = { id, controller };
@@ -235,6 +279,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
     return {
       viewer: { status: "loading" },
       sessions: [],
+      sessionsLoaded: false,
       chats: {},
       live: {},
       errors: {},
@@ -270,7 +315,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         warmed = false;
         const before = get().viewer;
         if (before.status !== viewer.status || (before.status === "user" && viewer.status === "user" && before.user.id !== viewer.user.id)) forgetArtifacts();
-        set({ viewer, model, effort, sessions: [], chats: {}, live: {}, errors: {}, missing: {} });
+        set({ viewer, model, effort, sessions: viewer.status === "user" ? cachedSessions(viewer.user.id) : [], sessionsLoaded: false, chats: {}, live: {}, errors: {}, missing: {} });
         if (viewer.status === "user") void get().refresh();
       },
       refresh: async () => {
@@ -280,13 +325,16 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
           if (!signedIn()) return;
           // A message on its way is not on the server's list yet.
           const pending = get().sessions.filter((session) => sending.has(session.id) && !sessions.some((other) => other.id === session.id));
-          set({ sessions: [...pending, ...sessions] });
+          set({ sessions: [...pending, ...sessions], sessionsLoaded: true });
+          saveSessions(get().sessions);
           if (!warmed) {
             warmed = true;
-            idle(() => sessions.slice(0, 3).forEach((session) => get().prefetch(session.id)));
+            // Warm the five most recent at once, so the likely next open is already here (and cached for reloads).
+            sessions.slice(0, 5).forEach((session) => get().prefetch(session.id));
           }
         } catch {
           // The list stays as it was; the next refresh tries again.
+          set({ sessionsLoaded: true });
         }
       },
       prefetch: (id) => {
@@ -294,7 +342,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
         fetching.add(id);
         void api.read(id).then(
           // Opening it may have read it meanwhile, and that copy is as new or newer.
-          (view) => { if (signedIn() && !get().chats[id]) set({ chats: { ...get().chats, [id]: view } }); },
+          (view) => { if (signedIn() && !get().chats[id]) { set({ chats: { ...get().chats, [id]: view } }); saveChat(view); } },
           () => {},
         ).finally(() => fetching.delete(id));
       },
@@ -329,6 +377,7 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
           errors: { ...get().errors, [id]: undefined },
           missing: { ...get().missing, [id]: false },
         });
+        saveSessions(get().sessions);
 
         const post = async () => {
           await before;
@@ -408,6 +457,8 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
       remove: async (id) => {
         if (watcher?.id === id) watcher.controller.abort();
         set({ sessions: get().sessions.filter((session) => session.id !== id), chats: { ...get().chats, [id]: undefined } });
+        saveSessions(get().sessions);
+        try { const key = chatKey(id); if (key) storage()?.removeItem(key); } catch { /* no cache */ }
         await sending.get(id);
         try {
           await api.remove(id);

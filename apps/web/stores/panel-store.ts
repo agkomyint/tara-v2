@@ -1,7 +1,7 @@
 import type { ActionShow } from "@tara/sdk";
 import { create } from "zustand";
 
-import { EMPTY_VIEW, isApp, type AppId, type OrbitView } from "@/lib/orbit/apps";
+import { EMPTY_VIEW, isApp, parseView, type AppId, type OrbitView } from "@/lib/orbit/apps";
 import { MAX_PICTURES, type Picture } from "@/lib/pictures";
 
 export type { AppId };
@@ -82,11 +82,31 @@ export type PanelState = OrbitView & {
   appChanged: (app: AppId) => void;
   /** Tara's action says to open this. A narrow screen is not covered: the app is ready when Orbit is opened. */
   reveal: (show: ActionShow, wide: boolean) => void;
+  /** Ticks up whenever something asks Orbit home to show the All apps grid (chat Orbit button, rail home). */
+  allTick: number;
+  openAll: () => void;
+  /** Ticks up whenever the rail's Home button is pressed: Orbit home shows its Dock (For you), not All apps. */
+  homeTick: number;
+  goHome: () => void;
   /** Forgets everything made here, on sign-out. */
   reset: () => void;
 };
 
 export const viewOf = ({ tabs, active, artifact, space, thread, item, note }: OrbitView): OrbitView => ({ tabs, active, artifact, space, thread, item, note });
+
+const KEPT_KEY = "tara:v2:kept";
+const MAX_KEPT = 20;
+
+/** Views this browser held, so a reload restores them before the server answers. */
+function loadKept(session: () => Storage | undefined): Record<string, OrbitView | undefined> {
+  try {
+    const saved = JSON.parse(session()?.getItem(KEPT_KEY) ?? "{}") as Record<string, unknown>;
+    const entries = Object.entries(saved).slice(-MAX_KEPT);
+    return Object.fromEntries(entries.map(([id, view]) => [id, parseView(view)]));
+  } catch {
+    return {};
+  }
+}
 
 export function createPanelStore(local: () => Storage | undefined, session: () => Storage | undefined) {
   const quietly = <T>(read: () => T): T | undefined => {
@@ -108,8 +128,10 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       ...EMPTY_VIEW,
       open: false,
       ready: false,
+      allTick: 0,
+      homeTick: 0,
       session: null,
-      kept: {},
+      kept: loadKept(session),
       attached: [],
       library: [],
       call: null,
@@ -237,6 +259,8 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         setAttached([]);
         set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, unseen: false });
       },
+      openAll: () => set((state) => ({ allTick: state.allTick + 1 })),
+      goHome: () => set((state) => ({ homeTick: state.homeTick + 1 })),
     };
   });
 }

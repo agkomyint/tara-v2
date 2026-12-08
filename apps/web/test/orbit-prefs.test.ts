@@ -33,9 +33,9 @@ describe("holding Orbit's place before the page is ready", () => {
   };
 
   test("follows what was left: open or shut, its side and width", () => {
-    expect(run({})).toEqual({ "data-orbit-boot": "right" });
-    expect(run({ "tara:v2:panel": "shut" })).toEqual({});
-    expect(run({ "tara:v2:panel-layout": JSON.stringify({ side: "left", width: 60 }) })).toEqual({ "data-orbit-boot": "left", "--orbit-boot-w": "60%" });
-    expect(run({ "tara:v2:panel-layout": "nonsense" })).toEqual({ "data-orbit-boot": "right" });
+    expect(run({})).toEqual({ "data-orbit-side": "right", "data-orbit-boot": "right" });
+    expect(run({ "tara:v2:panel": "shut" })).toEqual({ "data-orbit-side": "right" });
+    expect(run({ "tara:v2:panel-layout": JSON.stringify({ side: "left", width: 60 }) })).toEqual({ "data-orbit-side": "left", "data-orbit-boot": "left", "--orbit-boot-w": "60%" });
+    expect(run({ "tara:v2:panel-layout": "nonsense" })).toEqual({ "data-orbit-side": "right", "data-orbit-boot": "right" });
   });
 });

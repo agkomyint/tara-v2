@@ -4,7 +4,7 @@ description: Every Orbit app action over HTTP, with the same rules as everywhere
 ---
 
 The Apps API is how the terminal and TaraSpace's own clients run app actions. It acts as **you**, so it needs a
-signed-in session; API keys get `403`. To give another agent your apps, use [MCP](/docs/build/mcp) instead.
+Tara platform key or a signed-in session; models keys get `403`. To give another agent your apps, use [MCP](/docs/build/mcp) instead.
 
 | Method and path | What it does |
 | --- | --- |
@@ -16,7 +16,7 @@ signed-in session; API keys get `403`. To give another agent your apps, use [MCP
 
 ```http
 POST /v1/apps/notes/write
-Authorization: Bearer <session token>
+Authorization: Bearer <platform key or session token>
 Content-Type: application/json
 idempotency-key: weekly-report-2026-49
 
@@ -45,7 +45,7 @@ Only send `tara-confirm: yes` after the person has seen exactly what will happen
 | Status | Meaning |
 | --- | --- |
 | `400` | The inputs are not right; the message says why |
-| `403` | Called with an API key |
+| `403` | Called with a models key (or a platform key on models) |
 | `404` | No such app or action, or the thing is not yours to see |
 | `428` | This action needs the person's yes |
 | `429` | Busy; try again shortly with the same idempotency key |

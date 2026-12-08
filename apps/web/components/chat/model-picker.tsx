@@ -3,7 +3,7 @@
 import { Check, ChevronDown, Search } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { groupByMaker, listModels, type Model } from "@/lib/chat/models";
+import { cacheModels, cachedModels, groupByMaker, listModels, type Model } from "@/lib/chat/models";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { EFFORTS, effortFor } from "@/lib/chat/efforts";
 import type { ChatEffort } from "@tara/sdk";
@@ -29,7 +29,8 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
   const savedEffort = useWorkspaceStore((state) => state.effort);
   const setEffort = useWorkspaceStore((state) => state.setEffort);
   const setLevels = useWorkspaceStore((state) => state.setLevels);
-  const [models, setModels] = useState<Model[]>([]);
+  // Paint from the last list this browser saw; the effect below refreshes it in the background.
+  const [models, setModels] = useState<Model[]>(cachedModels);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -39,9 +40,12 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
 
   useEffect(() => {
     if (!signedIn) return;
+    const cached = cachedModels();
+    if (cached.length) setLevels(cached);
     const controller = new AbortController();
     listModels(undefined, controller.signal).then(
       (list) => {
+        cacheModels(list);
         setModels(list);
         setLevels(list);
         // A saved choice that is no longer served gives way to the first model.
@@ -143,7 +147,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
               <span className="max-w-[42%] shrink-0 truncate text-[11px] text-muted-foreground">{option.owned_by}</span>
               {selected ? <Check className="size-3.5 shrink-0 text-accent" aria-hidden="true" /> : null}
             </span>
-            {index === active && option.efforts?.length ? <span className="mt-1 flex flex-wrap gap-1" onClick={(event) => event.stopPropagation()}>
+            {option.efforts?.length ? <span className="mt-1.5 flex flex-wrap gap-1.5" onClick={(event) => event.stopPropagation()}>
               {levels.map((choice) => {
                 const on = effective === choice.value;
                 return <button
@@ -152,7 +156,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
                   title={choice.hint}
                   aria-pressed={on}
                   onClick={(event) => { event.stopPropagation(); chooseEffort(option.id, choice.value); }}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] leading-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-accent/60 bg-accent/15 font-medium text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground"}`}
+                  className={`inline-flex min-h-10 items-center rounded-full border px-3 py-1.5 text-xs leading-tight outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:min-h-6 sm:px-2 sm:py-0.5 sm:text-[11px] ${on ? "border-accent/60 bg-accent/15 font-medium text-foreground" : "border-border/70 text-muted-foreground hover:text-foreground"}`}
                 >{choice.label}</button>;
               })}
             </span> : null}

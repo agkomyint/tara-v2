@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Check, Copy, Download, SquarePen } from "lucide-react";
+import { Check, Copy, SquarePen } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { downloadText, exportFilename, toMarkdown, type ExportMessage } from "@/lib/chat/conversation-io";
+import { toMarkdown, type ExportMessage } from "@/lib/chat/conversation-io";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 /** Per-chat tools: copy the conversation, export it as Markdown, or start over. */
@@ -36,16 +36,12 @@ export function ChatHeaderActions({
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
-  const exportAll = () => downloadText(exportFilename(title), markdown());
 
   return <>
-    <Button type="button" variant="ghost" size="icon-sm" className="h-8 min-w-8 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Copy conversation" title="Copy conversation" onClick={copyAll}>
+    <Button type="button" variant="ghost" size="icon-sm" className="h-8 min-w-8 rounded-lg text-muted-foreground hover:text-foreground [&_svg]:size-3.5" aria-label="Copy conversation" title="Copy conversation" onClick={copyAll}>
       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
     </Button>
-    <Button type="button" variant="ghost" size="icon-sm" className="h-8 min-w-8 rounded-lg text-muted-foreground hover:text-foreground" aria-label="Export conversation" title="Export conversation (.md)" onClick={exportAll}>
-      <Download aria-hidden="true" />
-    </Button>
-    <Button type="button" variant="ghost" size="icon-sm" className="h-8 min-w-8 rounded-lg text-muted-foreground hover:text-foreground" aria-label="New session" title="New session (Ctrl/Cmd+Shift+O)" nativeButton={false} render={<Link href="/chat" onClick={() => startNewChat()} />}>
+    <Button type="button" variant="ghost" size="icon-sm" className="h-8 min-w-8 rounded-lg text-muted-foreground hover:text-foreground [&_svg]:size-3.5" aria-label="New session" title="New session (Ctrl/Cmd+Shift+O)" nativeButton={false} render={<Link href="/chat" onClick={() => startNewChat()} />}>
       <SquarePen aria-hidden="true" />
     </Button>
   </>;

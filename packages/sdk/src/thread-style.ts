@@ -84,16 +84,17 @@ export function replyParts(view: Pick<ChatView, "messages" | "turns">, at: numbe
   const reasoning = style.reasoning === "off" ? undefined : shownReasoning(message.reasoning);
   if (reasoning) parts.reasoning = { text: reasoning, open: style.reasoning === "open", ms: message.reasoning_ms ?? undefined };
 
-  // Subagents, questions and approvals have their own places.
-  const asked = (name: string) => name === "spawn_agent" || name === "ask_user" || !!turn?.asks.some((ask) => ask.kind === "approval" && ask.tool === name);
-  const names = message.tools.filter((name) => !asked(name));
+  // Subagents, questions and approvals have their own places. Anything missing is treated as empty, never thrown over.
+  const asked = (name: string) => name === "spawn_agent" || name === "ask_user" || (turn?.asks ?? []).some((ask) => ask.kind === "approval" && ask.tool === name);
+  const tools = message.tools ?? [];
+  const names = tools.filter((name) => !asked(name));
   if (style.tools !== "off" && names.length) {
     const calls = style.tools === "details" ? message.calls?.filter((call) => !asked(call.name)) : undefined;
     parts.tools = { names: names.map(toolLabel), ...(calls?.length ? { calls } : {}) };
   }
 
   // Once, where the reply first asked for them.
-  parts.agents = style.agents && message.tools.includes("spawn_agent") && replies.find((other) => other.tools.includes("spawn_agent")) === message;
+  parts.agents = style.agents && tools.includes("spawn_agent") && replies.find((other) => (other.tools ?? []).includes("spawn_agent")) === message;
 
   // Actions and facts go once, under the reply's last message, for every model call it took.
   if (replies.at(-1) === message) {
@@ -132,7 +133,8 @@ export type LiveParts = {
  */
 export function liveParts(live: LiveReply, style: ThreadStyle): LiveParts {
   const parts: LiveParts = { steps: [] };
-  const running = [...live.steps].reverse().find((step) => step.state === "running" && step.name !== "spawn_agent" && step.name !== "ask_user");
+  const steps = live.steps ?? [];
+  const running = [...steps].reverse().find((step) => step.state === "running" && step.name !== "spawn_agent" && step.name !== "ask_user");
   const reasoning = shownReasoning(live.reasoning);
   const writing = style.live !== "done" && !!live.text;
   if (reasoning && (style.live === "thinking" || style.live === "folded")) {
@@ -140,9 +142,9 @@ export function liveParts(live: LiveReply, style: ThreadStyle): LiveParts {
   }
   if (writing) parts.text = live.text;
   if (style.live !== "done" && style.tools !== "off") {
-    parts.steps = live.steps.filter((step) => step.name !== "spawn_agent" && step.name !== "ask_user").map((step) => ({ label: toolLabel(step.name), state: step.state }));
+    parts.steps = steps.filter((step) => step.name !== "spawn_agent" && step.name !== "ask_user").map((step) => ({ label: toolLabel(step.name ?? "tool"), state: step.state }));
   }
-  if (running) parts.status = `Using ${toolLabel(running.name)}…`;
+  if (running) parts.status = `Using ${toolLabel(running.name ?? "tool")}…`;
   else if (writing || parts.reasoning?.open) parts.status = undefined;
   else if (style.live === "done" && live.text) parts.status = "Writing…";
   else if (reasoning) parts.status = "Thinking…";

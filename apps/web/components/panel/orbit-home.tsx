@@ -4,13 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, LayoutGrid, Lock, Pin, PinOff, Search } from "lucide-react";
+import { ChevronLeft, Orbit, Lock, Pin, PinOff, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { APP_GROUPS, APP_IDS, DOCK_MAX, ORBIT_APPS, searchApps, type AppId } from "@/lib/orbit/apps";
 import { setOrbitPrefs, useOrbitPrefs } from "@/lib/orbit/prefs";
+import { usePanelStore } from "@/stores/panel-store";
 
 const GRIDS = {
   tight: "grid-cols-[repeat(auto-fill,minmax(4.5rem,1fr))] gap-x-1 gap-y-2",
@@ -24,13 +25,39 @@ const SEARCH_KEY = "/";
 const typingSomewhere = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-type HomeProps = { guest: boolean; unseen: boolean; tabs: AppId[]; onLaunch: (app: AppId) => void; bar: HTMLElement | null };
+type HomeProps = { guest: boolean; unseen: boolean; tabs: AppId[]; onLaunch: (app: AppId) => void; onText: (text: string) => void; bar: HTMLElement | null };
+
+/** Starter prompts a person can tap to try Tara: they land in the message box. */
+const TRY_PROMPTS = [
+  "What can you do?",
+  "Summarize my notes from this week",
+  "What's on my calendar today?",
+  "Make me a drawing of a sunset",
+] as const;
+
+/**
+ * For you: where the person left off, then a few prompts to try.
+ * Open apps come first (tapping returns to them); the prompts put words in the message box.
+ */
+function ForYou({ unseen, tabs, onLaunch, onText }: { guest: boolean; unseen: boolean; tabs: AppId[]; onLaunch: (app: AppId) => void; onText: (text: string) => void }) {
+  const pickUp = tabs.slice(0, 3);
+  return <section aria-label="For you" className="space-y-2">
+    <h3 className="text-xs text-muted-foreground">For you</h3>
+    <div className="flex flex-wrap gap-1.5">
+      {unseen ? <button type="button" onClick={() => onLaunch("artifacts")} className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1.5 text-xs font-medium text-foreground outline-none hover:bg-accent/20 focus-visible:ring-2 focus-visible:ring-ring">See what Tara made for you</button> : null}
+      {pickUp.map((app) => <button key={app} type="button" onClick={() => onLaunch(app)} className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">Continue in {ORBIT_APPS[app].name}</button>)}
+    </div>
+    <div className="flex flex-wrap gap-1.5">
+      {TRY_PROMPTS.map((prompt) => <button key={prompt} type="button" onClick={() => onText(prompt)} className="rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">“{prompt}”</button>)}
+    </div>
+  </section>;
+}
 
 /**
  * Orbit's start screen, like a Mac: a Dock of the apps the person keeps, every other app one tile away in All apps,
  * grouped, and search on one key. Nothing is folded away and nothing is a wall of icons.
  */
-export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
+export function OrbitHome({ guest, unseen, tabs, onLaunch, onText, bar }: HomeProps) {
   const [view, setView] = useState<"dock" | "all">("dock");
   const [editing, setEditing] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -59,6 +86,20 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
   };
   const pathname = usePathname();
   const prefs = useOrbitPrefs();
+  const allTick = usePanelStore((state) => state.allTick);
+  const homeTick = usePanelStore((state) => state.homeTick);
+  const ticked = useRef(false);
+  const homed = useRef(false);
+  // The Orbit button (and rail home) ask for the All apps grid outright, not the Dock.
+  useEffect(() => {
+    if (!ticked.current) { ticked.current = true; return; }
+    setView("all");
+  }, [allTick]);
+  // The rail's Home button always lands on the Dock (For you), even from All apps.
+  useEffect(() => {
+    if (!homed.current) { homed.current = true; return; }
+    setView("dock");
+  }, [homeTick]);
   const named = prefs.names === "shown";
   const pinned = prefs.dock;
   const locked = (app: AppId) => guest && ORBIT_APPS[app].needsAccount;
@@ -82,13 +123,12 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
     const { name, note, icon: Icon } = ORBIT_APPS[app];
     const isLocked = locked(app);
     const fresh = app === "artifacts" && unseen;
-    const running = tabs.includes(app);
     const kept = pinned.includes(app);
     const full = !kept && pinned.length >= DOCK_MAX;
     // A right-click, or a long press on a phone, pins and unpins, as on a Mac.
     const onContextMenu = pinnable ? (event: MouseEvent) => { event.preventDefault(); if (!press.current && !full) togglePin(app); } : undefined;
     return <li key={app} className="group relative flex justify-center">
-      <button type="button" title={named ? note : name} onContextMenu={onContextMenu} onPointerDown={startPress} onPointerMove={movePress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress} aria-label={`${name}${isLocked ? ", needs an account" : ""}${fresh ? ", something new" : ""}${running ? ", open" : ""}`} onClick={() => {
+      <button type="button" title={named ? note : name} onContextMenu={onContextMenu} onPointerDown={startPress} onPointerMove={movePress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress} aria-label={`${name}${isLocked ? ", needs an account" : ""}${fresh ? ", something new" : ""}`} onClick={() => {
         if (press.current?.fired) { press.current = null; return; }
         if (!editing) onLaunch(app);
       }} className={`flex w-20 touch-manipulation flex-col items-center gap-1.5 rounded-xl py-1 outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-ring ${editing && pinnable ? "motion-safe:animate-[orbit-wiggle_0.3s_ease-in-out_infinite_alternate]" : ""}`}>
@@ -100,8 +140,6 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
           {fresh ? <span className="absolute -top-1 -right-1 size-3 rounded-full border-2 border-background bg-accent" /> : null}
         </span>
         {named ? <span className="max-w-full truncate text-xs text-foreground">{name}</span> : null}
-        {/* Open apps get a dot underneath, like the Mac Dock. */}
-        <span aria-hidden="true" className={`size-1 rounded-full ${running ? "bg-foreground/70" : "bg-transparent"}`} />
       </button>
       {pinnable ? <button
         type="button"
@@ -127,8 +165,8 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
   const dockApps = [...pinned, ...tabs.filter((app) => !pinned.includes(app))];
   const allTile = <li className="flex justify-center">
     <button type="button" onClick={() => setView("all")} className="group flex w-20 flex-col items-center gap-1.5 rounded-xl py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="grid size-15 place-items-center rounded-[27%] border border-dashed border-border bg-background/60 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:scale-105 group-hover:text-foreground">
-        <LayoutGrid className="size-6" strokeWidth={1.75} aria-hidden="true" />
+      <span className="grid size-15 place-items-center text-muted-foreground motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:scale-105 group-hover:text-foreground">
+        <Orbit className="size-6" strokeWidth={1.75} aria-hidden="true" />
       </span>
       {named ? <span className="max-w-full truncate text-xs text-foreground">All apps</span> : null}
       <span aria-hidden="true" className="size-1" />
@@ -149,6 +187,7 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, bar }: HomeProps) {
     <ScrollArea className="flex-1">
       <div className="mx-auto w-full max-w-md space-y-6 p-4 pt-6">
         {view === "dock" ? <>
+          <ForYou guest={guest} unseen={unseen} tabs={tabs} onLaunch={onLaunch} onText={onText} />
           <section aria-label="Dock">
             {grid(dockApps, { pinnable: true }, allTile)}
           </section>
