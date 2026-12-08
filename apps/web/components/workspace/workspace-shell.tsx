@@ -60,7 +60,6 @@ export function WorkspaceShell({ sidebarOpen: openAtStart, children }: { sidebar
     {/* A column of its own, like shadcn: opening it moves the chat and Orbit over, nothing is covered. */}
     {guest ? null : <Sidebar variant="sidebar" collapsible="offcanvas" className="border-sidebar-border bg-sidebar">
       <WorkspaceSidebar
-        pathname={pathname}
         activeId={activeId}
         showNewChat={!onNewScreen || Boolean(startedChatId)}
         onDeleted={(id) => { if (id === activeId) { startNewChat(); router.push("/chat"); } }}

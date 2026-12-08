@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { McpSection } from "@/components/settings/mcp-section";
-
-export const metadata: Metadata = { title: "Tara MCP", robots: { index: false } };
-
+/** Settings open as a dialog now, like v1; this address keeps working by opening it. */
 export default function Page() {
-  return <McpSection />;
+  redirect("/chat?settings=mcp");
 }

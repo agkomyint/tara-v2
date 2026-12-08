@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
+import { Suspense } from "react";
 
+import { SettingsDialogHost } from "@/components/settings/settings-dialog-host";
 import { WorkspaceRootScrollLock } from "@/components/workspace/workspace-root-scroll-lock";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 
@@ -10,6 +12,9 @@ export default async function Layout({ children }: { children: React.ReactNode }
     <>
       <WorkspaceRootScrollLock />
       <WorkspaceShell sidebarOpen={sidebarOpen}>{children}</WorkspaceShell>
+      <Suspense fallback={null}>
+        <SettingsDialogHost />
+      </Suspense>
     </>
   );
 }

@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { UsageSection } from "@/components/settings/usage-section";
-
-export const metadata: Metadata = { title: "Usage", robots: { index: false } };
-
+/** Settings open as a dialog now, like v1; this address keeps working by opening it. */
 export default function Page() {
-  return <UsageSection />;
+  redirect("/chat?settings=usage");
 }

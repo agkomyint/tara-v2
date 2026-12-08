@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ModelsSection } from "@/components/settings/models-section";
-
-export const metadata: Metadata = { title: "Models", robots: { index: false } };
-
+/** Models live in Orbit now; this address keeps working by going back to chat. */
 export default function Page() {
-  return <ModelsSection />;
+  redirect("/chat");
 }

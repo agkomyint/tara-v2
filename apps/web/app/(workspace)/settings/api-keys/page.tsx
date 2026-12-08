@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ApiKeysSection } from "@/components/settings/api-keys-section";
-
-export const metadata: Metadata = { title: "API keys", robots: { index: false } };
-
+/** Settings open as a dialog now, like v1; this address keeps working by opening it. */
 export default function Page() {
-  return <ApiKeysSection />;
+  redirect("/chat?settings=api-keys");
 }

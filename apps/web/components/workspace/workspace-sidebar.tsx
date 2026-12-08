@@ -11,8 +11,7 @@ import { SessionList } from "@/components/workspace/session-list";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }: {
-  pathname: string;
+export function WorkspaceSidebar({ activeId, showNewChat, onDeleted }: {
   activeId?: string;
   showNewChat: boolean;
   onDeleted: (id: string) => void;
@@ -46,7 +45,7 @@ export function WorkspaceSidebar({ pathname, activeId, showNewChat, onDeleted }:
     </SidebarContent>
     {signedIn ? <SidebarFooter className="px-3 py-1.5">
       <SidebarMenu>
-        <SidebarMenuItem><SidebarMenuButton className="h-10 gap-2 rounded-lg px-3 py-1 sm:h-9" aria-label={`${name} profile`} render={<Link href="/settings" onClick={navigate} />} isActive={pathname.startsWith("/settings")} tooltip={name}>
+        <SidebarMenuItem><SidebarMenuButton className="h-10 gap-2 rounded-lg px-3 py-1 sm:h-9" aria-label={`${name} profile`} render={<Link href="?settings=account" onClick={navigate} />} tooltip={name}>
           <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-semibold text-foreground" aria-hidden="true">{name.charAt(0).toLocaleUpperCase()}</span>
           <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">{name}</span>
           <ChevronRight className="ml-auto size-4 text-muted-foreground" aria-hidden="true" />

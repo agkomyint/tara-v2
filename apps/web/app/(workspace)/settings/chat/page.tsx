@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { ChatStyleSection } from "@/components/settings/chat-style-section";
-
-export const metadata: Metadata = { title: "Chat thread", robots: { index: false } };
-
+/** Settings open as a dialog now, like v1; this address keeps working by opening it. */
 export default function Page() {
-  return <ChatStyleSection />;
+  redirect("/chat?settings=chat");
 }

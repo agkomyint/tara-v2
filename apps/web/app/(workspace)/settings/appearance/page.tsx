@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-import { AppearanceSection } from "@/components/settings/appearance-section";
-
-export const metadata: Metadata = { title: "Appearance", robots: { index: false } };
-
+/** Settings open as a dialog now, like v1; this address keeps working by opening it. */
 export default function Page() {
-  return <AppearanceSection />;
+  redirect("/chat?settings=appearance");
 }
