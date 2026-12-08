@@ -3466,6 +3466,7 @@ dependencies = [
  "tara-markets",
  "tara-messages",
  "tara-notes",
+ "tara-orbit",
  "tara-people",
  "tara-platform",
  "tara-projects",
@@ -3606,6 +3607,19 @@ dependencies = [
  "sqlx",
  "tara-db",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "tara-orbit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-auth",
+ "tara-db",
  "uuid",
 ]
 
