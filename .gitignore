@@ -12,3 +12,7 @@ apps/desktop/src-tauri/gen/
 
 # Deploy secrets on the server
 deploy/core.env
+\
+# Local runtime files
+core.log
+dump.rdb\
