@@ -352,11 +352,13 @@ async fn summarise(chat: &Chat, user: &User, model: &str, messages: Vec<Value>) 
 }
 
 fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
+    // Yolo runs approvals through, so even tools that would ask are offered where nothing can be asked.
+    let offered = claimed.can_ask || claimed.approval == store::Approval::Yolo;
     let mut tools: Vec<Value> = chat
         .tools
         .list()
         .into_iter()
-        .filter(|tool| tool.name != SPAWN && tool.name != ASK && (claimed.can_ask || !tool.ask_first))
+        .filter(|tool| tool.name != SPAWN && tool.name != ASK && (offered || !tool.ask_first))
         .map(|tool| json!({"type": "function", "function": {"name": tool.name, "description": tool.description, "parameters": tool.input_schema}}))
         .collect();
     if claimed.can_ask {
@@ -605,6 +607,21 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, ru
     Ok(message)
 }
 
+/// Whether this call goes to the person first. `ask_first` is `None` for a tool the model
+/// invented: it fails fast with no such tool instead of asking about nothing.
+/// Yolo never asks for approvals (questions still surface); strict asks for every known tool
+/// when the person can be asked; standard asks only for `ask_first` tools.
+fn needs_approval(mode: store::Approval, can_ask: bool, ask_first: Option<bool>) -> bool {
+    if mode == store::Approval::Yolo {
+        return false;
+    }
+    match ask_first {
+        Some(true) => true,
+        Some(false) => mode == store::Approval::Strict && can_ask,
+        None => false,
+    }
+}
+
 /// Answers the calls of one reply: tools side by side, then subagents, then what needs the person. `Some` ends
 /// this run of the turn.
 async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) -> Result<Option<Outcome>> {
@@ -613,7 +630,15 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) 
     let listed = chat.tools.list();
     let (personal, tools): (Vec<Call>, Vec<Call>) = rest
         .into_iter()
-        .partition(|call| (call.name == ASK && claimed.can_ask) || is_device(&call.name) || listed.iter().any(|tool| tool.name == call.name && tool.ask_first));
+        .partition(|call| {
+            (call.name == ASK && claimed.can_ask)
+                || is_device(&call.name)
+                || needs_approval(
+                    claimed.approval,
+                    claimed.can_ask,
+                    listed.iter().find(|tool| tool.name == call.name).map(|tool| tool.ask_first),
+                )
+        });
     for result in join_all(tools.iter().map(|call| run_tool(chat, claimed, run, call))).await {
         if !result? {
             return Ok(Some(Outcome::Lost));
@@ -824,4 +849,31 @@ async fn run_tool(chat: &Chat, claimed: &Claimed, run: &Run, call: &Call) -> Res
     }
     run.out.say(&event);
     Ok(saved)
+}
+
+#[cfg(test)]
+mod approval_tests {
+    use super::{needs_approval, store};
+
+    #[test]
+    fn approval_modes_route_calls() {
+        use store::Approval::{Standard, Strict, Yolo};
+        // Standard: only ask_first tools ask, whether or not anyone can answer (no one to ask means CANNOT_ASK).
+        assert!(needs_approval(Standard, true, Some(true)));
+        assert!(needs_approval(Standard, false, Some(true)));
+        assert!(!needs_approval(Standard, true, Some(false)));
+        assert!(!needs_approval(Standard, false, Some(false)));
+        // Strict: every known tool asks when the person can be asked; otherwise like standard.
+        assert!(needs_approval(Strict, true, Some(true)));
+        assert!(needs_approval(Strict, true, Some(false)));
+        assert!(needs_approval(Strict, false, Some(true)));
+        assert!(!needs_approval(Strict, false, Some(false)));
+        // Yolo: approvals never ask; unknown tools fail fast everywhere.
+        assert!(!needs_approval(Yolo, true, Some(true)));
+        assert!(!needs_approval(Yolo, false, Some(true)));
+        assert!(!needs_approval(Yolo, true, Some(false)));
+        assert!(!needs_approval(Standard, true, None));
+        assert!(!needs_approval(Strict, true, None));
+        assert!(!needs_approval(Yolo, true, None));
+    }
 }

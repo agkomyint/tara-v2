@@ -1,12 +1,16 @@
 "use client";
 
-import { DEFAULT_THREAD_STYLE, THREAD_STYLE_FIELDS, THREAD_STYLE_PRESETS, presetOf, replyParts, type ChatAgent, type ChatView, type ThreadStyle } from "@tara/sdk";
+import { DEFAULT_THREAD_STYLE, THREAD_STYLE_FIELDS, THREAD_STYLE_PRESETS, presetOf, replyParts, type ApprovalMode, type ChatAgent, type ChatView, type ThreadStyle } from "@tara/sdk";
+
+import { useEffect, useState } from "react";
 
 import { AgentList } from "@/components/chat/agent-list";
 import { THREAD_SPACING, ThreadMessage } from "@/components/chat/thread-message";
 import { SectionHeading } from "@/components/settings/section-heading";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { errorText } from "@/lib/api";
+import { chatClient } from "@/lib/chat/client";
 import { useChatStyle } from "@/hooks/use-chat-style";
 import { useChatStyleStore } from "@/stores/chat-style-store";
 
@@ -54,6 +58,29 @@ export function ChatStyleSection() {
   const status = useChatStyleStore((state) => state.status);
   const change = useChatStyleStore((state) => state.change);
   const preset = presetOf(look);
+  const [approval, setApproval] = useState<ApprovalMode>();
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState<string>();
+
+  useEffect(() => {
+    chatClient.approval().then(setApproval, (problem: Error) => setApprovalError(errorText(problem)));
+  }, []);
+
+  const saveApproval = (mode: ApprovalMode) => {
+    setApproval(mode);
+    setApprovalBusy(true);
+    setApprovalError(undefined);
+    void chatClient.saveApproval(mode).then(
+      (saved) => {
+        setApproval(saved);
+        setApprovalBusy(false);
+      },
+      (problem: Error) => {
+        setApprovalError(errorText(problem));
+        setApprovalBusy(false);
+      },
+    );
+  };
 
   return <section aria-label="Chat thread">
     <SectionHeading title="Chat thread" description="Choose what you see in a chat. It follows your account." />
@@ -88,6 +115,21 @@ export function ChatStyleSection() {
           </fieldset>)}
         </div>)}
         <p className="text-xs text-muted-foreground">Questions, approvals, artifacts and errors always show.</p>
+        <div className="space-y-2">
+          <h3 className="text-[15px] font-medium">Approvals</h3>
+          <p className="text-xs text-muted-foreground">How much Tara asks before acting. Saved on your account, on every client.</p>
+          <div className="grid gap-2" role="radiogroup" aria-label="Approvals">
+            {([
+              ["standard", "Standard", "Ask for destructive or external tools only. Reads never ask."],
+              ["strict", "Strict", "Ask for every tool, including reads and searches."],
+              ["yolo", "Hands off", "Run approvals through without asking. Questions still surface."],
+            ] as Array<[ApprovalMode, string, string]>).map(([value, label, note]) => <button key={value} type="button" role="radio" aria-checked={approval === value} disabled={approvalBusy || !approval} onClick={() => void saveApproval(value)} className={`rounded-lg border border-border px-3 py-2 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-checked:border-ring aria-checked:bg-muted ${approvalBusy ? "opacity-70" : ""}`}>
+              <span className="block text-[15px] font-medium">{label}</span>
+              <span className="block text-xs text-muted-foreground">{note}</span>
+            </button>)}
+          </div>
+          {approvalError ? <p role="alert" className="text-sm text-destructive">{approvalError}</p> : null}
+        </div>
         <Button type="button" variant="outline" size="sm" disabled={preset === "classic"} onClick={() => void change(DEFAULT_THREAD_STYLE)}>Reset to default</Button>
       </div>
     </div>

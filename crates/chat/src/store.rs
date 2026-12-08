@@ -265,6 +265,59 @@ pub struct Claimed {
     pub can_ask: bool,
     /// The person's computer, when the app that sent the message runs tools there. Never set for a subagent.
     pub device: Option<Value>,
+    /// How much Tara asks this account before acting. Read once, when the turn is claimed.
+    pub approval: Approval,
+}
+
+/// How much Tara asks before acting: `standard` asks for destructive or external tools only,
+/// `strict` asks for every tool, `yolo` runs approvals through without asking (questions still surface).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approval {
+    Standard,
+    Strict,
+    Yolo,
+}
+
+impl Approval {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Approval::Standard => "standard",
+            Approval::Strict => "strict",
+            Approval::Yolo => "yolo",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "standard" => Some(Approval::Standard),
+            "strict" => Some(Approval::Strict),
+            "yolo" => Some(Approval::Yolo),
+            _ => None,
+        }
+    }
+}
+
+/// The account's approval mode. Missing rows read as `standard`, so existing accounts change nothing.
+pub async fn approval_mode(db: &PgPool, account: Uuid) -> Result<Approval> {
+    let mode: Option<String> = sqlx::query_scalar("SELECT mode FROM core.approval WHERE account_id = $1")
+        .bind(account)
+        .fetch_optional(db)
+        .await?;
+    Ok(mode.as_deref().and_then(Approval::parse).unwrap_or(Approval::Standard))
+}
+
+/// Saves the account's approval mode. Unknown modes are refused.
+pub async fn save_approval_mode(db: &PgPool, account: Uuid, mode: &str) -> Result<Approval> {
+    let mode = Approval::parse(mode).ok_or_else(|| bad("Approvals are standard, strict or yolo"))?;
+    sqlx::query(
+        "INSERT INTO core.approval (account_id, mode) VALUES ($1, $2)
+         ON CONFLICT (account_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = now()",
+    )
+    .bind(account)
+    .bind(mode.as_str())
+    .execute(db)
+    .await?;
+    Ok(mode)
 }
 
 /// Takes the next turn that may run, if any: a waiting message whose chat has nothing earlier open, a waiting
@@ -308,6 +361,11 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
     .fetch_optional(&mut *tx)
     .await?;
     tx.commit().await?;
+    let approval = if let Some(ref row) = row {
+        approval_mode(db, row.get("account_id")).await?
+    } else {
+        Approval::Standard
+    };
     Ok(row.map(|row| Claimed {
         turn: row.get("id"),
         chat: row.get("chat_id"),
@@ -322,6 +380,7 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
         age: row.get("age"),
         can_ask: row.get("can_ask"),
         device: row.get("device"),
+        approval,
     }))
 }
 

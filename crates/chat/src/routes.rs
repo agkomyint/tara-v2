@@ -31,6 +31,7 @@ pub fn router(chat: Chat) -> Router {
     Router::new()
         .route("/v1/chats", get(list))
         .route("/v1/chat-style", get(read_style).put(save_style))
+        .route("/v1/approvals", get(read_approvals).put(save_approvals))
         .route("/v1/chat-gateway", get(read_gateway).put(save_gateway).delete(reset_gateway))
         .route("/v1/chats/{id}", get(read).patch(rename).delete(archive))
         .route("/v1/chats/{id}/turns", post(send))
@@ -86,6 +87,24 @@ async fn read_style(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json
 async fn save_style(State(chat): State<Chat>, headers: HeaderMap, Json(changes): Json<serde_json::Map<String, Value>>) -> Result<Json<Value>> {
     let user = chat.auth.gateway_caller(&headers).await?;
     Ok(Json(json!({ "style": style::save(&chat.db, user.id, changes).await? })))
+}
+
+/// How much Tara asks this person before acting. Anyone with a Gateway key can read it;
+/// changing it takes a session or a Taraspace key, like the wallet, so a programmatic
+/// key cannot quietly set itself to yolo.
+async fn read_approvals(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<Value>> {
+    let user = chat.auth.gateway_caller(&headers).await?;
+    Ok(Json(json!({ "mode": store::approval_mode(&chat.db, user.id).await?.as_str() })))
+}
+
+#[derive(Deserialize)]
+struct NewApprovals {
+    mode: String,
+}
+
+async fn save_approvals(State(chat): State<Chat>, headers: HeaderMap, Json(input): Json<NewApprovals>) -> Result<Json<Value>> {
+    let user = chat.auth.control_caller(&headers).await?;
+    Ok(Json(json!({ "mode": store::save_approval_mode(&chat.db, user.id, &input.mode).await?.as_str() })))
 }
 
 async fn orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {

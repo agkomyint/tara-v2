@@ -119,6 +119,8 @@ export const isOpen = (status: TurnStatus) => status === "queued" || status === 
 
 /** A file the person uploaded: its storage key, and — for images — a data URI the model reads. */
 export type ChatUpload = { key: string; url?: string };
+/** How much Tara asks before acting. `standard` asks for destructive or external tools only, `strict` asks for every tool, `yolo` runs approvals through without asking (questions still surface). Saved on the account. */
+export type ApprovalMode = "standard" | "strict" | "yolo";
 export type TaraChatOptions = {
   /** Empty for the website itself. */
   baseUrl: string;
@@ -171,6 +173,10 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
     /** Fields left out are kept as they were saved. The answer is the whole style. */
     saveStyle: async (changes: Partial<ThreadStyle>) =>
       threadStyle(((await (await request("/v1/chat-style", "PUT", changes)).json()) as { style: unknown }).style),
+    /** How much Tara asks before acting, on this account. */
+    approval: async () => ((await (await request("/v1/approvals")).json()) as { mode: ApprovalMode }).mode,
+    /** Only a session or a Taraspace key can change it; Gateway keys are refused. */
+    saveApproval: async (mode: ApprovalMode) => ((await (await request("/v1/approvals", "PUT", { mode })).json()) as { mode: ApprovalMode }).mode,
     stop: async (turn: string) => void (await request(`/v1/turns/${encodeURIComponent(turn)}/stop`, "POST")),
     /** The first answer counts; sending the same one again changes nothing. */
     answer: async (turn: string, call: string, reply: ChatReply) =>
