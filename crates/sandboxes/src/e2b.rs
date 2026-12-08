@@ -298,12 +298,134 @@ fn collect(frames: &[(u8, Value)]) -> Output {
     output
 }
 
+/// What a terminal says to the screen.
+#[derive(Debug, PartialEq)]
+pub enum Term {
+    Pid(u32),
+    Data(Vec<u8>),
+    Exit(i64),
+    Error(String),
+}
+
+/// Reads a Connect stream that arrives in pieces: a message may be split across chunks.
+#[derive(Default)]
+pub(crate) struct Framer(Vec<u8>);
+
+impl Framer {
+    pub fn push(&mut self, chunk: &[u8]) -> Vec<Term> {
+        self.0.extend_from_slice(chunk);
+        let mut out = Vec::new();
+        let mut used = 0;
+        while self.0.len() - used >= 5 {
+            let at = &self.0[used..];
+            let length = u32::from_be_bytes([at[1], at[2], at[3], at[4]]) as usize;
+            let Some(body) = at.get(5..5 + length) else { break };
+            let value: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            if at[0] & 2 != 0 {
+                if let Some(message) = value["error"]["message"].as_str() {
+                    out.push(Term::Error(message.to_owned()));
+                }
+            } else {
+                let event = &value["event"];
+                if let Some(pid) = event["start"]["pid"].as_u64() {
+                    out.push(Term::Pid(pid as u32));
+                }
+                if let Some(data) = event["data"]["pty"].as_str().and_then(|text| base64::engine::general_purpose::STANDARD.decode(text).ok()) {
+                    out.push(Term::Data(data));
+                }
+                if let Some(end) = event.get("end") {
+                    out.push(Term::Exit(end["exitCode"].as_i64().unwrap_or(0)));
+                }
+            }
+            used += 5 + length;
+        }
+        self.0.drain(..used);
+        out
+    }
+}
+
+impl Envd<'_> {
+    /// Starts a login shell with a terminal, or joins the one with this pid. The stream stays open until it ends.
+    pub async fn terminal(&self, pid: Option<u32>, cols: u16, rows: u16, cwd: &str) -> Result<reqwest::Response> {
+        let (path, body) = match pid {
+            Some(pid) => ("/process.Process/Connect", json!({"process": {"pid": pid}})),
+            None => (
+                "/process.Process/Start",
+                json!({
+                    "process": {"cmd": "/bin/bash", "args": ["-lc", "cd /home/user/project 2>/dev/null; exec bash -l"], "cwd": cwd, "envs": {"TERM": "xterm-256color", "COLORTERM": "truecolor"}},
+                    "pty": {"size": {"cols": cols.clamp(2, 1000), "rows": rows.clamp(2, 1000)}},
+                    "stdin": true,
+                }),
+            ),
+        };
+        let response = self
+            .request(reqwest::Method::POST, path)
+            .header("Content-Type", "application/connect+json")
+            .header("Connect-Protocol-Version", "1")
+            .header("Connect-Timeout-Ms", "3600000")
+            .body(frame(&body))
+            .timeout(Duration::from_secs(3600))
+            .send()
+            .await
+            .map_err(|_| refused(None))?;
+        if !response.status().is_success() {
+            return Err(refused(Some(response.status().as_u16())));
+        }
+        Ok(response)
+    }
+
+    async fn unary(&self, path: &str, body: Value) -> Result<()> {
+        let response = self
+            .request(reqwest::Method::POST, path)
+            .header("Content-Type", "application/json")
+            .header("Connect-Protocol-Version", "1")
+            .json(&body)
+            .timeout(Duration::from_secs(15))
+            .send()
+            .await
+            .map_err(|_| refused(None))?;
+        if response.status().as_u16() == 404 {
+            return Err(Error(StatusCode::CONFLICT, "That terminal has ended".into()));
+        }
+        if !response.status().is_success() {
+            return Err(refused(Some(response.status().as_u16())));
+        }
+        Ok(())
+    }
+
+    pub async fn type_into(&self, pid: u32, bytes: &[u8]) -> Result<()> {
+        self.unary("/process.Process/SendInput", json!({"process": {"pid": pid}, "input": {"pty": base64::engine::general_purpose::STANDARD.encode(bytes)}})).await
+    }
+
+    pub async fn fit(&self, pid: u32, cols: u16, rows: u16) -> Result<()> {
+        self.unary("/process.Process/Update", json!({"process": {"pid": pid}, "pty": {"size": {"cols": cols.clamp(2, 1000), "rows": rows.clamp(2, 1000)}}})).await
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn text(value: &[u8]) -> String {
         base64::engine::general_purpose::STANDARD.encode(value)
+    }
+
+    #[test]
+    fn a_terminal_stream_split_anywhere_reads_the_same() {
+        let mut raw = Vec::new();
+        for event in [
+            json!({"event": {"start": {"pid": 7}}}),
+            json!({"event": {"data": {"pty": text(b"$ ")}}}),
+            json!({"event": {"end": {"exitCode": 2}}}),
+        ] {
+            raw.extend(frame(&event));
+        }
+        let whole = Framer::default().push(&raw);
+        assert_eq!(whole, vec![Term::Pid(7), Term::Data(b"$ ".to_vec()), Term::Exit(2)]);
+        let mut framer = Framer::default();
+        let pieces: Vec<Term> = raw.chunks(3).flat_map(|piece| framer.push(piece)).collect();
+        assert_eq!(pieces, whole);
+        assert_eq!(Framer::default().push(&frame(&json!({"event": {"end": {"exited": true}}}))), vec![Term::Exit(0)]);
     }
 
     #[test]

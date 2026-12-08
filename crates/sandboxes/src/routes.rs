@@ -3,7 +3,10 @@ use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, header},
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        sse::{Event, KeepAlive, Sse},
+    },
     routing::{get, post},
 };
 use bytes::Bytes;
@@ -21,6 +24,9 @@ pub fn router(sandboxes: Sandboxes) -> Router {
         .route("/v1/sandboxes/{id}", get(one).delete(stop))
         .route("/v1/sandboxes/{id}/exec", post(exec))
         .route("/v1/sandboxes/{id}/ports/{port}", get(preview))
+        .route("/v1/sandboxes/{id}/terminal", get(terminal))
+        .route("/v1/sandboxes/{id}/terminal/input", post(terminal_input))
+        .route("/v1/sandboxes/{id}/terminal/size", post(terminal_size))
         .layer(DefaultBodyLimit::max(128 * 1024))
         .merge(
             Router::new()
@@ -115,4 +121,71 @@ async fn write_file(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): 
 async fn preview(State(app): State<Sandboxes>, headers: HeaderMap, Path((id, port)): Path<(Uuid, u16)>) -> Result<Json<Value>> {
     let user = app.auth.caller(&headers).await?;
     Ok(Json(json!({ "url": app.preview(user.id, id, port).await? })))
+}
+
+#[derive(Deserialize)]
+struct Open {
+    pid: Option<u32>,
+    cols: Option<u16>,
+    rows: Option<u16>,
+}
+
+/// A terminal as a stream of events: `pid`, then `data` (base64) as the shell prints, then `exit`. Typing goes to
+/// `/terminal/input`. A screen that reloads asks again with the pid and joins the same shell. What is typed or
+/// printed is passed along and never kept or logged.
+async fn terminal(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Query(open): Query<Open>) -> Result<impl IntoResponse> {
+    use base64::Engine;
+    let user = app.auth.caller(&headers).await?;
+    let response = app.terminal(user.id, id, open.pid, open.cols.unwrap_or(80), open.rows.unwrap_or(24)).await?;
+    let state = (response.bytes_stream(), crate::e2b::Framer::default(), std::collections::VecDeque::new());
+    let events = futures_util::stream::unfold(state, |(mut body, mut framer, mut queue)| async move {
+        use crate::e2b::Term;
+        use futures_util::StreamExt;
+        loop {
+            if let Some(next) = queue.pop_front() {
+                let event = match next {
+                    Term::Pid(pid) => Event::default().event("pid").data(pid.to_string()),
+                    Term::Data(bytes) => Event::default().event("data").data(base64::engine::general_purpose::STANDARD.encode(bytes)),
+                    Term::Exit(code) => Event::default().event("exit").data(code.to_string()),
+                    Term::Error(message) => Event::default().event("fail").data(message),
+                };
+                return Some((Ok::<_, std::convert::Infallible>(event), (body, framer, queue)));
+            }
+            match body.next().await {
+                Some(Ok(chunk)) => queue.extend(framer.push(&chunk)),
+                _ => return None,
+            }
+        }
+    });
+    Ok(Sse::new(events).keep_alive(KeepAlive::default()))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Typed {
+    pid: u32,
+    /// Base64 of what was typed.
+    data: String,
+}
+
+async fn terminal_input(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Typed>) -> Result<Json<Value>> {
+    use base64::Engine;
+    let user = app.auth.caller(&headers).await?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(input.data).map_err(|_| tara_db::bad("data must be base64"))?;
+    app.type_into(user.id, id, input.pid, &bytes).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Size {
+    pid: u32,
+    cols: u16,
+    rows: u16,
+}
+
+async fn terminal_size(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(size): Json<Size>) -> Result<Json<Value>> {
+    let user = app.auth.caller(&headers).await?;
+    app.fit_terminal(user.id, id, size.pid, size.cols, size.rows).await?;
+    Ok(Json(json!({ "ok": true })))
 }

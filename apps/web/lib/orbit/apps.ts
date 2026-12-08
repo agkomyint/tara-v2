@@ -1,8 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { AtSign, Bot, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, KeyRound, GitBranch, Images, DoorOpen, LifeBuoy, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
+import { AtSign, Bot, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets";
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects";
 
 export type OrbitApp = {
   name: string;
@@ -39,6 +39,8 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   linux: { name: "Unkernel Linux", note: "A Linux shell in your browser", icon: SquareTerminal, needsAccount: false, group: "more" },
   noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false, group: "more" },
   settings: { name: "Settings", note: "Wallpaper, icons and text size", icon: Settings, needsAccount: false, group: "tara" },
+  projects: { name: "Projects", note: "Things members made: try them, or list your own", icon: FolderKanban, needsAccount: true, group: "people" },
+  markets: { name: "Markets", note: "Live crypto prices and charts to study with Tara", icon: LineChart, needsAccount: true, group: "more" },
   // Core apps shown by the plain actions screen (`components/panel/actions-app.tsx`) until they get their own.
   code: { name: "Code", note: "Projects Tara builds on a machine of their own", icon: Code2, needsAccount: true, group: "cloud" },
   secrets: { name: "Secrets", note: "Your vault: keys and passwords Tara uses without seeing", icon: KeyRound, needsAccount: true, group: "cloud" },

@@ -446,6 +446,17 @@ impl Secrets {
             .collect()
     }
 
+    /// One of the member's own values by name, for an app that uses it on their behalf (Markets reads the CoinGecko
+    /// key this way). `None` when the vault is off or there is no such secret. Only the member's own screen shows it.
+    pub async fn named(&self, account: Uuid, name: &str) -> Result<Option<String>> {
+        let found = self.values(account).await?.into_iter().find(|(_, held, ..)| held == name);
+        if let Some((id, _, _, value)) = found {
+            sqlx::query("UPDATE core.secret SET used_at = now() WHERE id = $1").bind(id).execute(&self.db).await?;
+            return Ok(Some(value));
+        }
+        Ok(None)
+    }
+
     /// Puts each `{{secret.NAME}}` in these arguments' place with its value, for `tool`, and records the use.
     /// A name that does not exist, or that Tara may not use, refuses the whole call.
     pub async fn fill(&self, account: Uuid, tool: &str, arguments: Value) -> Result<Value> {

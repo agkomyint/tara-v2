@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { changesArtifacts } from "@/lib/artifacts/client";
 import { parseView } from "@/lib/orbit/apps";
 import { createOrbitSync } from "@/lib/orbit/sync";
-import { buildRunnerHtml } from "@/lib/artifacts/runner";
+import { PROP_TYPES, RECHARTS, SRI, buildRunnerHtml } from "@/lib/artifacts/runner";
 import { MAX_PICTURES, pictureBudget, sizeWithin } from "@/lib/pictures";
 import { createPanelStore } from "@/stores/panel-store";
 
@@ -78,20 +78,24 @@ describe("Orbit", () => {
     expect(store.getState()).toMatchObject({ artifact: null, unseen: false, tabs: [] });
   });
 
-  test("each session keeps its own apps, and a new one starts empty", () => {
+  test("each session keeps its own apps, and a new one keeps the open apps but not what was looked at", () => {
     const store = createPanelStore(() => undefined, () => undefined);
     store.getState().launch("paint");
     // The first message makes the session: what is open stays.
     store.getState().adopt("one");
     expect(store.getState()).toMatchObject({ session: "one", tabs: ["paint"] });
     store.getState().enter(null);
-    expect(store.getState()).toMatchObject({ session: null, tabs: [], active: null });
+    expect(store.getState()).toMatchObject({ session: null, tabs: ["paint"], active: "paint" });
+    store.getState().showArtifact("a1");
+    store.getState().enter("one");
+    store.getState().enter(null);
+    expect(store.getState()).toMatchObject({ tabs: ["paint"], artifact: null });
     store.getState().showArtifact("a1");
     store.getState().adopt("two");
     store.getState().enter("one");
     expect(store.getState()).toMatchObject({ tabs: ["paint"], active: "paint", artifact: null, space: null, thread: null, item: null, note: null });
     store.getState().enter("two");
-    expect(store.getState()).toMatchObject({ tabs: ["artifacts"], artifact: "a1" });
+    expect(store.getState()).toMatchObject({ tabs: ["paint", "artifacts"], artifact: "a1" });
     store.getState().reset();
     expect(store.getState()).toMatchObject({ session: null, kept: {}, tabs: [] });
   });
@@ -149,7 +153,8 @@ describe("Orbit", () => {
     expect(saves).toEqual(["old"]);
     store.getState().adopt("new");
     await settle();
-    expect(server.get("new")).toEqual({ tabs: ["notes"], active: "notes", artifact: null, space: null, thread: null, item: null, note: null });
+    // The new session started with the apps that were open.
+    expect(server.get("new")).toEqual({ tabs: ["bag", "notes", "paint"], active: "notes", artifact: null, space: null, thread: null, item: null, note: null });
   });
 
   test("only the tools that change artifacts refresh them", () => {
@@ -170,6 +175,33 @@ describe("Orbit", () => {
     const listening = buildRunnerHtml({ "App.jsx": 'import { startMic } from "tara/mic"; export default () => null' });
     expect(listening).toContain("tara-mic-data");
     expect(listening).toContain("tara-artifact-mic");
+  });
+
+  test("a page Tara started opens the Code app on it", () => {
+    const store = createPanelStore(() => memory(), () => undefined);
+    store.getState().reveal({ app: "code", id: "preview:0b1c:8080" }, true);
+    expect(store.getState().preview).toEqual({ sandboxId: "0b1c", port: 8080 });
+    expect(store.getState().active).toBe("code");
+    store.getState().setPreview(null);
+    store.getState().reveal({ app: "code", id: "preview:0b1c:99999" }, true);
+    expect(store.getState().preview).toBeNull();
+  });
+
+  test("Recharts loads from the same host as React, and only when imported", () => {
+    const html = buildRunnerHtml({ "App.jsx": 'import { LineChart } from "recharts"; export default () => null' });
+    expect(html).toContain(RECHARTS);
+    expect(html).toContain(PROP_TYPES);
+    expect(html).toContain("Only react, react-dom, recharts,");
+    expect(html).toContain("script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com");
+    expect(RECHARTS.startsWith("https://cdnjs.cloudflare.com/")).toBe(true);
+  });
+
+  test("every pinned script carries an integrity hash", () => {
+    const html = buildRunnerHtml({ "App.jsx": 'import { LineChart } from "recharts"; import * as Tone from "tone"; export default () => null' });
+    for (const hash of Object.values(SRI)) {
+      expect(hash).toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+      expect(html).toContain(hash);
+    }
   });
 
   test("one message's pictures fit in what the core remembers", () => {

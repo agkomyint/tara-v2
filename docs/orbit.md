@@ -15,7 +15,7 @@ The direction agreed on 2026-12-05. **Built** means in the code today; everythin
 ## Sessions
 
 A session is a workspace. **Built:** each keeps its open tabs, the one shown, and the artifact and Space being looked at
-(`core.chat.orbit`, `GET`/`PUT /v1/chats/{id}/orbit`, owner only); a new session starts empty.
+(`core.chat.orbit`, `GET`/`PUT /v1/chats/{id}/orbit`, owner only); a new session keeps the open apps but not what was being looked at.
 
 - A session saves the view, never the data. Calendar, artifacts, notes, drawings and files belong to the account,
   so an old session shows today's data. A deleted thing shows as no longer available.

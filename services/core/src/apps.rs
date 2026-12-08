@@ -20,10 +20,12 @@ use tara_cloud::Servers;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_gather::Gather;
 use tara_leaderboard::Leaderboard;
+use tara_markets::Markets;
 use tara_messages::Messages;
 use tara_notes::Notes;
 use tara_people::People;
 use tara_platform::Platform;
+use tara_projects::Projects;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_spaces::Spaces;
@@ -100,6 +102,18 @@ const APPS: &[Manifest] = &[
         keywords: &["secret", "vault", "password", "api key", "token", "ssh", "credential", "key"],
     },
     Manifest {
+        app: "markets",
+        name: "Markets",
+        description: "Live crypto prices, charts and coins you follow, to study with Tara",
+        keywords: &["crypto", "coin", "price", "bitcoin", "ethereum", "market", "chart", "trade", "coingecko", "token", "watchlist"],
+    },
+    Manifest {
+        app: "projects",
+        name: "Projects",
+        description: "A directory of things members made: list yours, find others to try",
+        keywords: &["project", "directory", "showcase", "demo", "submit", "list", "link", "app", "game", "tool", "share"],
+    },
+    Manifest {
         app: "notes",
         name: "Notes",
         description: "Your own notes, and the reports Tara writes for you",
@@ -166,6 +180,8 @@ pub(crate) enum Kind {
     Gather,
     Leaderboard,
     Notes,
+    Markets,
+    Projects,
     Code,
     Secrets,
     Platform,
@@ -193,8 +209,10 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 27] = [
+pub const SCREENS: [&str; 29] = [
     "models",
+    "markets",
+    "projects",
     "secrets",
     "code",
     "connectors",
@@ -273,6 +291,12 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         let action = Some(if tool == "open_app" { "open" } else { "close" });
         return Some(Show { app, id, action });
     }
+    // A page running on a machine: the Code app opens on it, as `preview:SANDBOX:PORT`.
+    if tool == "preview_sandbox" {
+        let sandbox = arguments["sandboxId"].as_str()?;
+        let port = arguments["port"].as_u64()?;
+        return Some(Show { app: "code", id: format!("preview:{sandbox}:{port}"), action: None });
+    }
     let (app, id) = match tool {
         "create_space" => ("spaces", result["space"]["slug"].as_str()),
         "update_space" | "set_space_access" => ("spaces", result["slug"].as_str()),
@@ -305,6 +329,10 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
             });
         }
         "make_ssh_key" | "archive_secret" => ("secrets", Some("")),
+        "market_watch" => ("markets", result["id"].as_str()),
+        "submit_project" | "update_project" if result["status"] == "live" => ("projects", result["projectId"].as_str()),
+        "submit_project" | "update_project" => ("projects", Some("")),
+        "feature_project" => ("projects", result["projectId"].as_str()),
         "write_note" => ("notes", result["noteId"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),
         "update_note" => ("notes", result["noteId"].as_str()),
@@ -336,6 +364,8 @@ pub struct Services {
     pub gather: Gather,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
+    pub markets: Markets,
+    pub projects: Projects,
     pub code: tara_code::Code,
     /// What akmrouter sold, carried over raw: support, announcements, storage, databases, runners, email, recs.
     pub platform: Platform,
@@ -399,6 +429,8 @@ impl Apps {
             "gather" => (Kind::Gather, actions!(services.gather.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
+            "markets" => (Kind::Markets, actions!(services.markets.specs())),
+            "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
             "secrets" => (Kind::Secrets, actions!(services.secrets.specs())),
             app if tara_platform::actions::APPS.contains(&app) => (Kind::Platform, actions!(services.platform.specs(app))),
@@ -439,6 +471,8 @@ impl Apps {
             Kind::Gather => services.gather.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
+            Kind::Markets => services.markets.run(user, tool, arguments).await,
+            Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
             Kind::Secrets => services.secrets.run(user, tool, arguments).await,
             Kind::Platform => services.platform.run(headers, tool, arguments, once).await,
@@ -504,6 +538,8 @@ mod tests {
                 "leaderboard",
                 "code",
                 "secrets",
+                "markets",
+                "projects",
                 "notes",
                 "gather",
                 "support",
@@ -541,6 +577,8 @@ mod tests {
             assert!(SCREENS.contains(&app.app), "{}", app.app);
         }
         assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");
+        let page = show("preview_sandbox", &json!({"sandboxId": "0b1c", "port": 8080}), &json!({"url": "https://8080-x.e2b.app"})).unwrap();
+        assert_eq!((page.app, page.id.as_str()), ("code", "preview:0b1c:8080"));
         assert_eq!(show("update_note", &json!({}), &json!({"noteId": "n2", "archived": true})).unwrap().id, "");
     }
 

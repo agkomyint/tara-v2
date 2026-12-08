@@ -75,7 +75,7 @@ impl Sandboxes {
             spec(
                 "run_command",
                 format!(
-                    "Run a bash command in a sandbox and get its output. It waits for the command to end, at most {MAX_COMMAND_SECONDS} seconds. Start a server in the background (nohup ... > server.log 2>&1 &), then read its log and call preview_sandbox."
+                    "Run a bash command in a sandbox and get its output. It waits for the command to end, at most {MAX_COMMAND_SECONDS} seconds. Start a server in the background (nohup ... > server.log 2>&1 &), listening on 0.0.0.0 and not only localhost (for Vite `--host 0.0.0.0`, for Next `-H 0.0.0.0`; allow any host if it checks), then read its log and call preview_sandbox. The person sees the page in the Code app."
                 ),
                 object(
                     json!({"sandboxId": id, "command": {"type": "string"}, "cwd": {"type": "string"}, "seconds": {"type": "integer", "minimum": 1, "maximum": MAX_COMMAND_SECONDS}}),

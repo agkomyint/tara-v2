@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { authorization } from "@/lib/core";
+import { CodePreview } from "@/components/panel/code-preview";
+import { CodeTerminal } from "@/components/panel/code-terminal";
 
 const FOLDER = "/home/user/project";
 const SKIP = ["node_modules", ".git", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", ".cache"];
@@ -63,7 +65,11 @@ async function findFiles(sandboxId: string) {
   return result.stdout.split("\n").map((line) => line.replace(/^\.\//, "")).filter(Boolean);
 }
 
-export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; name: string; onBack: () => void }) {
+export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sandboxId: string; name: string; onBack: () => void; onAsk: (text: string) => void; /** A port to show the page of at once. */ startOnPage?: number }) {
+  /** The terminal starts when first shown and then stays, so the shell is kept while switching views. */
+  const [seen, setSeen] = useState(false);
+  const [view, setView] = useState<"code" | "both" | "preview" | "terminal">(startOnPage ? "preview" : "code");
+  const [saves, setSaves] = useState(0);
   const { resolvedTheme } = useTheme();
   const [files, setFiles] = useState<string[]>();
   const [open, setOpen] = useState<string>();
@@ -115,6 +121,7 @@ export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; nam
     try {
       await sandboxes.writeFile(sandboxId, `${FOLDER}/${open}`, text);
       setSaved(text);
+      setSaves((count) => count + 1);
     } catch (problem) {
       setError(errorText(problem));
     } finally {
@@ -128,11 +135,14 @@ export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; nam
     <div className="flex items-center gap-2 border-b border-border px-2 py-1.5">
       <Button size="sm" variant="ghost" onClick={onBack}>← Projects</Button>
       <p className="min-w-0 flex-1 truncate text-sm">{name}{open ? <span className="text-muted-foreground"> / {open}{text !== saved ? " •" : ""}</span> : null}</p>
+      <span role="group" aria-label="View" className="flex rounded-md border border-border">
+        {(["code", "both", "preview", "terminal"] as const).map((choice) => <Button key={choice} size="xs" variant={view === choice ? "accent" : "ghost"} aria-pressed={view === choice} onClick={() => { if (choice === "terminal") setSeen(true); setView(choice); }}>{choice === "code" ? "Code" : choice === "both" ? "Both" : choice === "preview" ? "Page" : "Terminal"}</Button>)}
+      </span>
       <Button size="sm" variant="ghost" aria-label="Reload files" onClick={() => void list()}><RefreshCw /></Button>
       <Button size="sm" variant="accent" disabled={!open || text === saved || busy} onClick={() => void save()}>Save file</Button>
     </div>
     {error ? <p role="alert" className="px-3 py-1 text-sm text-destructive">{error}</p> : null}
-    <div className="flex min-h-0 flex-1">
+    <div className={`flex min-h-0 flex-1 ${view === "preview" || view === "terminal" ? "hidden" : ""}`}>
       <ScrollArea className="w-52 shrink-0 border-r border-border">
         <div className="py-1 text-sm">
           {!files ? <p className="px-3 text-muted-foreground">Loading…</p> : !files.length ? <p className="px-3 text-muted-foreground">No files yet.</p> : null}
@@ -155,6 +165,8 @@ export function CodeEditor({ sandboxId, name, onBack }: { sandboxId: string; nam
         <button id="code-save" type="button" hidden onClick={() => void save()} />
       </div>
     </div>
+    {seen ? <div className={`flex min-h-0 flex-1 flex-col ${view === "terminal" ? "" : "hidden"}`}><CodeTerminal sandboxId={sandboxId} visible={view === "terminal"} /></div> : null}
+    {view === "code" || view === "terminal" ? null : <div className={`flex min-h-0 flex-col ${view === "both" ? "h-1/2 border-t border-border" : "flex-1"}`}><CodePreview sandboxId={sandboxId} reloadKey={saves} onAsk={onAsk} port={startOnPage} /></div>}
   </div>;
 }
 

@@ -267,6 +267,14 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
             }
         }
     }
+    // What the person has on screen, so "this" and "here" mean something. A helper works on its own task.
+    if claimed.parent.is_none() {
+        if let Ok(view) = crate::store::orbit(&chat.db, claimed.account, claimed.chat).await {
+            if let Some(note) = context::orbit_note(&view) {
+                system.push(json!({"role": "system", "content": note}));
+            }
+        }
+    }
     let mut digested = 0u32;
     if let Some(newest_left_out) = found.left_out {
         let saved = claimed.chat_digest(&chat.db).await.map_err(db)?;
@@ -447,6 +455,7 @@ fn keep_extra(extra: &mut Map<String, Value>, event: &Value) {
 
 /// One model call. The charge and the request log are the gateway's, the same as for any other caller.
 async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, run: &Run) -> std::result::Result<Value, Outcome> {
+    let message_tokens = context::tokens(&history);
     let mut body = json!({"model": claimed.model, "stream": true, "max_tokens": MAX_OUTPUT_TOKENS, "messages": history});
     let tools = tools_offered(chat, claimed);
     if !tools.is_empty() {
@@ -458,7 +467,8 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, ru
     *run.shown() = Unsaved::default();
     // Watchers drop the text of a try that did not finish.
     run.out.say(&json!({"type": "step"}));
-    run.profile.mark("request", json!({"tools": tools_count(&body)}));
+    // Tools are sent whole on every step and sit outside the history budget, so what they cost is logged.
+    run.profile.mark("request", json!({"tools": tools_count(&body), "toolTokens": context::tokens(body["tools"].as_array().map_or(&[][..], Vec::as_slice)), "messageTokens": message_tokens}));
     let started = Instant::now();
     // Over HTTP with the person's built-in key, or to the gateway they chose instead.
     let refused = |error: Error| {
