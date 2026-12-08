@@ -484,7 +484,7 @@ async fn a_tool_call_is_shown_with_what_it_was_given_and_gave_back() {
     assert!(whole["arguments"].as_str().unwrap().len() > 6000 && whole["result"].as_str().unwrap().len() > 6000);
     assert_eq!(whole["ok"], true);
 
-    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    let key = add_key(&s.auth, owner, "ci", "gateway").await.unwrap().key;
     for (who, expected) in [
         (theirs.as_str(), StatusCode::NOT_FOUND),
         (key.as_str(), StatusCode::FORBIDDEN),
@@ -610,7 +610,7 @@ async fn only_the_owner_signed_in_can_reach_a_chat() {
     let (_, theirs) = sign_in(&s.db).await;
     let chat = Uuid::new_v4();
     let turn = send(&s, &mine, chat, "private").await;
-    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    let key = add_key(&s.auth, owner, "ci", "gateway").await.unwrap().key;
 
     let routes = [
         ("GET", format!("/v1/chats/{chat}"), None),
@@ -849,7 +849,7 @@ async fn only_the_owner_signed_in_can_answer() {
     let chat = Uuid::new_v4();
     s.worker();
     let turn = send_asking(&s, &mine, chat, "use pay").await;
-    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    let key = add_key(&s.auth, owner, "ci", "gateway").await.unwrap().key;
     let ask = asked(&s, &mine, chat).await;
     let yes = json!({"allow": true});
     assert_eq!(reply(&s, &theirs, turn, &ask, yes.clone()).await, StatusCode::NOT_FOUND);
@@ -954,7 +954,7 @@ async fn a_chat_style_is_kept_for_its_owner_and_only_what_the_spec_allows() {
         assert!(status.is_client_error(), "{refused} {status}");
     }
     // Not for a program holding a key, nor for nobody.
-    let key = add_key(&s.auth, owner, "ci").await.unwrap().key;
+    let key = add_key(&s.auth, owner, "ci", "gateway").await.unwrap().key;
     assert_eq!(style(key, "GET", None).await.0, StatusCode::FORBIDDEN);
     assert_eq!(style("nobody".into(), "PUT", Some(json!({"tools": "off"}))).await.0, StatusCode::UNAUTHORIZED);
 }

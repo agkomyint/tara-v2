@@ -213,7 +213,7 @@ async fn strangers_empty_wallets_and_failures_cost_nothing() {
     // An account with no credit is refused before anything is held.
     let (empty, _) = sign_in(&db).await;
     sqlx::query("INSERT INTO core.account (id) VALUES ($1)").bind(empty).execute(&db).await.unwrap();
-    let key = add_key(&auth, empty, "ci").await.unwrap();
+    let key = add_key(&auth, empty, "ci", "gateway").await.unwrap();
     for (method, path, body) in requests() {
         assert_eq!(send(&app, &key.key, method, path, &body).await.0, StatusCode::PAYMENT_REQUIRED, "{path}");
     }

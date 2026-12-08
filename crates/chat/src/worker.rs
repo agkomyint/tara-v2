@@ -231,6 +231,8 @@ async fn steps(chat: &Chat, claimed: &Claimed, run: &Run) -> Result<Outcome> {
             id: claimed.account,
             role: role.clone(),
             via: Via::Session,
+            key_kind: None,
+            scopes: Vec::new(),
         };
         let history = match fit(chat, claimed, &user, run).await {
             Ok(history) => history,

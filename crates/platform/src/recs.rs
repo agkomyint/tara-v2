@@ -282,6 +282,8 @@ async fn embed(a: &App, u: &User, texts: &[String], input_type: &str) -> Result<
         id: u.id,
         role: u.role.clone(),
         via: tara_auth::Via::Session,
+        key_kind: None,
+        scopes: Vec::new(),
     };
     let resp = tara_gateway::embed::embeddings(gateway, caller, body).await?;
     let bytes = axum::body::to_bytes(resp.into_body(), 64 << 20)

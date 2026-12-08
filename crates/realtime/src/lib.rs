@@ -196,13 +196,13 @@ struct Routes {
     realtime: Realtime,
 }
 
-/// `GET /v1/live`: signed-in people only, and only ever their own channel. It is not an app action, so the token
+/// `GET /v1/live`: sessions or `platform` keys, and only ever their own channel. It is not an app action, so the token
 /// never reaches the model.
 pub fn router(auth: Auth, realtime: Realtime) -> Router {
     Router::new().route("/v1/live", get(live)).with_state(Routes { auth, realtime })
 }
 
 async fn live(State(routes): State<Routes>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = routes.auth.session(&headers).await?;
+    let user = routes.auth.gateway_caller(&headers).await?;
     Ok(Json(json!({"live": routes.realtime.watch(user.id)})))
 }

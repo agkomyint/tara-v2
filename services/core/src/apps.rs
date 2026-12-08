@@ -405,7 +405,7 @@ pub struct Services {
     pub live: Realtime,
 }
 
-/// Signed-in people only, as for Spaces: API keys are refused until the rules have settled.
+/// Sessions, Taraspace or Gateway keys: the whole Tara platform via Gateway auth.
 pub fn router(app: Arc<App>, auth: Auth, services: Services) -> Router {
     Router::new()
         .route("/v1/apps", get(list))
@@ -422,7 +422,7 @@ struct Search {
 }
 
 async fn list(State(apps): State<Apps>, headers: HeaderMap, Query(query): Query<Search>) -> Result<Json<Value>> {
-    apps.auth.session(&headers).await?;
+    apps.auth.gateway_caller(&headers).await?;
     Ok(Json(json!({"apps": search(&query.q)})))
 }
 
@@ -468,7 +468,7 @@ impl Apps {
 }
 
 async fn describe(State(apps): State<Apps>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
-    apps.auth.session(&headers).await?;
+    apps.auth.gateway_caller(&headers).await?;
     let actions: Vec<Value> = apps
         .actions(&id)?
         .1
@@ -513,7 +513,7 @@ impl Apps {
 }
 
 async fn run(State(apps): State<Apps>, Path((app, action)): Path<(String, String)>, headers: HeaderMap, Json(arguments): Json<Value>) -> Result<Json<Value>> {
-    let user = apps.auth.session(&headers).await?;
+    let user = apps.auth.gateway_caller(&headers).await?;
     let (kind, actions) = apps.actions(&app)?;
     let spec = actions
         .into_iter()

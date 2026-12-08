@@ -281,12 +281,12 @@ fn pricing(kind: &str, price: &config::Price) -> Option<Value> {
 }
 
 async fn list_models(State(gateway): State<Arc<Gateway>>, headers: HeaderMap) -> Result<Json<Value>> {
-    gateway.auth.caller(&headers).await?;
+    gateway.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_MODELS_LIST)).await?;
     Ok(Json(json!({"object": "list", "data": gateway.catalog()})))
 }
 
 async fn chat_completions(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Bytes) -> Result<Response> {
-    let user = gateway.auth.caller(&headers).await?;
+    let user = gateway.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_CHAT_CREATE)).await?;
     let body: Value = serde_json::from_slice(&body).map_err(|_| bad("The body must be JSON"))?;
     // Taraspace's chat limits its own replies (CHAT_PER_ACCOUNT); the per-account limit is for keys and apps.
     let limit = user.via != tara_auth::Via::Service;
@@ -294,8 +294,8 @@ async fn chat_completions(State(gateway): State<Arc<Gateway>>, headers: HeaderMa
 }
 
 /// A JSON body, read only once the caller is known, so a stranger cannot make the core hold a large one.
-async fn admit(gateway: &Gateway, headers: &HeaderMap, body: Body, limit: usize) -> Result<(tara_auth::User, Value)> {
-    let user = gateway.auth.caller(headers).await?;
+async fn admit(gateway: &Gateway, headers: &HeaderMap, body: Body, limit: usize, scope: &'static str) -> Result<(tara_auth::User, Value)> {
+    let user = gateway.auth.gateway_scoped(headers, Some(scope)).await?;
     let bytes = axum::body::to_bytes(body, limit)
         .await
         .map_err(|_| Error(StatusCode::PAYLOAD_TOO_LARGE, "The body is too large".into()))?;
@@ -304,40 +304,52 @@ async fn admit(gateway: &Gateway, headers: &HeaderMap, body: Body, limit: usize)
 }
 
 async fn embeddings(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
-    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES).await?;
+    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES, tara_auth::SCOPE_EMBEDDINGS_CREATE).await?;
     embed::embeddings(gateway, user, body).await
 }
 
 async fn rerank(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
-    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES).await?;
+    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES, tara_auth::SCOPE_RERANK_CREATE).await?;
     embed::rerank(gateway, user, body).await
 }
 
 async fn images(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
-    let (user, body) = admit(&gateway, &headers, body, MAX_IMAGE_BODY_BYTES).await?;
+    let (user, body) = admit(&gateway, &headers, body, MAX_IMAGE_BODY_BYTES, tara_auth::SCOPE_IMAGES_CREATE).await?;
     image::images(gateway, user, body).await
 }
 
 async fn speak(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
-    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES).await?;
+    let (user, body) = admit(&gateway, &headers, body, MAX_BODY_BYTES, tara_auth::SCOPE_SPEECH_CREATE).await?;
     speech::speech(gateway, user, body).await
 }
 
 async fn web_search(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, Query(query): Query<HashMap<String, String>>) -> Result<Json<Value>> {
-    let user = gateway.auth.caller(&headers).await?;
+    let user = gateway.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_SEARCH_QUERY)).await?;
     search::search(gateway, user, query).await.map(Json)
 }
 
-/// Every route here takes a session or an API key, and every one that does work is billed to that account.
+/// Every route here takes a session, a Gateway key or a Taraspace key, and every one that does work is billed to that account.
+/// Mounted twice: at `/v1/*` for OpenAI-compatible clients, and at `/gateway/v1/*` as the distinct
+/// Gateway base shown in Settings. Both enforce the same `gateway_caller()` check.
 pub fn router(gateway: Arc<Gateway>) -> Router {
-    Router::new()
+    let openai = Router::new()
         .route("/v1/models", get(list_models))
         .route("/v1/chat/completions", post(chat_completions))
         .route("/v1/embeddings", post(embeddings))
         .route("/v1/rerank", post(rerank))
         .route("/v1/images", post(images))
         .route("/v1/audio/speech", post(speak))
-        .route("/v1/search", get(web_search))
+        .route("/v1/search", get(web_search));
+    let distinct = Router::new()
+        .route("/gateway/v1/models", get(list_models))
+        .route("/gateway/v1/chat/completions", post(chat_completions))
+        .route("/gateway/v1/embeddings", post(embeddings))
+        .route("/gateway/v1/rerank", post(rerank))
+        .route("/gateway/v1/images", post(images))
+        .route("/gateway/v1/audio/speech", post(speak))
+        .route("/gateway/v1/search", get(web_search));
+    openai
+        .merge(distinct)
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(gateway)
 }

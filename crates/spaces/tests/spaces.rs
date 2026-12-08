@@ -195,8 +195,8 @@ async fn each_door_lets_in_only_its_own() {
     );
     assert_eq!(world.get(None, "/v1/spaces").await, StatusCode::UNAUTHORIZED);
 
-    // API keys are not taken yet.
-    let key = add_key(&world.auth, owner.id, "k").await.unwrap().key;
+    // Models keys are refused on the platform; platform keys pass as the owner.
+    let key = add_key(&world.auth, owner.id, "k", "gateway").await.unwrap().key;
     let keyed = Who {
         id: owner.id,
         token: key,

@@ -126,8 +126,8 @@ async fn sign_in(db: &PgPool) -> String {
 }
 
 #[tokio::test]
-async fn nobody_and_api_keys_are_refused() {
-    // Neither refusal needs the database, so none is connected.
+async fn nobody_and_bad_tokens_are_refused() {
+    // These refusals need no database, so none is connected.
     let app = app_on(PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap());
     for (method, path) in [
         ("GET", "/v1/apps"),
@@ -148,10 +148,6 @@ async fn nobody_and_api_keys_are_refused() {
         ("POST", "/v1/apps/gather/meet"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(
-            call(&app, Some("tara_made-up-key"), method, path, &[], Some(json!({}))).await.0,
-            StatusCode::FORBIDDEN
-        );
         assert_eq!(
             call(&app, Some("not-a-token"), method, path, &[], Some(json!({}))).await.0,
             StatusCode::UNAUTHORIZED
@@ -278,7 +274,6 @@ async fn only_a_signed_in_person_gets_into_a_call_or_the_queue() {
         ("POST", "/v1/gather/room/abc-def-ghj"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(&app, Some("tara_made-up-key"), method, path, &[], None).await.0, StatusCode::FORBIDDEN);
         assert_eq!(call(&app, Some("not-a-token"), method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
     }
 }

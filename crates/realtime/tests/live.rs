@@ -114,13 +114,12 @@ async fn ask(db: PgPool, token: Option<&str>) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn nobody_and_api_keys_get_no_token() {
-    // Neither refusal needs the database, so none is connected.
+async fn nobody_and_bad_tokens_get_no_token() {
+    // These refusals need no database, so none is connected.
     let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
     for (token, wanted) in [
         (None, StatusCode::UNAUTHORIZED),
         (Some("not-a-token"), StatusCode::UNAUTHORIZED),
-        (Some("tara_made-up-key"), StatusCode::FORBIDDEN),
     ] {
         let (status, body) = ask(db.clone(), token).await;
         assert_eq!(status, wanted);

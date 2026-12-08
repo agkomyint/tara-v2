@@ -80,7 +80,7 @@ async fn only_the_owner_signed_in_may_see_or_change_one() {
     let id = made["artifactId"].as_str().unwrap().to_owned();
     let path = format!("/v1/artifacts/{id}");
 
-    let key = add_key(&auth, owner, "k").await.unwrap().key;
+    let key = add_key(&auth, owner, "k", "gateway").await.unwrap().key;
     for (method, uri, body) in [
         ("GET", "/v1/artifacts", None),
         ("GET", path.as_str(), None),

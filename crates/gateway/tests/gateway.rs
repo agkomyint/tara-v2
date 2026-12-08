@@ -186,7 +186,7 @@ async fn an_api_key_spends_only_paid_credit_and_stops_when_revoked() {
     let (user, _, token) = sign_in(&s.db).await;
     // The first signed-in request creates the account a key hangs on.
     assert_eq!(ask(&s.app, &token, "nope", false).await.0, StatusCode::NOT_FOUND);
-    let key = add_key(&s.auth, user, "ci").await.unwrap();
+    let key = add_key(&s.auth, user, "ci", "gateway").await.unwrap();
 
     assert_eq!(ask(&s.app, &key.key, "m", false).await.0, StatusCode::PAYMENT_REQUIRED, "no credit yet");
     grant(&s.db, user, 5_000, "top-up", "test").await.unwrap();

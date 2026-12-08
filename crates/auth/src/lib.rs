@@ -10,7 +10,7 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, header};
 pub use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, encode};
 pub use jwt::{Claims, Jwt};
-pub use keys::{ApiKey, NewApiKey, add_key, builtin_key, list_keys, open, revoke_key, seal};
+pub use keys::{ApiKey, NewApiKey, add_key, add_scoped_key, builtin_key, ensure_default_gateway_key, list_keys, open, revoke_key, seal};
 
 /// The header Taraspace sends with the built-in key, holding `CORE_API_KEY`: without it the built-in key is refused.
 pub const SERVICE_HEADER: &str = "x-tara-service";
@@ -24,7 +24,35 @@ use tara_db::{Error, Result, StatusCode};
 use uuid::Uuid;
 
 /// Every API key starts with this, which is how the two kinds of credential are told apart.
+/// v2 issues `tara_gw_` (gateway) and `tara_sp_` (taraspace); both start with `tara_` so old checks keep working.
 pub const KEY_PREFIX: &str = "tara_";
+pub const GATEWAY_PREFIX: &str = "tara_gw_";
+pub const TARASPACE_PREFIX: &str = "tara_sp_";
+/// New kinds. Old `models` reads as `gateway`, old `platform` reads as `taraspace`,
+/// old built-in `taraspace` reads as `internal`.
+pub const KIND_GATEWAY: &str = "gateway";
+pub const KIND_TARASPACE: &str = "taraspace";
+pub const KIND_INTERNAL: &str = "internal";
+
+/// Gateway scopes. Empty scopes on a key = full gateway access (compat + Default key).
+/// Non-empty = must contain the route's scope.
+pub const SCOPE_MODELS_LIST: &str = "gateway.models.list";
+pub const SCOPE_CHAT_CREATE: &str = "gateway.chat.create";
+pub const SCOPE_EMBEDDINGS_CREATE: &str = "gateway.embeddings.create";
+pub const SCOPE_RERANK_CREATE: &str = "gateway.rerank.create";
+pub const SCOPE_IMAGES_CREATE: &str = "gateway.images.create";
+pub const SCOPE_SPEECH_CREATE: &str = "gateway.speech.create";
+pub const SCOPE_SEARCH_QUERY: &str = "gateway.search.query";
+/// All gateway scopes, for UI + tests.
+pub const ALL_GATEWAY_SCOPES: &[&str] = &[
+    SCOPE_MODELS_LIST,
+    SCOPE_CHAT_CREATE,
+    SCOPE_EMBEDDINGS_CREATE,
+    SCOPE_RERANK_CREATE,
+    SCOPE_IMAGES_CREATE,
+    SCOPE_SPEECH_CREATE,
+    SCOPE_SEARCH_QUERY,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Via {
@@ -42,6 +70,11 @@ pub struct User {
     pub id: Uuid,
     pub role: String,
     pub via: Via,
+    /// The API key's kind (`gateway`, `taraspace`, `internal`; old `models`, `platform` aliased)
+    /// when `via` is `Key` or `Service`; `None` for sessions.
+    pub key_kind: Option<String>,
+    /// Scopes held by a `gateway` key (empty = full gateway access for compat).
+    pub scopes: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -80,21 +113,83 @@ impl Auth {
     pub async fn caller(&self, headers: &HeaderMap) -> Result<User> {
         let token = token(headers)?;
         if token.starts_with(KEY_PREFIX) {
-            let (mut user, kind) = self.keys.check(&self.db, token).await?;
-            if kind == "taraspace" {
+            let (mut user, kind, scopes) = self.keys.check(&self.db, token).await?;
+            let kind = normalize_kind(&kind);
+            if kind == KIND_INTERNAL {
                 // The built-in key works only from Taraspace itself, which acts for the person as their apps do.
                 let sent = headers.get(SERVICE_HEADER).and_then(|value| value.to_str().ok());
                 match (sent, service_secret()) {
                     (Some(sent), Some(secret)) if sent.len() == secret.len() && sent.bytes().zip(secret.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0 => {
                         user.via = Via::Service;
+                        user.key_kind = Some(kind.to_string());
+                        user.scopes = scopes;
                     }
                     _ => return Err(unauthorized()),
                 }
+            } else {
+                user.key_kind = Some(kind.to_string());
+                user.scopes = scopes;
             }
             Ok(user)
         } else {
             self.check_session(token).await
         }
+    }
+
+    /// v2 data-plane: session, service/internal, `gateway` or `taraspace` keys.
+    /// Old `models`/`platform` keys are aliased. Gateway scopes: empty = full access for compat;
+    /// otherwise the required scope must be present.
+    pub async fn gateway_caller(&self, headers: &HeaderMap) -> Result<User> {
+        self.gateway_scoped(headers, None).await
+    }
+
+    pub async fn gateway_scoped(&self, headers: &HeaderMap, scope: Option<&str>) -> Result<User> {
+        let user = self.caller(headers).await?;
+        match (&user.via, &user.key_kind) {
+            (Via::Key, Some(kind)) if kind != KIND_GATEWAY && kind != KIND_TARASPACE => {
+                return Err(Error(
+                    StatusCode::FORBIDDEN,
+                    "This key cannot call the gateway".into(),
+                ));
+            }
+            (Via::Key, Some(kind)) if kind == KIND_GATEWAY => {
+                if let Some(want) = scope
+                    && !user.scopes.is_empty()
+                    && !user.scopes.iter().any(|s| s == want)
+                {
+                    return Err(Error(StatusCode::FORBIDDEN, "This key lacks that scope".into()));
+                }
+            }
+            _ => {}
+        }
+        Ok(user)
+    }
+
+    /// v2 control-plane: session or a `taraspace` key (old `platform` aliased).
+    /// `gateway` keys can never manage keys/account.
+    pub async fn control_caller(&self, headers: &HeaderMap) -> Result<User> {
+        let user = self.caller(headers).await?;
+        match (&user.via, &user.key_kind) {
+            (Via::Service, _) => Ok(user),
+            (Via::Session, _) => Ok(user),
+            (Via::Key, Some(kind)) if kind == KIND_TARASPACE => Ok(user),
+            (Via::Key, _) => Err(Error(
+                StatusCode::FORBIDDEN,
+                "Sign in or use a Taraspace key to do this; Gateway keys cannot".into(),
+            )),
+        }
+    }
+
+    /// Models API: a session, a `models` key, or a `platform` key (superset). Other key kinds are refused.
+    /// Deprecated alias of `gateway_caller` for one release.
+    pub async fn models_caller(&self, headers: &HeaderMap) -> Result<User> {
+        self.gateway_caller(headers).await
+    }
+
+    /// Platform API: a session or a `platform` key. `models` keys are refused.
+    /// Deprecated alias: now allows session, service, `gateway` and `taraspace`.
+    pub async fn platform_caller(&self, headers: &HeaderMap) -> Result<User> {
+        self.gateway_caller(headers).await
     }
 
     /// Signed-in people only: account settings, keys and balances are out of an API key's reach.
@@ -162,12 +257,13 @@ impl Auth {
         let role = match row.get::<Option<String>, _>("role") {
             Some(role) if row.get::<bool, _>("active") => role,
             Some(_) => return Err(Error(StatusCode::FORBIDDEN, "This account is turned off".into())),
-            // First request from a new person: give them an account in the core.
+            // First request from a new person: give them an account in the core plus a default Gateway key.
             None => {
                 sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
                     .bind(user)
                     .execute(&self.db)
                     .await?;
+                let _ = crate::keys::ensure_default_gateway_key(self, user).await;
                 "member".into()
             }
         };
@@ -175,6 +271,18 @@ impl Auth {
             id: user,
             role,
             via: Via::Session,
+            key_kind: None,
+            scopes: Vec::new(),
         })
+    }
+}
+
+/// Old kinds keep working for one release: `models` is `gateway`, `platform` is `taraspace`,
+/// built-in `taraspace` is `internal`.
+pub fn normalize_kind(kind: &str) -> &str {
+    match kind {
+        "models" => KIND_GATEWAY,
+        "platform" => KIND_TARASPACE,
+        _ => kind,
     }
 }

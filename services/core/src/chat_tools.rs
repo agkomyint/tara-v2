@@ -78,7 +78,7 @@ fn key_specs() -> Vec<ToolSpec> {
         spec(
             "create_api_key",
             "Make an API key for the person, to call Tara's API from a program, server or CI. The secret is in the answer once: put it where it is needed (an env file on a server with run_on_server) and do not repeat it in your reply unless asked. API keys spend added credit only.",
-            serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}}, "required": ["name"]}),
+            serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}, "kind": {"type": "string", "enum": ["models", "platform"]}}, "required": ["name"]}),
             true,
         ),
         spec(
@@ -118,6 +118,8 @@ impl ChatTools {
             id: account,
             role,
             via: Via::Session,
+            key_kind: None,
+            scopes: Vec::new(),
         };
         // A provider that failed lately goes last for a while, so a dead one does not hold up every search.
         let mut providers = self.gateway.search_providers();
@@ -247,7 +249,8 @@ impl ChatTools {
                     "list_api_keys" => tara_auth::list_keys(&self.auth, account).await.map(|keys| serde_json::json!({"keys": keys})),
                     "create_api_key" => {
                         let name = arguments["name"].as_str().unwrap_or("Made by Tara");
-                        tara_auth::add_key(&self.auth, account, name).await.map(|key| serde_json::json!(key))
+                        let kind = arguments["kind"].as_str().unwrap_or("platform");
+                        tara_auth::add_key(&self.auth, account, name, kind).await.map(|key| serde_json::json!(key))
                     }
                     _ => match arguments["keyId"].as_str().and_then(|id| id.parse::<Uuid>().ok()) {
                         Some(id) => tara_auth::revoke_key(&self.auth, account, id)

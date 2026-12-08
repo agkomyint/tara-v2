@@ -244,7 +244,7 @@ async fn a_sandbox_needs_credit_and_each_person_runs_two_at_most() {
     let Some((db, sandboxes, auth, _)) = setup().await else { return };
     let app = router(sandboxes);
     let (owner, token) = sign_in(&db).await;
-    let key = add_key(&auth, owner, "k").await.unwrap().key;
+    let key = add_key(&auth, owner, "k", "gateway").await.unwrap().key;
     let start = |seconds: i64| Some(json!({"timeout_seconds": seconds}));
 
     // There is no free credit: with none, a session and a key are both refused.

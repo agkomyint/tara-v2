@@ -74,7 +74,7 @@ pub async fn target(chat: &Chat, account: Uuid) -> Result<Target> {
     let row = sqlx::query(
         "SELECT g.base_url, g.api_key, g.model, k.sealed FROM core.account a
          LEFT JOIN core.model_gateway g ON g.account_id = a.id
-         LEFT JOIN core.api_key k ON k.account_id = a.id AND k.kind = 'taraspace' AND k.revoked_at IS NULL
+         LEFT JOIN core.api_key k ON k.account_id = a.id AND k.kind IN ('internal','taraspace') AND k.name = 'Taraspace (built in)' AND k.revoked_at IS NULL
          WHERE a.id = $1",
     )
     .bind(account)

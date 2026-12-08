@@ -11,9 +11,10 @@ use sqlx::{PgPool, Row};
 use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
-use crate::{KEY_PREFIX, User, Via, unauthorized};
+use crate::{GATEWAY_PREFIX, KEY_PREFIX, KIND_GATEWAY, KIND_INTERNAL, KIND_TARASPACE, TARASPACE_PREFIX, User, Via, unauthorized};
 
 const MAX_KEYS: i64 = 50;
+const MAX_TARASPACE_KEYS: i64 = 5;
 /// A key revoked on another copy of the core stops working there within this time.
 const CACHE_TTL: Duration = Duration::from_secs(30);
 const REJECTED_TTL: Duration = Duration::from_secs(60);
@@ -26,7 +27,7 @@ pub(crate) struct Cache(Mutex<Entries>);
 
 #[derive(Default)]
 struct Entries {
-    good: HashMap<String, (User, String, Instant)>,
+    good: HashMap<String, (User, String, Vec<String>, Instant)>,
     bad: HashMap<String, Instant>,
     misses: Vec<Instant>,
 }
@@ -35,20 +36,31 @@ fn hash(secret: &str) -> String {
     format!("{:x}", Sha256::digest(secret.as_bytes()))
 }
 
+fn issue_secret(kind: &str) -> String {
+    let body = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    if kind == KIND_GATEWAY {
+        format!("{GATEWAY_PREFIX}{body}")
+    } else if kind == KIND_TARASPACE {
+        format!("{TARASPACE_PREFIX}{body}")
+    } else {
+        format!("{KEY_PREFIX}{body}")
+    }
+}
+
 impl Cache {
     fn entries(&self) -> std::sync::MutexGuard<'_, Entries> {
         self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The key's account and its kind.
-    pub(crate) async fn check(&self, db: &PgPool, secret: &str) -> Result<(User, String)> {
+    /// The key's account, its kind and its scopes.
+    pub(crate) async fn check(&self, db: &PgPool, secret: &str) -> Result<(User, String, Vec<String>)> {
         let key = hash(secret);
         {
             let mut entries = self.entries();
-            if let Some((user, kind, at)) = entries.good.get(&key)
+            if let Some((user, kind, scopes, at)) = entries.good.get(&key)
                 && at.elapsed() < CACHE_TTL
             {
-                return Ok((user.clone(), kind.clone()));
+                return Ok((user.clone(), kind.clone(), scopes.clone()));
             }
             if entries.bad.get(&key).is_some_and(|at| at.elapsed() < REJECTED_TTL) {
                 return Err(unauthorized());
@@ -59,8 +71,8 @@ impl Cache {
             }
         }
         let row = sqlx::query(
-            "SELECT a.id, a.role, k.kind FROM core.account a JOIN core.api_key k ON k.account_id = a.id
-             WHERE k.token_hash = $1 AND k.revoked_at IS NULL AND a.active",
+            "SELECT a.id, a.role, k.kind, k.scopes, k.expires_at FROM core.account a JOIN core.api_key k ON k.account_id = a.id
+             WHERE k.token_hash = $1 AND k.revoked_at IS NULL AND a.active AND (k.expires_at IS NULL OR k.expires_at > now())",
         )
         .bind(&key)
         .fetch_optional(db)
@@ -78,13 +90,25 @@ impl Cache {
             id: row.get("id"),
             role: row.get("role"),
             via: Via::Key,
+            key_kind: None,
+            scopes: Vec::new(),
         };
         if entries.good.len() >= CACHE_MAX {
             entries.good.clear();
         }
         let kind: String = row.get("kind");
-        entries.good.insert(key, (user.clone(), kind.clone(), Instant::now()));
-        Ok((user, kind))
+        let scopes: Vec<String> = row.get::<Option<Vec<String>>, _>("scopes").unwrap_or_default();
+        // Touch last use in the background; a slow update never blocks auth.
+        let touch = key.clone();
+        let pool = db.clone();
+        tokio::spawn(async move {
+            let _ = sqlx::query("UPDATE core.api_key SET last_used_at = now() WHERE token_hash = $1")
+                .bind(touch)
+                .execute(&pool)
+                .await;
+        });
+        entries.good.insert(key, (user.clone(), kind.clone(), scopes.clone(), Instant::now()));
+        Ok((user, kind, scopes))
     }
 
     fn forget(&self) {
@@ -100,9 +124,10 @@ pub struct ApiKey {
     pub name: String,
     pub prefix: String,
     pub created_at: String,
-    /// `models`, `platform`, or `taraspace` (the built-in key).
+    /// `gateway`, `taraspace`, or `internal` (the hidden service key). Old `models`/`platform` read back aliased.
     pub kind: String,
-    /// The built-in key: shown so its use is visible, never changed or revoked by the person.
+    pub scopes: Vec<String>,
+    /// The internal key: shown so its use is visible, never changed or revoked by the person.
     pub locked: bool,
 }
 
@@ -113,12 +138,55 @@ pub struct NewApiKey {
     pub prefix: String,
     /// Shown this once.
     pub key: String,
+    pub kind: String,
+    pub scopes: Vec<String>,
 }
 
-pub async fn add_key(auth: &crate::Auth, account: Uuid, name: &str) -> Result<NewApiKey> {
+fn clean_scopes(scopes: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = scopes
+        .iter()
+        .map(|s| s.trim().to_lowercase())
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 64
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
+                && (s.starts_with("gateway.") || s.starts_with("orbits."))
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out.truncate(32);
+    out
+}
+
+pub async fn add_key(auth: &crate::Auth, account: Uuid, name: &str, kind: &str) -> Result<NewApiKey> {
+    add_scoped_key(auth, account, name, kind, &[], None, None).await
+}
+
+pub async fn add_scoped_key(
+    auth: &crate::Auth,
+    account: Uuid,
+    name: &str,
+    kind: &str,
+    scopes: &[String],
+    expires_at: Option<String>,
+    created_by: Option<Uuid>,
+) -> Result<NewApiKey> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 100 {
         return Err(bad("Give the key a name of 1 to 100 characters"));
+    }
+    // v2 names with old aliases for one release.
+    let kind = match kind {
+        "models" => KIND_GATEWAY,
+        "platform" => KIND_TARASPACE,
+        "taraspace" if name != "Taraspace (built in)" => KIND_TARASPACE,
+        k if k == KIND_GATEWAY || k == KIND_TARASPACE => k,
+        _ => return Err(bad("kind is gateway or taraspace")),
+    };
+    let scopes = clean_scopes(scopes);
+    if kind == KIND_TARASPACE && !scopes.is_empty() {
+        return Err(bad("Taraspace keys hold full control; scopes are for Gateway keys"));
     }
     let mut tx = auth.db.begin().await?;
     // Lock the account so parallel requests cannot pass the limit together.
@@ -126,62 +194,98 @@ pub async fn add_key(auth: &crate::Auth, account: Uuid, name: &str) -> Result<Ne
         .bind(account)
         .execute(&mut *tx)
         .await?;
-    let held: i64 = sqlx::query_scalar("SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind <> 'taraspace'")
-        .bind(account)
-        .fetch_one(&mut *tx)
-        .await?;
-    if held >= MAX_KEYS {
-        return Err(bad("You have 50 keys already; revoke one first"));
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('gateway','models')",
+    )
+    .bind(account)
+    .fetch_one(&mut *tx)
+    .await?;
+    let held_control: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('taraspace','platform') AND name <> 'Taraspace (built in)'",
+    )
+    .bind(account)
+    .fetch_one(&mut *tx)
+    .await?;
+    if kind == KIND_GATEWAY && held >= MAX_KEYS {
+        return Err(bad("You have 50 gateway keys already; revoke one first"));
     }
-    let secret = format!("{KEY_PREFIX}{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    let prefix = secret[..13].to_string();
+    if kind == KIND_TARASPACE && held_control >= MAX_TARASPACE_KEYS {
+        return Err(bad("You have 5 Taraspace keys already; revoke one first"));
+    }
+    let secret = issue_secret(kind);
+    let prefix = secret[..13.min(secret.len())].to_string();
     let id = Uuid::new_v4();
-    sqlx::query("INSERT INTO core.api_key (id, account_id, name, prefix, token_hash) VALUES ($1, $2, $3, $4, $5)")
+    sqlx::query("INSERT INTO core.api_key (id, account_id, name, prefix, token_hash, kind, scopes, expires_at, created_by_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz, $9)")
         .bind(id)
         .bind(account)
         .bind(name)
         .bind(&prefix)
         .bind(hash(&secret))
+        .bind(kind)
+        .bind(&scopes)
+        .bind(expires_at)
+        .bind(created_by)
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    auth.keys.forget();
     Ok(NewApiKey {
         id,
         name: name.into(),
         prefix,
         key: secret,
+        kind: kind.into(),
+        scopes,
     })
 }
 
+/// Every account gets one `Default` gateway key on first use. Revoking it never signs the person out.
+pub async fn ensure_default_gateway_key(auth: &crate::Auth, account: Uuid) -> Result<()> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('gateway','models'))",
+    )
+    .bind(account)
+    .fetch_one(&auth.db)
+    .await?;
+    if exists {
+        return Ok(());
+    }
+    let _ = add_scoped_key(auth, account, "Default", KIND_GATEWAY, &[], None, None).await;
+    Ok(())
+}
+
 pub async fn list_keys(auth: &crate::Auth, account: Uuid) -> Result<Vec<ApiKey>> {
+    let _ = ensure_default_gateway_key(auth, account).await;
     let rows = sqlx::query(
-        "SELECT id, name, prefix, kind, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
-         FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL ORDER BY (kind = 'taraspace') DESC, api_key.created_at DESC",
+        "SELECT id, name, prefix, kind, COALESCE(scopes,'{}') AS scopes, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
+         FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL ORDER BY (kind IN ('internal','taraspace') AND name = 'Taraspace (built in)') DESC, api_key.created_at DESC",
     )
     .bind(account)
     .fetch_all(&auth.db)
     .await?;
     Ok(rows
         .iter()
-        .map(|row| ApiKey {
-            id: row.get("id"),
-            name: row.get("name"),
-            // Nothing of the built-in key's secret is shown, not even its start.
-            prefix: if row.get::<String, _>("kind") == "taraspace" {
-                String::new()
-            } else {
-                row.get("prefix")
-            },
-            created_at: row.get("created_at"),
-            locked: row.get::<String, _>("kind") == "taraspace",
-            kind: row.get("kind"),
+        .map(|row| {
+            let raw: String = row.get("kind");
+            let kind = crate::normalize_kind(&raw).to_string();
+            let internal = kind == KIND_INTERNAL || (raw == KIND_TARASPACE && row.get::<String, _>("name") == "Taraspace (built in)");
+            ApiKey {
+                id: row.get("id"),
+                name: row.get("name"),
+                // Nothing of the internal key's secret is shown, not even its start.
+                prefix: if internal { String::new() } else { row.get("prefix") },
+                created_at: row.get("created_at"),
+                locked: internal,
+                kind,
+                scopes: row.get::<Option<Vec<String>>, _>("scopes").unwrap_or_default(),
+            }
         })
         .collect())
 }
 
 /// Revoked keys are kept, so old request records still point at something.
 pub async fn revoke_key(auth: &crate::Auth, account: Uuid, id: Uuid) -> Result<()> {
-    let revoked = sqlx::query("UPDATE core.api_key SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL AND kind <> 'taraspace'")
+    let revoked = sqlx::query("UPDATE core.api_key SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL AND kind NOT IN ('internal') AND NOT (kind = 'taraspace' AND name = 'Taraspace (built in)')")
         .bind(id)
         .bind(account)
         .execute(&auth.db)
@@ -230,9 +334,10 @@ pub fn open(sealed: &[u8]) -> Result<String> {
     String::from_utf8(plain).map_err(|_| failed())
 }
 
-/// The person's built-in key, made the first time Taraspace needs it. Its secret never leaves the core.
+/// The person's internal service key, made the first time Taraspace needs it. Its secret never leaves the core.
+/// Accepts the old `taraspace` built-in row for one release.
 pub async fn builtin_key(auth: &crate::Auth, account: Uuid) -> Result<String> {
-    let row = sqlx::query("SELECT id, sealed FROM core.api_key WHERE account_id = $1 AND kind = 'taraspace' AND revoked_at IS NULL")
+    let row = sqlx::query("SELECT id, sealed FROM core.api_key WHERE account_id = $1 AND kind IN ('internal','taraspace') AND name = 'Taraspace (built in)' AND revoked_at IS NULL")
         .bind(account)
         .fetch_optional(&auth.db)
         .await?;
@@ -247,14 +352,14 @@ pub async fn builtin_key(auth: &crate::Auth, account: Uuid) -> Result<String> {
             .await?;
         auth.keys.forget();
     }
-    let secret = format!("{KEY_PREFIX}{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    let secret = issue_secret(KIND_INTERNAL);
     let inserted = sqlx::query(
-        "INSERT INTO core.api_key (id, account_id, name, prefix, token_hash, kind, sealed) VALUES ($1, $2, 'Taraspace (built in)', $3, $4, 'taraspace', $5)
+        "INSERT INTO core.api_key (id, account_id, name, prefix, token_hash, kind, sealed) VALUES ($1, $2, 'Taraspace (built in)', $3, $4, 'internal', $5)
          ON CONFLICT DO NOTHING",
     )
     .bind(Uuid::new_v4())
     .bind(account)
-    .bind(&secret[..13])
+    .bind(&secret[..13.min(secret.len())])
     .bind(hash(&secret))
     .bind(seal(&secret)?)
     .execute(&auth.db)
