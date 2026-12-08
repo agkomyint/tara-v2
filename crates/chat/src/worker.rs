@@ -268,12 +268,11 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
         }
     }
     // What the person has on screen, so "this" and "here" mean something. A helper works on its own task.
-    if claimed.parent.is_none() {
-        if let Ok(view) = crate::store::orbit(&chat.db, claimed.account, claimed.chat).await {
-            if let Some(note) = context::orbit_note(&view) {
-                system.push(json!({"role": "system", "content": note}));
-            }
-        }
+    if claimed.parent.is_none()
+        && let Ok(view) = crate::store::orbit(&chat.db, claimed.account, claimed.chat).await
+        && let Some(note) = context::orbit_note(&view)
+    {
+        system.push(json!({"role": "system", "content": note}));
     }
     let mut digested = 0u32;
     if let Some(newest_left_out) = found.left_out {
