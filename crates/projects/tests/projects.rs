@@ -51,7 +51,7 @@ async fn a_project_is_live_at_once_read_by_all_and_changed_by_its_owner_only() {
     // Another member reads it, by a first name, with the link as it is stored.
     let seen = run(&projects, kyaw, "read_project", json!({"projectId": id})).await.unwrap();
     assert_eq!(seen["by"], "Mya");
-    assert_eq!(seen["url"], format!("https://{site}.example.com/"));
+    assert_eq!(seen["url"], format!("https://{site}.example.com"));
     assert_eq!(seen["tags"], json!(["audio", "wasm"]));
     assert_eq!(seen["mine"], false);
     assert!(
