@@ -176,10 +176,10 @@ async fn session(markets: &Markets) -> std::result::Result<(), String> {
             }
             next = socket.next() => match next {
                 Some(Ok(Message::Text(text))) => {
-                    if let Ok(message) = serde_json::from_str::<Value>(&text) {
-                        if let Some(tick) = tick_of(&message) {
-                            hub.send(tick);
-                        }
+                    if let Ok(message) = serde_json::from_str::<Value>(&text)
+                        && let Some(tick) = tick_of(&message)
+                    {
+                        hub.send(tick);
                     }
                 }
                 Some(Ok(Message::Close(_))) | None => return Ok(()),
