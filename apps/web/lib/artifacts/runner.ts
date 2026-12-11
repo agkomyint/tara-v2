@@ -109,7 +109,8 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   const micSource = usesMic ? MIC_SOURCE : "";
   // The Tailwind Play CDN is the heaviest script in the frame; artifacts that style themselves
   // (own CSS, inline styles) never need it, so it is only sent where a class is actually written.
-  const usesTailwind = paths.some((path) => !path.endsWith(".css") && /class(Name)?\s*=/.test(files[path]));
+  // The Beat Studio is styled with Tailwind classes itself, so importing it needs Tailwind too.
+  const usesTailwind = usesBeat || paths.some((path) => !path.endsWith(".css") && /class(Name)?\s*=/.test(files[path]));
   const csp = [
     "default-src 'none'",
     `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com ${THREE_ROOT}`,
