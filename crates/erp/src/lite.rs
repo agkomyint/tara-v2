@@ -18,10 +18,22 @@ pub async fn init(args: Value) -> Result<Value> {
 pub async fn status(args: Value) -> Result<Value> {
     let db = args["db"].as_str().unwrap_or_default();
     let pool = lite_pool_for(db).await?;
-    let customers: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_customer").fetch_one(&pool).await.map_err(|e| bad(&crate::short(e)))?;
-    let items: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_item").fetch_one(&pool).await.map_err(|e| bad(&crate::short(e)))?;
-    let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_sale").fetch_one(&pool).await.map_err(|e| bad(&crate::short(e)))?;
-    let open_pos: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_po WHERE status = 'open'").fetch_one(&pool).await.map_err(|e| bad(&crate::short(e)))?;
+    let customers: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_customer")
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| bad(&crate::short(e)))?;
+    let items: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_item")
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| bad(&crate::short(e)))?;
+    let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_sale")
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| bad(&crate::short(e)))?;
+    let open_pos: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_po WHERE status = 'open'")
+        .fetch_one(&pool)
+        .await
+        .map_err(|e| bad(&crate::short(e)))?;
     Ok(json!({"initialized": true, "customers": customers, "items": items, "sales": sales, "openPos": open_pos}))
 }
 
@@ -133,13 +145,11 @@ pub async fn inventory_list(args: Value) -> Result<Value> {
         .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
     let items: Vec<Value> = rows
         .iter()
-        .filter(|r| {
-            q.is_empty()
-                || r.get::<String, _>("sku").to_lowercase().contains(&q)
-                || r.get::<String, _>("name").to_lowercase().contains(&q)
+        .filter(|r| q.is_empty() || r.get::<String, _>("sku").to_lowercase().contains(&q) || r.get::<String, _>("name").to_lowercase().contains(&q))
+        .map(|r| {
+            json!({"sku": r.get::<String, _>("sku"), "name": r.get::<String, _>("name"),
+                        "qty": r.get::<i64, _>("qty"), "priceCents": r.get::<i64, _>("price_cents")})
         })
-        .map(|r| json!({"sku": r.get::<String, _>("sku"), "name": r.get::<String, _>("name"),
-                        "qty": r.get::<i64, _>("qty"), "priceCents": r.get::<i64, _>("price_cents")}))
         .collect();
     Ok(json!({"items": items}))
 }
@@ -195,13 +205,15 @@ pub async fn supplier_upsert(args: Value, once: &str) -> Result<Value> {
         .await
         .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
     let id = existing.unwrap_or_else(|| Uuid::new_v4().to_string());
-    sqlx::query("INSERT INTO erp_supplier (id, name, contact) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, contact = excluded.contact")
-        .bind(&id)
-        .bind(&name)
-        .bind(contact.trim())
-        .execute(&pool)
-        .await
-        .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+    sqlx::query(
+        "INSERT INTO erp_supplier (id, name, contact) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET name = excluded.name, contact = excluded.contact",
+    )
+    .bind(&id)
+    .bind(&name)
+    .bind(contact.trim())
+    .execute(&pool)
+    .await
+    .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
     Ok(json!({"id": id}))
 }
 
@@ -263,7 +275,9 @@ pub async fn po_list(args: Value) -> Result<Value> {
         return Err(bad("status is open, received or cancelled"));
     }
     let rows = if status.is_empty() {
-        sqlx::query("SELECT id, supplier_id, status, total_cents FROM erp_po LIMIT 100").fetch_all(&pool).await
+        sqlx::query("SELECT id, supplier_id, status, total_cents FROM erp_po LIMIT 100")
+            .fetch_all(&pool)
+            .await
     } else {
         sqlx::query("SELECT id, supplier_id, status, total_cents FROM erp_po WHERE status = ? LIMIT 100")
             .bind(status)

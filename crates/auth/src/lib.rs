@@ -10,7 +10,9 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, header};
 pub use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, encode};
 pub use jwt::{Claims, Jwt};
-pub use keys::{ApiKey, NewApiKey, add_key, add_scoped_key, builtin_key, ensure_default_gateway_key, list_keys, open, revoke_key, seal};
+pub use keys::{
+    ApiKey, BUILTIN_NAME, NewApiKey, add_key, add_scoped_key, builtin_key, list_keys, list_keys_made_by, open, revoke_key, revoke_key_made_by, seal,
+};
 
 /// The header Taraspace sends with the built-in key, holding `CORE_API_KEY`: without it the built-in key is refused.
 pub const SERVICE_HEADER: &str = "x-tara-service";
@@ -109,6 +111,82 @@ pub const SCOPE_ORBITS_ERP_INVENTORY_MANAGE: &str = "orbits.erp.inventory.manage
 pub const SCOPE_ORBITS_ERP_SUPPLY_LIST: &str = "orbits.erp.supply.list";
 pub const SCOPE_ORBITS_ERP_SUPPLY_MANAGE: &str = "orbits.erp.supply.manage";
 
+/// Orbit scopes on Gateway keys. Paid apps (Code, sandboxes and the paid `orbits.apps.*`) need theirs named on the key.
+pub const SCOPE_ORBITS_ARTIFACTS_UPDATE: &str = "orbits.artifacts.update";
+pub const SCOPE_ORBITS_SPACES: &str = "orbits.spaces";
+pub const SCOPE_ORBITS_LIVE: &str = "orbits.live";
+pub const SCOPE_ORBITS_MARKETS: &str = "orbits.markets";
+pub const SCOPE_ORBITS_SANDBOXES: &str = "orbits.sandboxes";
+/// The one scope a Taraspace key may hold: it may make, list and revoke the Gateway keys it made itself.
+pub const SCOPE_KEYS_GATEWAY: &str = "taraspace.keys.gateway";
+/// `orbits.apps.<app>` lets a scoped Gateway key run that app's actions at `/v1/apps/<app>`.
+pub const APPS_SCOPE_PREFIX: &str = "orbits.apps.";
+/// Apps that spend credit: a Gateway key reaches them only when the scope is named on it.
+pub const PAID_APPS: &[&str] = &["servers", "code", "storage", "databases", "runners", "email"];
+/// Apps no API key ever reaches.
+pub const KEYLESS_APPS: &[&str] = &["secrets"];
+
+pub const ALL_ORBIT_SCOPES: &[&str] = &[
+    SCOPE_ORBITS_MANIFEST,
+    SCOPE_ORBITS_DESKS_READ,
+    SCOPE_ORBITS_DESKS_WRITE,
+    SCOPE_ORBITS_ITEMS_READ,
+    SCOPE_ORBITS_ITEMS_WRITE,
+    SCOPE_ORBITS_WORKFLOWS_READ,
+    SCOPE_ORBITS_WORKFLOWS_WRITE,
+    SCOPE_ORBITS_WORKFLOWS_RUN,
+    SCOPE_ORBITS_NOTES_LIST,
+    SCOPE_ORBITS_NOTES_CREATE,
+    SCOPE_ORBITS_NOTES_READ,
+    SCOPE_ORBITS_NOTES_UPDATE,
+    SCOPE_ORBITS_CALENDAR_EVENTS_LIST,
+    SCOPE_ORBITS_CALENDAR_EVENTS_CREATE,
+    SCOPE_ORBITS_CALENDAR_EVENTS_UPDATE,
+    SCOPE_ORBITS_CALENDAR_EVENTS_ANSWER,
+    SCOPE_ORBITS_CALENDAR_TASKS_LIST,
+    SCOPE_ORBITS_CALENDAR_TASKS_CREATE,
+    SCOPE_ORBITS_CALENDAR_TASKS_UPDATE,
+    SCOPE_ORBITS_REVIEWS_SEARCH,
+    SCOPE_ORBITS_REVIEWS_READ,
+    SCOPE_ORBITS_REVIEWS_MINE,
+    SCOPE_ORBITS_REVIEWS_CREATE,
+    SCOPE_ORBITS_REVIEWS_UPDATE,
+    SCOPE_ORBITS_REVIEWS_REPORT,
+    SCOPE_ORBITS_LEADERBOARD_READ,
+    SCOPE_ORBITS_LEADERBOARD_UPDATE,
+    SCOPE_ORBITS_MESSAGES_LIST,
+    SCOPE_ORBITS_MESSAGES_READ,
+    SCOPE_ORBITS_MESSAGES_SEND,
+    SCOPE_ORBITS_MESSAGES_UPDATE,
+    SCOPE_ORBITS_MESSAGES_REPORT,
+    SCOPE_ORBITS_ARTIFACTS_LIST,
+    SCOPE_ORBITS_ARTIFACTS_READ,
+    SCOPE_ORBITS_ARTIFACTS_REVERT,
+    SCOPE_ORBITS_GATHER_QUEUE,
+    SCOPE_ORBITS_GATHER_MEETINGS,
+    SCOPE_ORBITS_GATHER_OPENS,
+    SCOPE_ORBITS_GATHER_JOIN,
+    SCOPE_ORBITS_CODE_LIST,
+    SCOPE_ORBITS_CODE_READ,
+    SCOPE_ORBITS_CODE_CREATE,
+    SCOPE_ORBITS_CODE_OPEN,
+    SCOPE_ORBITS_CODE_WRITE,
+    SCOPE_ORBITS_CODE_CLOSE,
+    SCOPE_ORBITS_ERP_STATUS,
+    SCOPE_ORBITS_ERP_INIT,
+    SCOPE_ORBITS_ERP_SALES_LIST,
+    SCOPE_ORBITS_ERP_SALES_CREATE,
+    SCOPE_ORBITS_ERP_INVENTORY_LIST,
+    SCOPE_ORBITS_ERP_INVENTORY_MANAGE,
+    SCOPE_ORBITS_ERP_SUPPLY_LIST,
+    SCOPE_ORBITS_ERP_SUPPLY_MANAGE,
+    SCOPE_ORBITS_ARTIFACTS_UPDATE,
+    SCOPE_ORBITS_SPACES,
+    SCOPE_ORBITS_LIVE,
+    SCOPE_ORBITS_MARKETS,
+    SCOPE_ORBITS_SANDBOXES,
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Via {
     /// A person using one of Tara's apps.
@@ -191,6 +269,23 @@ impl Auth {
         }
     }
 
+    /// Who may manage Gateway keys: a signed-in person (`None`), or a Taraspace key holding `taraspace.keys.gateway`
+    /// (`Some(its id)`), which reaches only the Gateway keys it made. Every other caller is refused.
+    pub async fn key_manager(&self, headers: &HeaderMap) -> Result<(User, Option<Uuid>)> {
+        let user = self.caller(headers).await?;
+        match (&user.via, user.key_kind.as_deref()) {
+            (Via::Session, _) => Ok((user, None)),
+            (Via::Key, Some(KIND_TARASPACE)) if user.scopes.iter().any(|s| s == SCOPE_KEYS_GATEWAY) => {
+                let id = keys::key_id(&self.db, token(headers)?).await?;
+                Ok((user, Some(id)))
+            }
+            _ => Err(Error(
+                StatusCode::FORBIDDEN,
+                "Sign in, or use a Taraspace key with the taraspace.keys.gateway scope".into(),
+            )),
+        }
+    }
+
     /// v2 data-plane: session, service/internal, `gateway` or `taraspace` keys.
     /// Old `models`/`platform` keys are aliased. Gateway scopes: empty = full access for compat;
     /// otherwise the required scope must be present.
@@ -198,20 +293,30 @@ impl Auth {
         self.gateway_scoped(headers, None).await
     }
 
+    /// A Gateway key with no scopes passes any `scope`; one with scopes must hold it. A route with no scope of its
+    /// own (`None`) takes only unscoped Gateway keys, so a scoped key never reaches more than it names.
     pub async fn gateway_scoped(&self, headers: &HeaderMap, scope: Option<&str>) -> Result<User> {
+        self.gateway_check(headers, scope, false).await
+    }
+
+    /// For what spends credit (Code, sandboxes, paid apps): a Gateway key must name `scope`; no scopes is not enough.
+    pub async fn gateway_paid(&self, headers: &HeaderMap, scope: &str) -> Result<User> {
+        self.gateway_check(headers, Some(scope), true).await
+    }
+
+    async fn gateway_check(&self, headers: &HeaderMap, scope: Option<&str>, explicit: bool) -> Result<User> {
         let user = self.caller(headers).await?;
         match (&user.via, &user.key_kind) {
             (Via::Key, Some(kind)) if kind != KIND_GATEWAY && kind != KIND_TARASPACE => {
-                return Err(Error(
-                    StatusCode::FORBIDDEN,
-                    "This key cannot call the gateway".into(),
-                ));
+                return Err(Error(StatusCode::FORBIDDEN, "This key cannot call the gateway".into()));
             }
             (Via::Key, Some(kind)) if kind == KIND_GATEWAY => {
-                if let Some(want) = scope
-                    && !user.scopes.is_empty()
-                    && !user.scopes.iter().any(|s| s == want)
-                {
+                let allowed = match scope {
+                    Some(want) if explicit => user.scopes.iter().any(|s| s == want),
+                    Some(want) => user.scopes.is_empty() || user.scopes.iter().any(|s| s == want),
+                    None => user.scopes.is_empty(),
+                };
+                if !allowed {
                     return Err(Error(StatusCode::FORBIDDEN, "This key lacks that scope".into()));
                 }
             }
@@ -220,8 +325,9 @@ impl Auth {
         Ok(user)
     }
 
-    /// v2 control-plane: session or a `taraspace` key (old `platform` aliased).
-    /// `gateway` keys can never manage keys/account.
+    /// The whole of Taraspace (chat with Tara, and what Gateway keys cannot reach): a session, Taraspace's own
+    /// chat, or a `taraspace` key (old `platform` aliased). Gateway keys are refused. Keys, the chat gateway and
+    /// the vault stay sign-in only (`session`).
     pub async fn control_caller(&self, headers: &HeaderMap) -> Result<User> {
         let user = self.caller(headers).await?;
         match (&user.via, &user.key_kind) {
@@ -312,13 +418,12 @@ impl Auth {
         let role = match row.get::<Option<String>, _>("role") {
             Some(role) if row.get::<bool, _>("active") => role,
             Some(_) => return Err(Error(StatusCode::FORBIDDEN, "This account is turned off".into())),
-            // First request from a new person: give them an account in the core plus a default Gateway key.
+            // First request from a new person: give them an account in the core.
             None => {
                 sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
                     .bind(user)
                     .execute(&self.db)
                     .await?;
-                let _ = crate::keys::ensure_default_gateway_key(self, user).await;
                 "member".into()
             }
         };

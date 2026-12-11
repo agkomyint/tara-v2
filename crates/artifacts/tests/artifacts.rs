@@ -7,7 +7,7 @@ use axum::{
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tara_artifacts::{call, router};
-use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_key, encode};
+use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_scoped_key, encode};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -80,7 +80,13 @@ async fn only_the_owner_signed_in_may_see_or_change_one() {
     let id = made["artifactId"].as_str().unwrap().to_owned();
     let path = format!("/v1/artifacts/{id}");
 
-    let key = add_key(&auth, owner, "k", "gateway").await.unwrap().key;
+    // A Gateway key whose scopes leave artifacts out is refused; one with none reaches them as the owner.
+    let key = add_scoped_key(&auth, owner, "k", "gateway", &["gateway.chat.create".into()], None, None)
+        .await
+        .unwrap()
+        .key;
+    let open = add_scoped_key(&auth, owner, "open", "gateway", &[], None, None).await.unwrap().key;
+    assert_eq!(request(&app, Some(&open), "GET", "/v1/artifacts", None).await.0, StatusCode::OK);
     for (method, uri, body) in [
         ("GET", "/v1/artifacts", None),
         ("GET", path.as_str(), None),

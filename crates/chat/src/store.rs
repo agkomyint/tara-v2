@@ -801,10 +801,20 @@ pub struct Reply {
 }
 
 /// Records an answer once. Sending the same answer again changes nothing. Returns the kind answered.
-pub async fn answer(db: &PgPool, account: Uuid, turn: Uuid, call: &str, reply: &Reply) -> Result<String> {
+/// Approvals an API key may never give: they make or end keys, or put the person's secrets to use. Only a
+/// signed-in person says yes to these.
+const SIGN_IN_TO_APPROVE: &[&str] = &["create_api_key", "revoke_api_key", "archive_secret", "make_ssh_key"];
+
+fn needs_sign_in(body: &Value) -> bool {
+    let tool = body["tool"].as_str().unwrap_or_default();
+    SIGN_IN_TO_APPROVE.contains(&tool) || body["arguments"].to_string().contains("{{secret.")
+}
+
+/// `by_key`: answered with an API key rather than a sign-in.
+pub async fn answer(db: &PgPool, account: Uuid, turn: Uuid, call: &str, reply: &Reply, by_key: bool) -> Result<String> {
     let mut tx = db.begin().await?;
     let row = sqlx::query(
-        "SELECT a.kind, a.answer, a.closed_at IS NULL AND a.expires_at > now() AND t.status = 'waiting' AS open
+        "SELECT a.kind, a.body, a.answer, a.closed_at IS NULL AND a.expires_at > now() AND t.status = 'waiting' AS open
          FROM core.ask a JOIN core.turn t ON t.id = a.turn_id JOIN core.chat c ON c.id = t.chat_id
          WHERE a.turn_id = $1 AND a.call_id = $2 AND t.account_id = $3 AND c.archived_at IS NULL
          FOR UPDATE OF a",
@@ -816,6 +826,9 @@ pub async fn answer(db: &PgPool, account: Uuid, turn: Uuid, call: &str, reply: &
     .await?
     .ok_or_else(|| Error(StatusCode::NOT_FOUND, "No such question".into()))?;
     let kind: String = row.get("kind");
+    if by_key && kind == "approval" && reply.allow == Some(true) && needs_sign_in(&row.get::<Value, _>("body")) {
+        return Err(Error(StatusCode::FORBIDDEN, "Sign in to approve this; API keys cannot".into()));
+    }
     let answer = match (kind.as_str(), reply.text.as_deref().map(str::trim), reply.allow) {
         ("device", None, None) => match (reply.ok, reply.result.as_deref()) {
             (Some(ok), Some(result)) if result.chars().count() <= crate::device::MAX_RESULT_CHARS => json!({"ok": ok, "result": result}),

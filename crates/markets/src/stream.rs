@@ -246,7 +246,7 @@ async fn live(
     headers: HeaderMap,
     Query(query): Query<Coins>,
 ) -> Result<Sse<impl Stream<Item = std::result::Result<Event, Infallible>>>> {
-    let user = shared.auth.gateway_caller(&headers).await?;
+    let user = shared.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_MARKETS)).await?;
     let terms: Vec<String> = query
         .coins
         .split(',')

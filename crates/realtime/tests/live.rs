@@ -117,10 +117,7 @@ async fn ask(db: PgPool, token: Option<&str>) -> (StatusCode, Value) {
 async fn nobody_and_bad_tokens_get_no_token() {
     // These refusals need no database, so none is connected.
     let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
-    for (token, wanted) in [
-        (None, StatusCode::UNAUTHORIZED),
-        (Some("not-a-token"), StatusCode::UNAUTHORIZED),
-    ] {
+    for (token, wanted) in [(None, StatusCode::UNAUTHORIZED), (Some("not-a-token"), StatusCode::UNAUTHORIZED)] {
         let (status, body) = ask(db.clone(), token).await;
         assert_eq!(status, wanted);
         assert!(body.get("live").is_none());

@@ -56,6 +56,10 @@ const ORBIT_SCOPES = [
   "orbits.artifacts.list",
   "orbits.artifacts.read",
   "orbits.artifacts.revert",
+  "orbits.artifacts.update",
+  "orbits.spaces",
+  "orbits.live",
+  "orbits.markets",
   "orbits.gather.queue",
   "orbits.gather.meetings",
   "orbits.gather.opens",
@@ -66,6 +70,17 @@ const ORBIT_SCOPES = [
   "orbits.code.open",
   "orbits.code.write",
   "orbits.code.close",
+] as const;
+
+/// Apps that spend credit: a Gateway key reaches them only when one of these is ticked, even with no other scopes.
+const PAID_SCOPES = [
+  "orbits.sandboxes",
+  "orbits.apps.code",
+  "orbits.apps.servers",
+  "orbits.apps.storage",
+  "orbits.apps.databases",
+  "orbits.apps.runners",
+  "orbits.apps.email",
 ] as const;
 
 export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
@@ -102,7 +117,7 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
   const create = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      setCreated(await coreApi().addKey(name, want as "gateway" | "taraspace", isTaraspace ? [] : scopes));
+      setCreated(await coreApi().addKey(name, want as "gateway" | "taraspace", isTaraspace ? scopes.filter((s) => s === "taraspace.keys.gateway") : scopes));
       setCopied(false);
       setName("");
       setScopes([]);
@@ -116,16 +131,16 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
 
   return <section aria-label={isTaraspace ? "Taraspace API" : "TaraGateway API keys"} className="space-y-5">
     {isTaraspace ? <>
-      <SectionHeading title="Taraspace API" description="Control-plane: manage account, wallet and Gateway keys. Keys spend your credit." />
+      <SectionHeading title="Taraspace API" description="The whole of Taraspace from the CLI, a server or another platform. Keys spend your credit." />
       <p className="text-sm text-muted-foreground">Taraspace base URL (ends in <code>/v1</code>): <code className="break-all text-foreground">{baseUrl}</code></p>
       <p className="text-sm text-muted-foreground">
-        Taraspace keys manage Gateway keys and account settings. They can also call the gateway. Never share the secret. GUI keeps using JWT sessions, never these keys.
+        Taraspace keys act as you everywhere: chat with Tara, every Orbit app and the gateway. Making or revoking keys, your vault of secrets and the chat gateway setting still need you signed in, and a key cannot approve Tara making keys or using a secret. Never share the secret.
       </p>
     </> : <>
       <SectionHeading title="TaraGateway API keys" description="Data-plane: call models, tools and Orbits from your own code. Keys spend your credit." />
       <p className="text-sm text-muted-foreground">Gateway base URL (ends in <code>/gateway/v1</code>): <code className="break-all text-foreground">{gatewayBaseUrl}</code></p>
       <p className="text-sm text-muted-foreground">
-        Gateway keys call <code>/gateway/v1/models</code>, chat, embeddings, images and apps — they cannot create other keys. <code>/v1/*</code> also works for OpenAI-compatible clients. A <code>Default</code> key is made for you on first use. Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /gateway/v1/models</code>.
+        Gateway keys call the models (<code>/gateway/v1/models</code>, chat completions, embeddings, images, speech, search) and Orbit apps. They cannot chat with Tara, make keys or reach your secrets. With no scopes a key reaches the models and the free apps; paid apps (Code, sandboxes, servers, storage, databases, runners, email) need their scope ticked. <code>/v1/*</code> also works for OpenAI-compatible clients. Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /gateway/v1/models</code>.
       </p>
     </>}
     <form onSubmit={create} className="flex flex-col gap-2">
@@ -133,8 +148,12 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
         <Input aria-label="Key name" placeholder="Key name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
         <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create {isTaraspace ? "taraspace" : "gateway"} key</Button>
       </div>
+      {isTaraspace ? <label className="flex items-start gap-2 text-sm text-muted-foreground">
+        <input type="checkbox" className="mt-1" checked={scopes.includes("taraspace.keys.gateway")} onChange={() => toggleScope("taraspace.keys.gateway")} />
+        <span>May make Gateway keys (<code>taraspace.keys.gateway</code>). It sees and revokes only the keys it made, they never outlive it, and revoking it revokes them.</span>
+      </label> : null}
       {!isTaraspace ? <fieldset className="space-y-1">
-        <legend className="text-sm text-muted-foreground">Scopes — empty means full access. Pick to restrict:</legend>
+        <legend className="text-sm text-muted-foreground">Scopes. None ticked: models and free apps. Tick any and the key reaches only what is ticked.</legend>
         <p className="text-xs font-medium text-muted-foreground">Gateway</p>
         <div className="flex flex-wrap gap-2">
           {GATEWAY_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
@@ -145,6 +164,13 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
         <p className="text-xs font-medium text-muted-foreground">Orbit apps</p>
         <div className="flex flex-wrap gap-2">
           {ORBIT_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
+            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
+            {scope}
+          </label>)}
+        </div>
+        <p className="text-xs font-medium text-muted-foreground">Paid apps (only when ticked)</p>
+        <div className="flex flex-wrap gap-2">
+          {PAID_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
             <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
             {scope}
           </label>)}

@@ -52,9 +52,30 @@ export type MessageResponseProps = StreamdownProps & {
   isStreaming?: boolean;
 };
 
+// Markdown is read-only. GFM task lists (`- [ ]` / `- [x]`) and any raw HTML
+// `<input>` in someone's writing render as real inputs; Streamdown can hand
+// them `checked`/`value` as undefined on one parse and defined on the next,
+// which React reports as uncontrolled -> controlled. Stabilize them here so
+// every rendered input stays controlled and read-only for its whole lifetime.
+function MarkdownInput(props: ComponentProps<"input"> & { node?: unknown }) {
+  const { type, node, ...all } = props;
+  void node;
+  if (type === "checkbox" || type === "radio") {
+    const { checked, disabled, ...rest } = all;
+    return <input {...rest} type={type} checked={!!checked} disabled={disabled ?? true} readOnly />;
+  }
+  if (type === "file") return <input {...all} type={type} disabled readOnly />;
+  const { value, defaultValue, ...rest } = all;
+  if (value !== undefined || defaultValue !== undefined) {
+    return <input {...rest} type={type} value={value ?? defaultValue ?? ""} readOnly />;
+  }
+  return <input {...rest} type={type} readOnly />;
+}
+
 export function MessageResponse({
   className,
   isStreaming,
+  components,
   ...props
 }: MessageResponseProps) {
   const style = cn(
@@ -64,7 +85,7 @@ export function MessageResponse({
   // Until the renderer has arrived the words show as they are, never a placeholder in their place.
   return (
     <Suspense fallback={<div className={cn(style, "whitespace-pre-wrap")}>{props.children}</div>}>
-      <Streamdown className={style} isAnimating={isStreaming} {...props} />
+      <Streamdown className={style} isAnimating={isStreaming} components={{ ...components, input: components?.input ?? MarkdownInput }} {...props} />
     </Suspense>
   );
 }

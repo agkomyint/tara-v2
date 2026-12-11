@@ -6,7 +6,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_key, encode};
+use tara_auth::{Algorithm, Auth, DecodingKey, EncodingKey, Header, Jwt, add_scoped_key, encode};
 use tara_spaces::{Spaces, Storage, router};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -195,8 +195,11 @@ async fn each_door_lets_in_only_its_own() {
     );
     assert_eq!(world.get(None, "/v1/spaces").await, StatusCode::UNAUTHORIZED);
 
-    // Models keys are refused on the platform; platform keys pass as the owner.
-    let key = add_key(&world.auth, owner.id, "k", "gateway").await.unwrap().key;
+    // A Gateway key whose scopes leave Spaces out is refused.
+    let key = add_scoped_key(&world.auth, owner.id, "k", "gateway", &["gateway.chat.create".into()], None, None)
+        .await
+        .unwrap()
+        .key;
     let keyed = Who {
         id: owner.id,
         token: key,

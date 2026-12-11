@@ -37,7 +37,7 @@ pub fn router(sandboxes: Sandboxes) -> Router {
 }
 
 async fn info(State(app): State<Sandboxes>, headers: HeaderMap) -> Result<Json<Value>> {
-    app.auth.caller(&headers).await?;
+    app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(json!({
         "available": app.available(),
         "cpu_count": CPU_COUNT,
@@ -53,7 +53,7 @@ async fn info(State(app): State<Sandboxes>, headers: HeaderMap) -> Result<Json<V
 }
 
 async fn list(State(app): State<Sandboxes>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(json!({ "sandboxes": app.list(user.id).await? })))
 }
 
@@ -66,7 +66,7 @@ struct Start {
 }
 
 async fn start(State(app): State<Sandboxes>, headers: HeaderMap, Json(input): Json<Start>) -> Result<(StatusCode, Json<Sandbox>)> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok((
         StatusCode::CREATED,
         Json(app.start(user.id, user.via.into(), input.timeout_seconds, input.size.as_deref()).await?),
@@ -74,12 +74,12 @@ async fn start(State(app): State<Sandboxes>, headers: HeaderMap, Json(input): Js
 }
 
 async fn one(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Sandbox>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(app.get(user.id, id).await?))
 }
 
 async fn stop(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Sandbox>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(app.stop(user.id, id).await?))
 }
 
@@ -92,7 +92,7 @@ struct Exec {
 }
 
 async fn exec(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Exec>) -> Result<Json<Output>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(app.run(user.id, id, &input.command, input.cwd.as_deref(), input.timeout_seconds).await?))
 }
 
@@ -102,7 +102,7 @@ struct File {
 }
 
 async fn read_file(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Query(file): Query<File>) -> Result<impl IntoResponse> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     let body = app.read_file(user.id, id, &file.path).await?;
     // Whatever the file is, a browser saves it and never runs it on Tara's own address.
     let headers = [
@@ -114,12 +114,12 @@ async fn read_file(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): P
 }
 
 async fn write_file(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Query(file): Query<File>, body: Bytes) -> Result<Json<Value>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(json!({ "path": app.write_file(user.id, id, &file.path, body).await? })))
 }
 
 async fn preview(State(app): State<Sandboxes>, headers: HeaderMap, Path((id, port)): Path<(Uuid, u16)>) -> Result<Json<Value>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     Ok(Json(json!({ "url": app.preview(user.id, id, port).await? })))
 }
 
@@ -135,7 +135,7 @@ struct Open {
 /// printed is passed along and never kept or logged.
 async fn terminal(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Query(open): Query<Open>) -> Result<impl IntoResponse> {
     use base64::Engine;
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     let response = app.terminal(user.id, id, open.pid, open.cols.unwrap_or(80), open.rows.unwrap_or(24)).await?;
     let state = (response.bytes_stream(), crate::e2b::Framer::default(), std::collections::VecDeque::new());
     let events = futures_util::stream::unfold(state, |(mut body, mut framer, mut queue)| async move {
@@ -170,7 +170,7 @@ struct Typed {
 
 async fn terminal_input(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Typed>) -> Result<Json<Value>> {
     use base64::Engine;
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input.data)
         .map_err(|_| tara_db::bad("data must be base64"))?;
@@ -187,7 +187,7 @@ struct Size {
 }
 
 async fn terminal_size(State(app): State<Sandboxes>, headers: HeaderMap, Path(id): Path<Uuid>, Json(size): Json<Size>) -> Result<Json<Value>> {
-    let user = app.auth.caller(&headers).await?;
+    let user = app.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_SANDBOXES).await?;
     app.fit_terminal(user.id, id, size.pid, size.cols, size.rows).await?;
     Ok(Json(json!({ "ok": true })))
 }

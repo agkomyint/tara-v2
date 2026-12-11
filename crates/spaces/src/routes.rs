@@ -1,5 +1,5 @@
 //! `/v1/spaces`. Looking is open to whoever the door lets in, signed in or not. Everything that changes
-//! something needs a session or a `platform` key; `models` keys are refused.
+//! something needs a session, a Taraspace key, or a Gateway key holding `orbits.spaces` (or no scopes).
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
@@ -68,7 +68,7 @@ impl Spaces {
     }
 
     async fn signed_in(&self, headers: &HeaderMap) -> Result<(Uuid, Person)> {
-        let user = self.auth.gateway_caller(headers).await?;
+        let user = self.auth.gateway_scoped(headers, Some(tara_auth::SCOPE_ORBITS_SPACES)).await?;
         Ok((user.id, self.person(user.id).await?))
     }
 
@@ -82,7 +82,7 @@ impl Spaces {
     }
 
     async fn owned(&self, headers: &HeaderMap, slug: &str) -> Result<(Uuid, Space)> {
-        let user = self.auth.gateway_caller(headers).await?;
+        let user = self.auth.gateway_scoped(headers, Some(tara_auth::SCOPE_ORBITS_SPACES)).await?;
         Ok((user.id, data::owned(&self.db, slug, user.id).await?))
     }
 
@@ -182,7 +182,7 @@ async fn read(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<St
 }
 
 async fn change(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<String>, Json(input): Json<data::Change>) -> Result<Json<Value>> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_SPACES)).await?;
     let door = input.door.map(rules::Door::as_str);
     let space = data::update(&app.db, user.id, &slug, input).await?;
     tracing::info!(space = %space.id, account = %user.id, door, "space changed");
@@ -195,7 +195,7 @@ async fn change(State(app): State<Spaces>, headers: HeaderMap, Path(slug): Path<
 }
 
 async fn set_archived(app: Spaces, headers: HeaderMap, slug: String, archived: bool) -> Result<StatusCode> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_SPACES)).await?;
     let space = data::set_archived(&app.db, user.id, &slug, archived).await?;
     tracing::info!(space = %space.id, account = %user.id, archived, "space archived or restored");
     Ok(StatusCode::NO_CONTENT)

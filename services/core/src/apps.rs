@@ -80,8 +80,8 @@ const APPS: &[Manifest] = &[
     Manifest {
         app: "reviews",
         name: "Reviews",
-        description: "What members think of hotels, food, products and more",
-        keywords: &["review", "rating", "stars", "hotel", "food", "product", "recommend"],
+        description: "What members think of hotels, food, products, crypto and more",
+        keywords: &["review", "rating", "stars", "hotel", "food", "product", "crypto", "token", "recommend"],
     },
     Manifest {
         app: "leaderboard",
@@ -345,7 +345,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         // Many tasks at once: the calendar itself is what to look at.
         "schedule_tasks" => ("calendar", Some("")),
         // A taken-down or hidden review has no page to look at: the list of one's own does.
-        "post_review" => ("reviews", result["item"].as_str()),
+        "post_review" | "publish_draft" => ("reviews", result["item"].as_str()),
+        "update_entity" => ("reviews", result["entity"]["slug"].as_str()),
         "update_review" if result["status"] == "live" => ("reviews", result["item"].as_str()),
         "update_review" => ("reviews", Some("")),
         "set_leaderboard_name" => ("leaderboard", Some("")),
@@ -421,7 +422,23 @@ pub struct Services {
     pub live: Realtime,
 }
 
-/// Sessions, Taraspace or Gateway keys: the whole Tara platform via Gateway auth.
+/// Who may run an app's actions: a session or a Taraspace key reaches every app; a Gateway key reaches a free app
+/// unless its scopes leave out `orbits.apps.<app>`, and a paid app only when that scope is named on it. No API key
+/// reaches the vault.
+async fn app_caller(auth: &Auth, headers: &HeaderMap, app: &str) -> Result<tara_auth::User> {
+    let scope = format!("{}{app}", tara_auth::APPS_SCOPE_PREFIX);
+    let user = if tara_auth::PAID_APPS.contains(&app) {
+        auth.gateway_paid(headers, &scope).await?
+    } else {
+        auth.gateway_scoped(headers, Some(&scope)).await?
+    };
+    if user.via == tara_auth::Via::Key && tara_auth::KEYLESS_APPS.contains(&app) {
+        return Err(Error(StatusCode::FORBIDDEN, "Sign in to do this; API keys cannot".into()));
+    }
+    Ok(user)
+}
+
+/// Sessions and Taraspace keys reach every app; Gateway keys as `app_caller` says.
 pub fn router(app: Arc<App>, auth: Auth, services: Services) -> Router {
     Router::new()
         .route("/v1/apps", get(list))
@@ -438,7 +455,7 @@ struct Search {
 }
 
 async fn list(State(apps): State<Apps>, headers: HeaderMap, Query(query): Query<Search>) -> Result<Json<Value>> {
-    apps.auth.gateway_caller(&headers).await?;
+    apps.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_MANIFEST)).await?;
     Ok(Json(json!({"apps": search(&query.q)})))
 }
 
@@ -485,7 +502,7 @@ impl Apps {
 }
 
 async fn describe(State(apps): State<Apps>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {
-    apps.auth.gateway_caller(&headers).await?;
+    apps.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_MANIFEST)).await?;
     let actions: Vec<Value> = apps
         .actions(&id)?
         .1
@@ -531,7 +548,7 @@ impl Apps {
 }
 
 async fn run(State(apps): State<Apps>, Path((app, action)): Path<(String, String)>, headers: HeaderMap, Json(arguments): Json<Value>) -> Result<Json<Value>> {
-    let user = apps.auth.gateway_caller(&headers).await?;
+    let user = app_caller(&apps.auth, &headers, &app).await?;
     let (kind, actions) = apps.actions(&app)?;
     let spec = actions
         .into_iter()

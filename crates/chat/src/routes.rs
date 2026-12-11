@@ -1,4 +1,4 @@
-//! A signed-in person's chats. Sessions or `platform` keys; `models` keys are refused. Every route answers 404 for anything
+//! A signed-in person's chats. Sessions or Taraspace keys; Gateway keys are refused. Every route answers 404 for anything
 //! that belongs to someone else.
 use std::{collections::VecDeque, convert::Infallible, time::Duration};
 
@@ -52,12 +52,12 @@ struct Search {
 }
 
 async fn list(State(chat): State<Chat>, headers: HeaderMap, Query(search): Query<Search>) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(json!({ "chats": store::list(&chat.db, user.id, &search.q).await? })))
 }
 
 async fn read(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(store::read(&chat.db, user.id, id).await?))
 }
 
@@ -67,33 +67,31 @@ struct Rename {
 }
 
 async fn rename(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Rename>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     store::rename(&chat.db, user.id, id, &input.title).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn archive(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     store::archive(&chat.db, user.id, id).await?;
     tracing::info!(chat = %id, account = %user.id, "chat archived");
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn read_style(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(json!({ "style": style::read(&chat.db, user.id).await? })))
 }
 
 async fn save_style(State(chat): State<Chat>, headers: HeaderMap, Json(changes): Json<serde_json::Map<String, Value>>) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(json!({ "style": style::save(&chat.db, user.id, changes).await? })))
 }
 
-/// How much Tara asks this person before acting. Anyone with a Gateway key can read it;
-/// changing it takes a session or a Taraspace key, like the wallet, so a programmatic
-/// key cannot quietly set itself to yolo.
+/// How much Tara asks this person before acting. Sessions or Taraspace keys.
 async fn read_approvals(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(json!({ "mode": store::approval_mode(&chat.db, user.id).await?.as_str() })))
 }
 
@@ -104,16 +102,18 @@ struct NewApprovals {
 
 async fn save_approvals(State(chat): State<Chat>, headers: HeaderMap, Json(input): Json<NewApprovals>) -> Result<Json<Value>> {
     let user = chat.auth.control_caller(&headers).await?;
-    Ok(Json(json!({ "mode": store::save_approval_mode(&chat.db, user.id, &input.mode).await?.as_str() })))
+    Ok(Json(
+        json!({ "mode": store::save_approval_mode(&chat.db, user.id, &input.mode).await?.as_str() }),
+    ))
 }
 
 async fn orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(json!({ "orbit": store::orbit(&chat.db, user.id, id).await? })))
 }
 
 async fn save_orbit(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>, Json(view): Json<Value>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     store::save_orbit(&chat.db, user.id, id, &view).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -145,7 +145,7 @@ struct ImagePart {
 
 /// Saves the message and answers at once. The reply is made whether or not the sender stays.
 async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<NewMessage>) -> Result<(StatusCode, Json<Value>)> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     if !chat.gateway.models().iter().any(|model| model["id"] == input.model.as_str()) {
         return Err(bad("No such model"));
     }
@@ -185,7 +185,7 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
 }
 
 async fn stop(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     store::stop(&chat.db, user.id, id).await?;
     tracing::info!(turn = %id, account = %user.id, "stop asked");
     Ok(StatusCode::NO_CONTENT)
@@ -193,14 +193,15 @@ async fn stop(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
 
 /// The whole of one tool call, where a chat and its events carry only the start of a long one.
 async fn call(State(chat): State<Chat>, headers: HeaderMap, Path((turn, call)): Path<(Uuid, String)>) -> Result<Json<Value>> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     Ok(Json(store::call(&chat.db, user.id, turn, &call).await?))
 }
 
 /// The person's answer to a question or an approval.
 async fn reply(State(chat): State<Chat>, headers: HeaderMap, Path((turn, call)): Path<(Uuid, String)>, Json(input): Json<store::Reply>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
-    let kind = store::answer(&chat.db, user.id, turn, &call, &input).await?;
+    let user = chat.auth.control_caller(&headers).await?;
+    let by_key = user.via == tara_auth::Via::Key;
+    let kind = store::answer(&chat.db, user.id, turn, &call, &input, by_key).await?;
     chat.wake.notify_one();
     tracing::info!(turn = %turn, account = %user.id, kind = %kind, allow = input.allow, "answered");
     Ok(StatusCode::NO_CONTENT)
@@ -314,7 +315,7 @@ impl Drop for Watch {
 /// The reply as it is made: `reasoning`, `text`, `tool`, `agents`, `step` (drop unsaved text), `saved` (read the chat again),
 /// `asks` (the person is asked something) and `end`. A subagent has its own events under its own id.
 async fn events(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<Uuid>, Query(query): Query<After>) -> Result<impl IntoResponse> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     store::status(&chat.db, user.id, turn).await?;
     let after = query.after.unwrap_or_else(|| "0".into());
     if !cursor(&after) {
@@ -500,25 +501,25 @@ async fn next(mut w: Watch) -> Option<(std::result::Result<Event, Infallible>, W
 
 /// What an app measured while it showed one of the person's own replies. Times and counts only.
 async fn save_profile(State(chat): State<Chat>, headers: HeaderMap, Path(turn): Path<Uuid>, Json(body): Json<Value>) -> Result<StatusCode> {
-    let user = chat.auth.gateway_caller(&headers).await?;
+    let user = chat.auth.control_caller(&headers).await?;
     profile::save_client(&chat.db, user.id, turn, body).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Which gateway this person's chat uses. Signed-in session only: the key is the person's own.
 async fn read_gateway(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<crate::upstream::Choice>> {
-    let user = chat.auth.control_caller(&headers).await?;
+    let user = chat.auth.session(&headers).await?;
     Ok(Json(crate::upstream::read(&chat, user.id).await?))
 }
 
 async fn save_gateway(State(chat): State<Chat>, headers: HeaderMap, Json(choice): Json<crate::upstream::NewChoice>) -> Result<Json<crate::upstream::Choice>> {
-    let user = chat.auth.control_caller(&headers).await?;
+    let user = chat.auth.session(&headers).await?;
     crate::upstream::save(&chat, user.id, choice).await?;
     Ok(Json(crate::upstream::read(&chat, user.id).await?))
 }
 
 async fn reset_gateway(State(chat): State<Chat>, headers: HeaderMap) -> Result<Json<crate::upstream::Choice>> {
-    let user = chat.auth.control_caller(&headers).await?;
+    let user = chat.auth.session(&headers).await?;
     crate::upstream::reset(&chat, user.id).await?;
     Ok(Json(crate::upstream::read(&chat, user.id).await?))
 }

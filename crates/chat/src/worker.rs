@@ -628,17 +628,15 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) 
     let (agents, rest): (Vec<Call>, Vec<Call>) = calls.into_iter().partition(|call| call.name == SPAWN && claimed.parent.is_none());
     // A model may call what it was not offered, so what needs the person is decided here, from the tool itself.
     let listed = chat.tools.list();
-    let (personal, tools): (Vec<Call>, Vec<Call>) = rest
-        .into_iter()
-        .partition(|call| {
-            (call.name == ASK && claimed.can_ask)
-                || is_device(&call.name)
-                || needs_approval(
-                    claimed.approval,
-                    claimed.can_ask,
-                    listed.iter().find(|tool| tool.name == call.name).map(|tool| tool.ask_first),
-                )
-        });
+    let (personal, tools): (Vec<Call>, Vec<Call>) = rest.into_iter().partition(|call| {
+        (call.name == ASK && claimed.can_ask)
+            || is_device(&call.name)
+            || needs_approval(
+                claimed.approval,
+                claimed.can_ask,
+                listed.iter().find(|tool| tool.name == call.name).map(|tool| tool.ask_first),
+            )
+    });
     for result in join_all(tools.iter().map(|call| run_tool(chat, claimed, run, call))).await {
         if !result? {
             return Ok(Some(Outcome::Lost));

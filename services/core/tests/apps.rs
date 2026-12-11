@@ -104,6 +104,10 @@ async fn call(app: &Router, token: Option<&str>, method: &str, path: &str, heade
 }
 
 async fn sign_in(db: &PgPool) -> String {
+    sign_in_as(db).await.1
+}
+
+async fn sign_in_as(db: &PgPool) -> (Uuid, String) {
     let (user, session) = (Uuid::new_v4(), Uuid::new_v4());
     sqlx::query("INSERT INTO public.\"user\" (id, name, email, email_verified) VALUES ($1, 'Test', $2, true)")
         .bind(user)
@@ -123,7 +127,7 @@ async fn sign_in(db: &PgPool) -> String {
         kid: Some("test".into()),
         ..Header::new(Algorithm::HS256)
     };
-    encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap()
+    (user, encode(&header, &claims, &EncodingKey::from_secret(SECRET)).unwrap())
 }
 
 #[tokio::test]
@@ -277,4 +281,129 @@ async fn only_a_signed_in_person_gets_into_a_call_or_the_queue() {
         assert_eq!(call(&app, None, method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(call(&app, Some("not-a-token"), method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
     }
+}
+
+#[tokio::test]
+async fn each_key_reaches_only_its_part() {
+    let Some(db) = tara_db::testing::pool().await else { return };
+    let app = app_on(db.clone());
+    let (owner, token) = sign_in_as(&db).await;
+    // The first signed-in call makes the account the keys hang on.
+    assert_eq!(call(&app, Some(&token), "GET", "/v1/apps", &[], None).await.0, StatusCode::OK);
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let key = |kind: &'static str, scopes: &'static [&'static str]| {
+        let auth = auth.clone();
+        async move {
+            let scopes: Vec<String> = scopes.iter().map(|s| (*s).to_owned()).collect();
+            tara_auth::add_scoped_key(&auth, owner, "k", kind, &scopes, None, None).await.unwrap().key
+        }
+    };
+    let gateway = key("gateway", &[]).await;
+    let paid = key("gateway", &["orbits.apps.servers"]).await;
+    let models_only = key("gateway", &["gateway.chat.create"]).await;
+    let taraspace = key("taraspace", &[]).await;
+    let plans = "/v1/apps/servers/plans";
+    let body = || Some(json!({}));
+
+    // A paid app needs its scope named on a Gateway key; a Taraspace key reaches it.
+    assert_eq!(call(&app, Some(&gateway), "POST", plans, &[], body()).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, Some(&paid), "POST", plans, &[], body()).await.0, StatusCode::OK);
+    assert_eq!(call(&app, Some(&taraspace), "POST", plans, &[], body()).await.0, StatusCode::OK);
+    // A free app: any unscoped Gateway key; a scoped one only with its scope.
+    assert_eq!(call(&app, Some(&gateway), "GET", "/v1/apps", &[], None).await.0, StatusCode::OK);
+    assert_eq!(call(&app, Some(&models_only), "GET", "/v1/apps", &[], None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(
+        call(&app, Some(&models_only), "POST", "/v1/apps/notes/list", &[], body()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // No key reaches the vault.
+    for key in [&gateway, &taraspace] {
+        assert_eq!(
+            call(&app, Some(key), "POST", "/v1/apps/secrets/list", &[], body()).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+
+    // Unknown scopes, the built-in key's name and past dates are refused when a key is made.
+    let typo = ["gateway.chat.creat".to_owned()];
+    assert!(tara_auth::add_scoped_key(&auth, owner, "k", "gateway", &typo, None, None).await.is_err());
+    assert!(
+        tara_auth::add_scoped_key(&auth, owner, tara_auth::BUILTIN_NAME, "taraspace", &[], None, None)
+            .await
+            .is_err()
+    );
+    assert!(
+        tara_auth::add_scoped_key(&auth, owner, "k", "gateway", &[], Some("2000-01-01T00:00:00Z".into()), None)
+            .await
+            .is_err()
+    );
+    assert!(
+        tara_auth::add_scoped_key(&auth, owner, "k", "gateway", &[], Some("soon".into()), None)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn a_taraspace_key_hands_out_gateway_keys_only_when_scoped() {
+    let Some(db) = tara_db::testing::pool().await else { return };
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let app = tara_core::account::router(tara_core::account::Account {
+        db: db.clone(),
+        auth: auth.clone(),
+    });
+    let (owner, token) = sign_in_as(&db).await;
+    // The first signed-in call makes the account the keys hang on.
+    assert_eq!(call(&app, Some(&token), "GET", "/v1/keys", &[], None).await.0, StatusCode::OK);
+    let scope = vec![tara_auth::SCOPE_KEYS_GATEWAY.to_owned()];
+    let manager = tara_auth::add_scoped_key(&auth, owner, "m", "taraspace", &scope, None, None).await.unwrap().key;
+    let plain = tara_auth::add_scoped_key(&auth, owner, "p", "taraspace", &[], None, None).await.unwrap().key;
+    let gateway = tara_auth::add_scoped_key(&auth, owner, "g", "gateway", &[], None, None).await.unwrap();
+    // A Gateway key cannot hold the scope.
+    assert!(tara_auth::add_scoped_key(&auth, owner, "x", "gateway", &scope, None, None).await.is_err());
+
+    let new = json!({"name": "customer"});
+    for key in [&plain, &gateway.key] {
+        assert_eq!(
+            call(&app, Some(key), "POST", "/v1/gateway/keys", &[], Some(new.clone())).await.0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(call(&app, Some(key), "GET", "/v1/keys", &[], None).await.0, StatusCode::FORBIDDEN);
+    }
+    // No key makes a Taraspace key.
+    assert_eq!(
+        call(&app, Some(&manager), "POST", "/v1/taraspace/keys", &[], Some(new.clone())).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let taraspace = json!({"name": "c", "kind": "taraspace"});
+    assert_eq!(
+        call(&app, Some(&manager), "POST", "/v1/keys", &[], Some(taraspace)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let (status, made) = call(&app, Some(&manager), "POST", "/v1/gateway/keys", &[], Some(new)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, listed) = call(&app, Some(&manager), "GET", "/v1/keys", &[], None).await;
+    assert_eq!(listed["keys"].as_array().unwrap().len(), 1, "it sees only what it made");
+    // It cannot revoke a key it did not make.
+    let other = format!("/v1/keys/{}", gateway.id);
+    assert_eq!(call(&app, Some(&manager), "DELETE", &other, &[], None).await.0, StatusCode::NOT_FOUND);
+
+    // Revoking the manager revokes what it made.
+    let manager_id: Uuid = sqlx::query_scalar("SELECT id FROM core.api_key WHERE account_id = $1 AND name = 'm'")
+        .bind(owner)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    tara_auth::revoke_key(&auth, owner, manager_id).await.unwrap();
+    let child = made["key"].as_str().unwrap();
+    assert_eq!(call(&app, Some(child), "GET", "/v1/keys", &[], None).await.0, StatusCode::UNAUTHORIZED);
 }

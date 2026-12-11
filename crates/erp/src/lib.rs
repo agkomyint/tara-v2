@@ -13,13 +13,13 @@ mod tools;
 
 use std::{net::IpAddr, str::FromStr, time::Duration};
 
-pub use tools::Spec;
 use serde_json::{Value, json};
 use sqlx::{
     Row,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tara_db::{Error, Result, StatusCode, bad};
+pub use tools::Spec;
 use uuid::Uuid;
 
 #[derive(Clone, Default)]
@@ -50,16 +50,7 @@ fn public(ip: IpAddr) -> bool {
     }
 }
 
-const PRIVATE_ENDINGS: [&str; 8] = [
-    ".local",
-    ".internal",
-    ".localhost",
-    ".lan",
-    ".home",
-    ".corp",
-    ".test",
-    ".invalid",
-];
+const PRIVATE_ENDINGS: [&str; 8] = [".local", ".internal", ".localhost", ".lan", ".home", ".corp", ".test", ".invalid"];
 
 pub(crate) fn check_name(field: &str, text: &str) -> Result<String> {
     let text = text.trim();
@@ -121,8 +112,7 @@ async fn pool_for(db_url: &str) -> Result<sqlx::PgPool> {
         .max_connections(1)
         .min_connections(0)
         .acquire_timeout(Duration::from_secs(5))
-        .idle_timeout(Some(Duration::from_secs(30))
-        )
+        .idle_timeout(Some(Duration::from_secs(30)))
         .connect_with(opts)
         .await
         .map_err(|_| Error(StatusCode::BAD_GATEWAY, "The ERP database refused the connection".into()))?;
@@ -336,17 +326,30 @@ impl Erp {
         }
         let (pool, _) = self.pool(&args).await?;
         // Tables may not exist yet: report not-initialized instead of failing.
-        let tables: i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.tables WHERE table_name IN ('erp_customer','erp_item','erp_sale','erp_po')")
-            .fetch_one(&pool)
-            .await
-            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+        let tables: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM information_schema.tables WHERE table_name IN ('erp_customer','erp_item','erp_sale','erp_po')")
+                .fetch_one(&pool)
+                .await
+                .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         if tables < 4 {
             return Ok(json!({"initialized": false}));
         }
-        let customers: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_customer").fetch_one(&pool).await.map_err(|e| bad(&short(e)))?;
-        let items: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_item").fetch_one(&pool).await.map_err(|e| bad(&short(e)))?;
-        let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_sale").fetch_one(&pool).await.map_err(|e| bad(&short(e)))?;
-        let open_pos: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_po WHERE status = 'open'").fetch_one(&pool).await.map_err(|e| bad(&short(e)))?;
+        let customers: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_customer")
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| bad(&short(e)))?;
+        let items: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_item")
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| bad(&short(e)))?;
+        let sales: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_sale")
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| bad(&short(e)))?;
+        let open_pos: i64 = sqlx::query_scalar("SELECT count(*) FROM erp_po WHERE status = 'open'")
+            .fetch_one(&pool)
+            .await
+            .map_err(|e| bad(&short(e)))?;
         Ok(json!({"initialized": true, "customers": customers, "items": items, "sales": sales, "openPos": open_pos}))
     }
 
@@ -375,7 +378,10 @@ impl Erp {
             .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         let _ = price.ok_or_else(|| bad("Unknown sku: add it to inventory first"))?;
         // Check stock, then decrement and record the sale atomically.
-        let mut tx = pool.begin().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         let qty_now: Option<i32> = sqlx::query_scalar("SELECT qty FROM erp_item WHERE sku = $1 FOR UPDATE")
             .bind(&sku)
             .fetch_optional(&mut *tx)
@@ -408,7 +414,9 @@ impl Erp {
             .execute(&mut *tx)
             .await
             .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
-        tx.commit().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+        tx.commit()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         Ok(json!({"id": id.to_string()}))
     }
 
@@ -471,11 +479,7 @@ impl Erp {
             .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         let items: Vec<Value> = rows
             .iter()
-            .filter(|r| {
-                q.is_empty()
-                    || r.get::<String, _>("sku").to_lowercase().contains(&q)
-                    || r.get::<String, _>("name").to_lowercase().contains(&q)
-            })
+            .filter(|r| q.is_empty() || r.get::<String, _>("sku").to_lowercase().contains(&q) || r.get::<String, _>("name").to_lowercase().contains(&q))
             .map(|r| {
                 json!({"sku": r.get::<String, _>("sku"), "name": r.get::<String, _>("name"),
                        "qty": r.get::<i32, _>("qty"), "priceCents": r.get::<i32, _>("price_cents")})
@@ -498,7 +502,10 @@ impl Erp {
         if !claim(&pool, once).await? {
             return Ok(json!({"ok": true, "duplicate": true}));
         }
-        let mut tx = pool.begin().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+        let mut tx = pool
+            .begin()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         let have: Option<i32> = sqlx::query_scalar("SELECT qty FROM erp_item WHERE sku = $1 FOR UPDATE")
             .bind(&sku)
             .fetch_optional(&mut *tx)
@@ -522,7 +529,9 @@ impl Erp {
             .execute(&mut *tx)
             .await
             .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
-        tx.commit().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
+        tx.commit()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("ERP database refused: {}", short(e))))?;
         Ok(json!({"sku": sku, "qty": have + delta}))
     }
 
@@ -579,7 +588,11 @@ impl Erp {
         if is_sqlite(args["db"].as_str().unwrap_or_default()) {
             return lite::po_create(args, once).await;
         }
-        let supplier: Uuid = args["supplierId"].as_str().unwrap_or_default().parse().map_err(|_| bad("supplierId is a uuid"))?;
+        let supplier: Uuid = args["supplierId"]
+            .as_str()
+            .unwrap_or_default()
+            .parse()
+            .map_err(|_| bad("supplierId is a uuid"))?;
         let total = args["totalCents"].as_i64().unwrap_or(0);
         if !(0..=1_000_000_000).contains(&total) {
             return Err(bad("totalCents is 0 to 1000000000"));

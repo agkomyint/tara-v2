@@ -11,7 +11,13 @@ use sqlx::{PgPool, Row};
 use tara_db::{Error, Result, StatusCode, bad};
 use uuid::Uuid;
 
-use crate::{GATEWAY_PREFIX, KEY_PREFIX, KIND_GATEWAY, KIND_INTERNAL, KIND_TARASPACE, TARASPACE_PREFIX, User, Via, unauthorized};
+use crate::{
+    ALL_GATEWAY_SCOPES, ALL_ORBIT_SCOPES, APPS_SCOPE_PREFIX, GATEWAY_PREFIX, KEY_PREFIX, KIND_GATEWAY, KIND_INTERNAL, KIND_TARASPACE, TARASPACE_PREFIX, User,
+    Via, unauthorized,
+};
+
+/// The name of the hidden built-in key. No key a person makes may take it.
+pub const BUILTIN_NAME: &str = "Taraspace (built in)";
 
 const MAX_KEYS: i64 = 50;
 const MAX_TARASPACE_KEYS: i64 = 5;
@@ -30,6 +36,15 @@ struct Entries {
     good: HashMap<String, (User, String, Vec<String>, Instant)>,
     bad: HashMap<String, Instant>,
     misses: Vec<Instant>,
+}
+
+/// The id of the live key behind `secret`.
+pub(crate) async fn key_id(db: &PgPool, secret: &str) -> Result<Uuid> {
+    sqlx::query_scalar("SELECT id FROM core.api_key WHERE token_hash = $1 AND revoked_at IS NULL")
+        .bind(hash(secret))
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "This key was revoked".into()))
 }
 
 fn hash(secret: &str) -> String {
@@ -71,7 +86,7 @@ impl Cache {
             }
         }
         let row = sqlx::query(
-            "SELECT a.id, a.role, k.kind, k.scopes, k.expires_at FROM core.account a JOIN core.api_key k ON k.account_id = a.id
+            "SELECT a.id, a.role, k.kind, k.name, k.scopes, k.expires_at FROM core.account a JOIN core.api_key k ON k.account_id = a.id
              WHERE k.token_hash = $1 AND k.revoked_at IS NULL AND a.active AND (k.expires_at IS NULL OR k.expires_at > now())",
         )
         .bind(&key)
@@ -96,7 +111,11 @@ impl Cache {
         if entries.good.len() >= CACHE_MAX {
             entries.good.clear();
         }
-        let kind: String = row.get("kind");
+        let mut kind: String = row.get("kind");
+        // The built-in key as older code writes it (`taraspace`) is still the service-only internal key.
+        if kind == KIND_TARASPACE && row.get::<String, _>("name") == BUILTIN_NAME {
+            kind = KIND_INTERNAL.into();
+        }
         let scopes: Vec<String> = row.get::<Option<Vec<String>>, _>("scopes").unwrap_or_default();
         // Touch last use in the background; a slow update never blocks auth.
         let touch = key.clone();
@@ -142,21 +161,26 @@ pub struct NewApiKey {
     pub scopes: Vec<String>,
 }
 
-fn clean_scopes(scopes: &[String]) -> Vec<String> {
-    let mut out: Vec<String> = scopes
-        .iter()
-        .map(|s| s.trim().to_lowercase())
-        .filter(|s| {
-            !s.is_empty()
-                && s.len() <= 64
-                && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-')
-                && (s.starts_with("gateway.") || s.starts_with("orbits."))
-        })
-        .collect();
+/// Every scope must be one Tara knows; a typo is refused rather than dropped, because no scopes means full access.
+fn clean_scopes(scopes: &[String]) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    for scope in scopes {
+        let scope = scope.trim().to_lowercase();
+        let app = scope.strip_prefix(APPS_SCOPE_PREFIX);
+        let known = ALL_GATEWAY_SCOPES.contains(&scope.as_str())
+            || ALL_ORBIT_SCOPES.contains(&scope.as_str())
+            || app.is_some_and(|app| !app.is_empty() && app.len() <= 32 && app.chars().all(|c| c.is_ascii_lowercase() || c == '-'));
+        if !known {
+            return Err(bad(&format!("Unknown scope: {}", scope.chars().take(64).collect::<String>())));
+        }
+        out.push(scope);
+    }
     out.sort();
     out.dedup();
-    out.truncate(32);
-    out
+    if out.len() > 64 {
+        return Err(bad("A key holds at most 64 scopes"));
+    }
+    Ok(out)
 }
 
 pub async fn add_key(auth: &crate::Auth, account: Uuid, name: &str, kind: &str) -> Result<NewApiKey> {
@@ -176,17 +200,68 @@ pub async fn add_scoped_key(
     if name.is_empty() || name.chars().count() > 100 {
         return Err(bad("Give the key a name of 1 to 100 characters"));
     }
+    if name.eq_ignore_ascii_case(BUILTIN_NAME) {
+        return Err(bad("That name is kept for Taraspace's own key"));
+    }
     // v2 names with old aliases for one release.
     let kind = match kind {
         "models" => KIND_GATEWAY,
         "platform" => KIND_TARASPACE,
-        "taraspace" if name != "Taraspace (built in)" => KIND_TARASPACE,
         k if k == KIND_GATEWAY || k == KIND_TARASPACE => k,
         _ => return Err(bad("kind is gateway or taraspace")),
     };
-    let scopes = clean_scopes(scopes);
-    if kind == KIND_TARASPACE && !scopes.is_empty() {
-        return Err(bad("Taraspace keys hold full control; scopes are for Gateway keys"));
+    let scopes = if kind == KIND_TARASPACE {
+        // A Taraspace key reaches everything already; its only scope lets it hand out Gateway keys.
+        let mut out: Vec<String> = scopes.iter().map(|s| s.trim().to_lowercase()).collect();
+        out.dedup();
+        if out.iter().any(|s| s != crate::SCOPE_KEYS_GATEWAY) {
+            return Err(bad("A Taraspace key holds only the taraspace.keys.gateway scope"));
+        }
+        out
+    } else {
+        clean_scopes(scopes)?
+    };
+    if created_by.is_some() && kind != KIND_GATEWAY {
+        return Err(bad("A key may make Gateway keys only"));
+    }
+    let mut expires_at = expires_at;
+    if let Some(parent) = created_by {
+        // A key made by a key never outlives it.
+        let limit: Option<Option<String>> =
+            sqlx::query_scalar("SELECT expires_at::text FROM core.api_key WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL")
+                .bind(parent)
+                .bind(account)
+                .fetch_optional(&auth.db)
+                .await?;
+        let Some(limit) = limit else {
+            return Err(Error(StatusCode::UNAUTHORIZED, "This key was revoked".into()));
+        };
+        if let Some(limit) = limit {
+            match &expires_at {
+                None => expires_at = Some(limit),
+                Some(at) => {
+                    let within: Option<bool> = sqlx::query_scalar("SELECT $1::text::timestamptz <= $2::timestamptz")
+                        .bind(at)
+                        .bind(&limit)
+                        .fetch_one(&auth.db)
+                        .await
+                        .map_err(|_| bad("expires_at must be a date and time with an offset, like 2027-01-31T00:00:00Z"))?;
+                    if within != Some(true) {
+                        return Err(bad("A key cannot make a key that outlives it"));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(at) = &expires_at {
+        let future: Option<bool> = sqlx::query_scalar("SELECT $1::text::timestamptz > now() + interval '1 minute'")
+            .bind(at)
+            .fetch_one(&auth.db)
+            .await
+            .map_err(|_| bad("expires_at must be a date and time with an offset, like 2027-01-31T00:00:00Z"))?;
+        if future != Some(true) {
+            return Err(bad("expires_at must be in the future"));
+        }
     }
     let mut tx = auth.db.begin().await?;
     // Lock the account so parallel requests cannot pass the limit together.
@@ -194,12 +269,10 @@ pub async fn add_scoped_key(
         .bind(account)
         .execute(&mut *tx)
         .await?;
-    let held: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('gateway','models')",
-    )
-    .bind(account)
-    .fetch_one(&mut *tx)
-    .await?;
+    let held: i64 = sqlx::query_scalar("SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('gateway','models')")
+        .bind(account)
+        .fetch_one(&mut *tx)
+        .await?;
     let held_control: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('taraspace','platform') AND name <> 'Taraspace (built in)'",
     )
@@ -239,28 +312,19 @@ pub async fn add_scoped_key(
     })
 }
 
-/// Every account gets one `Default` gateway key on first use. Revoking it never signs the person out.
-pub async fn ensure_default_gateway_key(auth: &crate::Auth, account: Uuid) -> Result<()> {
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND kind IN ('gateway','models'))",
-    )
-    .bind(account)
-    .fetch_one(&auth.db)
-    .await?;
-    if exists {
-        return Ok(());
-    }
-    let _ = add_scoped_key(auth, account, "Default", KIND_GATEWAY, &[], None, None).await;
-    Ok(())
+pub async fn list_keys(auth: &crate::Auth, account: Uuid) -> Result<Vec<ApiKey>> {
+    list_keys_made_by(auth, account, None).await
 }
 
-pub async fn list_keys(auth: &crate::Auth, account: Uuid) -> Result<Vec<ApiKey>> {
-    let _ = ensure_default_gateway_key(auth, account).await;
+/// With `made_by`, only the keys that key made.
+pub async fn list_keys_made_by(auth: &crate::Auth, account: Uuid, made_by: Option<Uuid>) -> Result<Vec<ApiKey>> {
     let rows = sqlx::query(
         "SELECT id, name, prefix, kind, COALESCE(scopes,'{}') AS scopes, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at
-         FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL ORDER BY (kind IN ('internal','taraspace') AND name = 'Taraspace (built in)') DESC, api_key.created_at DESC",
+         FROM core.api_key WHERE account_id = $1 AND revoked_at IS NULL AND ($2::uuid IS NULL OR created_by_key = $2)
+         ORDER BY (kind IN ('internal','taraspace') AND name = 'Taraspace (built in)') DESC, api_key.created_at DESC",
     )
     .bind(account)
+    .bind(made_by)
     .fetch_all(&auth.db)
     .await?;
     Ok(rows
@@ -285,12 +349,29 @@ pub async fn list_keys(auth: &crate::Auth, account: Uuid) -> Result<Vec<ApiKey>>
 
 /// Revoked keys are kept, so old request records still point at something.
 pub async fn revoke_key(auth: &crate::Auth, account: Uuid, id: Uuid) -> Result<()> {
-    let revoked = sqlx::query("UPDATE core.api_key SET revoked_at = now() WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL AND kind NOT IN ('internal') AND NOT (kind = 'taraspace' AND name = 'Taraspace (built in)')")
-        .bind(id)
-        .bind(account)
-        .execute(&auth.db)
-        .await?
-        .rows_affected();
+    revoke_key_made_by(auth, account, id, None).await
+}
+
+/// With `made_by`, only a key that key made. Revoking a key also revokes every key it made, so a leaked key's
+/// children die with it.
+pub async fn revoke_key_made_by(auth: &crate::Auth, account: Uuid, id: Uuid, made_by: Option<Uuid>) -> Result<()> {
+    let revoked = sqlx::query(
+        "WITH gone AS (
+           UPDATE core.api_key SET revoked_at = now()
+           WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL AND kind NOT IN ('internal')
+             AND NOT (kind = 'taraspace' AND name = 'Taraspace (built in)') AND ($3::uuid IS NULL OR created_by_key = $3)
+           RETURNING id)
+         , children AS (
+           UPDATE core.api_key SET revoked_at = now()
+           WHERE created_by_key IN (SELECT id FROM gone) AND account_id = $2 AND revoked_at IS NULL)
+         SELECT count(*) FROM gone",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(made_by)
+    .fetch_one(&auth.db)
+    .await
+    .map(|row| row.get::<i64, _>(0) as u64)?;
     if revoked == 0 {
         return Err(Error(StatusCode::NOT_FOUND, "No such key".into()));
     }

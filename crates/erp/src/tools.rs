@@ -15,14 +15,7 @@ pub struct Spec {
     pub ask_first: bool,
 }
 
-fn spec(
-    name: &'static str,
-    action: &'static str,
-    description: &'static str,
-    properties: Value,
-    required: &[&str],
-    ask_first: bool,
-) -> Spec {
+fn spec(name: &'static str, action: &'static str, description: &'static str, properties: Value, required: &[&str], ask_first: bool) -> Spec {
     Spec {
         name,
         action,
@@ -66,14 +59,7 @@ impl Erp {
                 &["db", "customer", "sku", "qty", "totalCents"],
                 true,
             ),
-            spec(
-                "sale_list",
-                "sale_list",
-                "Newest 100 sales.",
-                json!({"db": db.clone()}),
-                &["db"],
-                false,
-            ),
+            spec("sale_list", "sale_list", "Newest 100 sales.", json!({"db": db.clone()}), &["db"], false),
             spec(
                 "inventory_upsert",
                 "inventory_upsert",

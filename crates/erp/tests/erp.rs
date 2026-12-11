@@ -16,23 +16,17 @@ async fn sqlite_mini_erp_flows() {
     )
     .await
     .unwrap();
-    erp.inventory_move(
-        args(serde_json::json!({"db": db, "sku": "SKU-1", "delta": 5, "reason": "restock"})),
-        "t3",
-    )
-    .await
-    .unwrap();
+    erp.inventory_move(args(serde_json::json!({"db": db, "sku": "SKU-1", "delta": 5, "reason": "restock"})), "t3")
+        .await
+        .unwrap();
     let list = erp.inventory_list(args(serde_json::json!({"db": db, "query": "wid"}))).await.unwrap();
     assert_eq!(list["items"][0]["qty"], 15);
     erp.supplier_upsert(args(serde_json::json!({"db": db, "name": "Acme"})), "t4").await.unwrap();
     let sups = erp.supplier_list(args(serde_json::json!({"db": db}))).await.unwrap();
     let sid = sups["suppliers"][0]["id"].as_str().unwrap().to_owned();
-    erp.po_create(
-        args(serde_json::json!({"db": db, "supplierId": sid, "totalCents": 1000})),
-        "t5",
-    )
-    .await
-    .unwrap();
+    erp.po_create(args(serde_json::json!({"db": db, "supplierId": sid, "totalCents": 1000})), "t5")
+        .await
+        .unwrap();
     let id = erp
         .sale_record(
             args(serde_json::json!({"db": db, "customer": "Aye", "sku": "SKU-1", "qty": 3, "totalCents": 1500})),

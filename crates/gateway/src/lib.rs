@@ -348,10 +348,7 @@ pub fn router(gateway: Arc<Gateway>) -> Router {
         .route("/gateway/v1/images", post(images))
         .route("/gateway/v1/audio/speech", post(speak))
         .route("/gateway/v1/search", get(web_search));
-    openai
-        .merge(distinct)
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
-        .with_state(gateway)
+    openai.merge(distinct).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)).with_state(gateway)
 }
 
 /// The thinking levels every one of a model's routes takes, in the first route's order.

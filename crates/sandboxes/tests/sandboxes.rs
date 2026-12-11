@@ -244,7 +244,13 @@ async fn a_sandbox_needs_credit_and_each_person_runs_two_at_most() {
     let Some((db, sandboxes, auth, _)) = setup().await else { return };
     let app = router(sandboxes);
     let (owner, token) = sign_in(&db).await;
-    let key = add_key(&auth, owner, "k", "gateway").await.unwrap().key;
+    // Sandboxes spend credit: a Gateway key reaches them only when `orbits.sandboxes` is named on it.
+    let unscoped = add_key(&auth, owner, "plain", "gateway").await.unwrap().key;
+    assert_eq!(request(&app, Some(&unscoped), "GET", "/v1/sandboxes", None).await.0, StatusCode::FORBIDDEN);
+    let key = tara_auth::add_scoped_key(&auth, owner, "k", "gateway", &["orbits.sandboxes".into()], None, None)
+        .await
+        .unwrap()
+        .key;
     let start = |seconds: i64| Some(json!({"timeout_seconds": seconds}));
 
     // There is no free credit: with none, a session and a key are both refused.

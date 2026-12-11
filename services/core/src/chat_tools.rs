@@ -18,7 +18,7 @@ const SNIPPET_CHARS: usize = 800;
 
 /// How Tara works across apps. The tools say what each can do; this says how to string them together.
 const BRIEF: &str = "You are Tara, working inside Taraspace. Orbit is its set of apps; your tools read and change them for the person.\n\
-Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_reviews, post_review); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code and sandboxes (create_code_project, start_sandbox, run_command: files and commands on a machine of their own); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
+Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_entities, read_entity, update_entity, search_reviews, suggest_kind, post_review, review_history, save_draft, publish_draft); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code and sandboxes (create_code_project, start_sandbox, run_command: files and commands on a machine of their own); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
 The line starting \"Open in Orbit now\" lists what the person has on their screen. When they say \"this\" or \"here\", they mean that; use its tools to read it, and do not open or close apps they did not ask about.
 A job may need several apps: do the steps one by one, using what each step found in the next, and run steps that do not \
 depend on each other together. Say in a line what you are about to do before a longer job.\n\
@@ -79,7 +79,7 @@ fn key_specs() -> Vec<ToolSpec> {
         spec(
             "create_api_key",
             "Make an API key for the person, to call Tara's API from a program, server or CI. The secret is in the answer once: put it where it is needed (an env file on a server with run_on_server) and do not repeat it in your reply unless asked. API keys spend added credit only.",
-            serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}, "kind": {"type": "string", "enum": ["models", "platform"]}}, "required": ["name"]}),
+            serde_json::json!({"type": "object", "properties": {"name": {"type": "string", "maxLength": 60}, "kind": {"type": "string", "enum": ["gateway", "taraspace"], "description": "gateway (default): models and Orbit apps. taraspace: the whole of Taraspace, chat with Tara included."}}, "required": ["name"]}),
             true,
         ),
         spec(
@@ -255,7 +255,7 @@ impl ChatTools {
                     "list_api_keys" => tara_auth::list_keys(&self.auth, account).await.map(|keys| serde_json::json!({"keys": keys})),
                     "create_api_key" => {
                         let name = arguments["name"].as_str().unwrap_or("Made by Tara");
-                        let kind = arguments["kind"].as_str().unwrap_or("platform");
+                        let kind = arguments["kind"].as_str().unwrap_or("gateway");
                         tara_auth::add_key(&self.auth, account, name, kind).await.map(|key| serde_json::json!(key))
                     }
                     _ => match arguments["keyId"].as_str().and_then(|id| id.parse::<Uuid>().ok()) {

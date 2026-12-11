@@ -44,7 +44,18 @@ impl Orbit {
         code: tara_code::Code,
         erp: tara_erp::Erp,
     ) -> Self {
-        Self { db, auth, storage, calendar, reviews, gather, leaderboard, messages, code, erp }
+        Self {
+            db,
+            auth,
+            storage,
+            calendar,
+            reviews,
+            gather,
+            leaderboard,
+            messages,
+            code,
+            erp,
+        }
     }
 }
 
@@ -60,7 +71,13 @@ const NATIVES: &[(&str, &str, &str, &str, &str)] = &[
     ("leaderboard", "Leaderboard", "Who does the most, and your own place", "people", "orbits"),
     ("gather", "Gather", "Meet someone now, or open rooms", "people", "orbits"),
     ("code", "Code", "Projects Tara builds on their own machines", "cloud", "orbits"),
-    ("erp", "ERP", "Small-business ERP on your own database: sales, inventory, suppliers", "cloud", "orbits"),
+    (
+        "erp",
+        "ERP",
+        "Small-business ERP on your own database: sales, inventory, suppliers",
+        "cloud",
+        "orbits",
+    ),
     ("spaces", "Spaces", "Places to hold things and share them", "people", "native"),
     ("models", "Models", "Playground: try models, prices and usage", "tara", "native"),
 ];
@@ -91,13 +108,11 @@ pub fn router(orbit: Orbit) -> Router {
 }
 
 async fn manifest(State(o): State<Orbit>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = o.auth.gateway_caller(&headers).await?;
-    let items = sqlx::query(
-        "SELECT id, kind, provider, config FROM core.orbit_item WHERE account_id = $1 AND revoked_at IS NULL",
-    )
-    .bind(user.id)
-    .fetch_all(&o.db)
-    .await?;
+    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_MANIFEST)).await?;
+    let items = sqlx::query("SELECT id, kind, provider, config FROM core.orbit_item WHERE account_id = $1 AND revoked_at IS NULL")
+        .bind(user.id)
+        .fetch_all(&o.db)
+        .await?;
     let mut apps: Vec<Value> = NATIVES
         .iter()
         .map(|(id, name, note, group, api)| json!({"id": id, "name": name, "note": note, "group": group, "kind": "native", "api": api}))
@@ -108,7 +123,9 @@ async fn manifest(State(o): State<Orbit>, headers: HeaderMap) -> Result<Json<Val
         let provider: Option<String> = row.get("provider");
         let config: Value = row.get("config");
         let name = config.get("name").and_then(Value::as_str).unwrap_or("Saved");
-        apps.push(json!({"id": id.to_string(), "name": name, "note": provider.clone().unwrap_or(kind.clone()), "group": "more", "kind": kind, "provider": provider}));
+        apps.push(
+            json!({"id": id.to_string(), "name": name, "note": provider.clone().unwrap_or(kind.clone()), "group": "more", "kind": kind, "provider": provider}),
+        );
     }
     Ok(Json(json!({"apps": apps})))
 }
@@ -129,7 +146,10 @@ async fn list_desks(State(o): State<Orbit>, headers: HeaderMap) -> Result<Json<V
         .await?;
     let desks: Vec<Desk> = rows
         .iter()
-        .map(|r| Desk { name: r.get("name"), view: r.get("view") })
+        .map(|r| Desk {
+            name: r.get("name"),
+            view: r.get("view"),
+        })
         .collect();
     Ok(Json(json!({"desks": desks})))
 }
@@ -160,11 +180,12 @@ async fn save_desk(State(o): State<Orbit>, headers: HeaderMap, Json(input): Json
 }
 
 async fn list_items(State(o): State<Orbit>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = o.auth.gateway_caller(&headers).await?;
-    let rows = sqlx::query("SELECT id, kind, provider, config, scopes FROM core.orbit_item WHERE account_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC")
-        .bind(user.id)
-        .fetch_all(&o.db)
-        .await?;
+    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_ITEMS_READ)).await?;
+    let rows =
+        sqlx::query("SELECT id, kind, provider, config, scopes FROM core.orbit_item WHERE account_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC")
+            .bind(user.id)
+            .fetch_all(&o.db)
+            .await?;
     let items: Vec<Value> = rows
         .iter()
         .map(|r| {
@@ -201,7 +222,8 @@ async fn save_item(State(o): State<Orbit>, headers: HeaderMap, Json(mut input): 
     if let Some(name) = input.name {
         let name = name.trim();
         if !name.is_empty()
-        && let Some(obj) = input.config.as_object_mut() {
+            && let Some(obj) = input.config.as_object_mut()
+        {
             obj.insert("name".into(), json!(name));
         }
     }
@@ -220,7 +242,7 @@ async fn save_item(State(o): State<Orbit>, headers: HeaderMap, Json(mut input): 
 }
 
 async fn list_workflows(State(o): State<Orbit>, headers: HeaderMap) -> Result<Json<Value>> {
-    let user = o.auth.gateway_caller(&headers).await?;
+    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_WORKFLOWS_READ)).await?;
     let rows = sqlx::query("SELECT id, name, steps FROM core.orbit_workflow WHERE account_id = $1 ORDER BY updated_at DESC")
         .bind(user.id)
         .fetch_all(&o.db)
@@ -275,7 +297,9 @@ async fn run_workflow(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path
         .ok_or_else(|| tara_db::Error(tara_db::StatusCode::NOT_FOUND, "No such workflow".into()))?;
     let name: String = row.get("name");
     let steps: Value = row.get("steps");
-    Ok(Json(json!({"ok": true, "name": name, "queued": steps.as_array().map(|s| s.len()).unwrap_or(0), "note": "v1 validates; execution via chat worker lands next"})))
+    Ok(Json(
+        json!({"ok": true, "name": name, "queued": steps.as_array().map(|s| s.len()).unwrap_or(0), "note": "v1 validates; execution via chat worker lands next"}),
+    ))
 }
 
 // ---------- notes: read and write your notes with a Gateway key ----------
@@ -342,7 +366,12 @@ async fn update_note(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<
     let archived = notes
         .change(
             user.id,
-            tara_notes::Change { note_id: id, title: input.title, markdown: input.markdown, archived: input.archived },
+            tara_notes::Change {
+                note_id: id,
+                title: input.title,
+                markdown: input.markdown,
+                archived: input.archived,
+            },
         )
         .await?;
     Ok(Json(json!({"id": id.to_string(), "archived": archived})))
@@ -400,7 +429,12 @@ async fn serve_note_image(State(o): State<Orbit>, headers: HeaderMap, Query(q): 
     }
     let bytes = o.storage.get(&q.key).await?;
     let mime = image_kind(&bytes).map(|(_, mime)| mime).unwrap_or("application/octet-stream");
-    Ok((tara_db::StatusCode::OK, [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400")], bytes).into_response())
+    Ok((
+        tara_db::StatusCode::OK,
+        [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "private, max-age=86400")],
+        bytes,
+    )
+        .into_response())
 }
 
 // ---------- calendar: events and tasks ----------
@@ -408,11 +442,20 @@ async fn serve_note_image(State(o): State<Orbit>, headers: HeaderMap, Query(q): 
 fn calendar_routes() -> Router<Orbit> {
     Router::new()
         .route("/v1/orbits/calendar/events", get(calendar_feed).post(calendar_create).patch(calendar_change))
-        .route("/gateway/v1/orbits/calendar/events", get(calendar_feed).post(calendar_create).patch(calendar_change))
+        .route(
+            "/gateway/v1/orbits/calendar/events",
+            get(calendar_feed).post(calendar_create).patch(calendar_change),
+        )
         .route("/v1/orbits/calendar/events/{id}/answer", post(calendar_answer))
         .route("/gateway/v1/orbits/calendar/events/{id}/answer", post(calendar_answer))
-        .route("/v1/orbits/calendar/tasks", get(calendar_tasks).post(calendar_add_task).patch(calendar_update_task))
-        .route("/gateway/v1/orbits/calendar/tasks", get(calendar_tasks).post(calendar_add_task).patch(calendar_update_task))
+        .route(
+            "/v1/orbits/calendar/tasks",
+            get(calendar_tasks).post(calendar_add_task).patch(calendar_update_task),
+        )
+        .route(
+            "/gateway/v1/orbits/calendar/tasks",
+            get(calendar_tasks).post(calendar_add_task).patch(calendar_update_task),
+        )
 }
 
 #[derive(Deserialize)]
@@ -596,7 +639,10 @@ struct LeaderboardQuery {
 
 async fn leaderboard_read(State(o): State<Orbit>, headers: HeaderMap, Query(q): Query<LeaderboardQuery>) -> Result<Json<Value>> {
     let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_LEADERBOARD_READ)).await?;
-    let board = o.leaderboard.read(user.id, q.board.as_deref().unwrap_or("messages"), q.period.as_deref().unwrap_or("week")).await?;
+    let board = o
+        .leaderboard
+        .read(user.id, q.board.as_deref().unwrap_or("messages"), q.period.as_deref().unwrap_or("week"))
+        .await?;
     Ok(Json(json!({"board": board})))
 }
 
@@ -863,13 +909,13 @@ struct CodeQuery {
 }
 
 async fn code_list(State(o): State<Orbit>, headers: HeaderMap, Query(q): Query<CodeQuery>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_LIST)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_LIST).await?;
     let projects = o.code.list(user.id, q.archived == Some(1)).await?;
     Ok(Json(json!({"projects": projects})))
 }
 
 async fn code_get(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_READ)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_READ).await?;
     let project = o.code.get(user.id, id).await?;
     Ok(Json(json!({"project": project})))
 }
@@ -888,13 +934,19 @@ struct CodeCreate {
 }
 
 async fn code_create(State(o): State<Orbit>, headers: HeaderMap, Json(input): Json<CodeCreate>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_CREATE)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_CREATE).await?;
     let once = input.once.unwrap_or_else(|| Uuid::new_v4().to_string());
     let project = o
         .code
         .create(
             user.id,
-            tara_code::New { name: &input.name, size: &input.size, home: &input.home, repo: input.repo.as_deref(), branch: input.branch.as_deref() },
+            tara_code::New {
+                name: &input.name,
+                size: &input.size,
+                home: &input.home,
+                repo: input.repo.as_deref(),
+                branch: input.branch.as_deref(),
+            },
             &once,
         )
         .await?;
@@ -910,7 +962,7 @@ struct CodeOpen {
 }
 
 async fn code_open(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<CodeOpen>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_OPEN)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_OPEN).await?;
     let once = input.once.unwrap_or_else(|| Uuid::new_v4().to_string());
     let project = o.code.open(user.id, id, input.minutes, &once).await?;
     Ok(Json(json!({"project": project})))
@@ -923,13 +975,13 @@ struct CodeSave {
 }
 
 async fn code_save(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<CodeSave>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_WRITE)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_WRITE).await?;
     let project = o.code.save(user.id, id, input.message.as_deref()).await?;
     Ok(Json(json!({"project": project})))
 }
 
 async fn code_close(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<Uuid>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_CLOSE)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_CLOSE).await?;
     let project = o.code.close(user.id, id).await?;
     Ok(Json(json!({"project": project})))
 }
@@ -940,7 +992,7 @@ struct CodeArchive {
 }
 
 async fn code_archive(State(o): State<Orbit>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<CodeArchive>) -> Result<Json<Value>> {
-    let user = o.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_CODE_CLOSE)).await?;
+    let user = o.auth.gateway_paid(&headers, tara_auth::SCOPE_ORBITS_CODE_CLOSE).await?;
     let project = o.code.archive(user.id, id, input.archived).await?;
     Ok(Json(json!({"project": project})))
 }

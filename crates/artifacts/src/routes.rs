@@ -1,4 +1,4 @@
-//! The person's own artifacts. Sessions or `platform` keys; `models` keys are refused, and another person's
+//! The person's own artifacts. Sessions, Taraspace keys, or Gateway keys holding the `orbits.artifacts.*` scope (or none), and another person's
 //! artifact is reported as not there.
 use axum::{
     Json, Router,
@@ -35,7 +35,7 @@ struct ListQuery {
 }
 
 async fn list(State(app): State<App>, headers: HeaderMap, Query(query): Query<ListQuery>) -> Result<Json<Value>> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_ARTIFACTS_LIST)).await?;
     let artifacts = data::list(&app.db, user.id, query.archived == Some(1)).await?;
     Ok(Json(json!({ "artifacts": artifacts })))
 }
@@ -46,7 +46,7 @@ struct ReadQuery {
 }
 
 async fn read(State(app): State<App>, headers: HeaderMap, Path(id): Path<Uuid>, Query(query): Query<ReadQuery>) -> Result<Json<data::Artifact>> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_ARTIFACTS_READ)).await?;
     Ok(Json(data::read(&app.db, user.id, id, query.v).await?))
 }
 
@@ -58,7 +58,7 @@ struct Change {
 }
 
 async fn change(State(app): State<App>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Change>) -> Result<StatusCode> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_ARTIFACTS_UPDATE)).await?;
     if input.title.is_none() && input.archived.is_none() {
         return Err(bad("Nothing to change"));
     }
@@ -79,7 +79,7 @@ struct Revert {
 }
 
 async fn revert(State(app): State<App>, headers: HeaderMap, Path(id): Path<Uuid>, Json(input): Json<Revert>) -> Result<Json<data::Summary>> {
-    let user = app.auth.gateway_caller(&headers).await?;
+    let user = app.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_ORBITS_ARTIFACTS_REVERT)).await?;
     let saved = data::revert(&app.db, user.id, id, input.revert_to).await?;
     tracing::info!(artifact = %id, account = %user.id, version = saved.version, "artifact version restored");
     Ok(Json(saved))
