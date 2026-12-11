@@ -124,7 +124,7 @@ pub const APPS_SCOPE_PREFIX: &str = "orbits.apps.";
 /// Apps that spend credit: a Gateway key reaches them only when the scope is named on it.
 pub const PAID_APPS: &[&str] = &["servers", "code", "storage", "databases", "runners", "email"];
 /// Apps no API key ever reaches.
-pub const KEYLESS_APPS: &[&str] = &["secrets"];
+pub const KEYLESS_APPS: &[&str] = &["secrets", "distributor"];
 
 pub const ALL_ORBIT_SCOPES: &[&str] = &[
     SCOPE_ORBITS_MANIFEST,

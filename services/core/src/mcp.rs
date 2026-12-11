@@ -194,7 +194,7 @@ async fn call(apps: &Apps, user: Uuid, params: &Value) -> Result<Value, String> 
         return Ok(text("Tara is busy, try again shortly.".into(), true));
     };
     let once = format!("mcp:{}", Uuid::new_v4());
-    if matches!(kind, Kind::Servers | Kind::Platform) {
+    if matches!(kind, Kind::Servers | Kind::Platform | Kind::Distributor) {
         return Err("There is no such tool".into());
     }
     let result = apps.perform(kind, &HeaderMap::new(), user, action.tool, arguments, &once).await;

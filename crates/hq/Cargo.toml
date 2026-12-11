@@ -11,6 +11,7 @@ serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 tara-db.workspace = true
+tara-distributors.workspace = true
 tara-gather.workspace = true
 tara-wallet.workspace = true
 tracing.workspace = true

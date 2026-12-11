@@ -68,18 +68,32 @@ talk stays in Slack or Discord, and public conversations are in the [office](off
 
 ## Distributors
 
-At `taraspace.space/distributor`, built after HQ and accounts.
+**Built** (`crates/distributors`, `0041_distributors.sql`). A distributor is a member who resells Tara credit.
 
-- They sign in as usual. The page and its routes exist only for accounts with the distributor role.
-- They see their own customers, stock, vouchers and history, and nothing of anyone else's.
-- Staff approve applications, discounts and stock purchases in HQ.
+- They use the main site with their normal account: the Orbit app **Distributor** (`/v1/apps/distributor`,
+  signed-in session only; API keys, MCP and chat tools are refused). Any member applies there, and any member
+  redeems a voucher there.
+- An approved distributor buys **stock** at their discount (0 to 8%, `MAX_DISCOUNT_BPS`): they pay off-site (bank,
+  KBZPay, …) and name the method and reference; staff approve it in HQ once the money is seen, and only then is
+  the stock added. At most 5 purchases wait at once.
+- Stock is not credit. It becomes the receiver's paid credit only when it reaches someone: sent to a member by
+  handle (a listed profile), a voucher redeemed, or moved to the distributor's own balance (`use_stock`).
+- Vouchers are `TARA-XXXXX-XXXXX-XXXXX-XXXXX` (100 random bits). Only a hash is kept and the code is shown once.
+  A cancelled voucher gives its stock back. A wrong, used or cancelled code is a 404 to everyone.
+- They see their own purchases, vouchers, sends and customers (a customer shows as `@handle` only when listed),
+  and nothing of anyone else's. A paused distributor cannot buy, send or make vouchers; codes already given still work.
+- Staff (`distributors.manage`, needs a fresh passkey) approve or reject applications and purchases, and change a
+  discount or pause someone, in HQ's Distributors (`/hq/distributors`). Audit category `money`. Nobody but an owner
+  decides their own.
+- Gaps: no card payments; vouchers never expire; no chat tools, MCP or API keys; the web screen is the plain
+  actions screen; no CLI or desktop screen of its own (the CLI reaches the actions from the server).
 
 ## Money safety
 
 - Only `crates/wallet` writes balances. HQ calls it with an idempotency key and a written reason.
 - Distributor stock is a balance of its own, apart from the distributor's personal credit.
 - Carried from akmrouter: purchase request, then review; one approved purchase per payment reference;
-  discount 0 to 50%; voucher codes stored only as hashes.
+  discount 0 to 8%; voucher codes stored only as hashes.
 - Nobody approves their own request. Only an owner may add credit to their own account.
 - One grant is at most $100, and one person at most $500 in 24 hours (placeholders).
 - Later: a second person approves large grants, and an alert fires for large or unusual ones.
@@ -108,7 +122,7 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | Home, observability | akmrouter admin overview and observability |
 | Accounts, one account | akmrouter accounts, TaraSpace users |
 | Money: purchases, grants, vouchers | akmrouter purchases, TaraSpace economy |
-| Distributor approvals: applications, discounts, stock purchases | akmrouter applications |
+| Distributor approvals: applications, discounts, stock purchases | **done** (`/hq/distributors`, its own switch; audit category `money`) |
 | Models and routes, off switches | akmrouter models and settings. Routes on/off, priority and prices are **done** (Models, owners only) |
 | Usage: model requests, tokens and cost by day, model and person; paid credit added and spent by kind | **done** (`/hq/usage`, traffic; credit with the money log, names with accounts) |
 | Announcements to every member | **done** (`/hq/announcements`, its own switch; a bar above the chat on the main site, closed per browser; ended, never deleted; audit category `content`) |
@@ -125,7 +139,7 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | 2 | `apps/hq`, passkey sign-in, staff invites | A main-site token is refused; a removed person is signed out |
 | 3 | Accounts and "add paid credit" | API keys can be used; every grant has a ledger and an audit row |
 | 4 | Observability and alerts | Numbers survive a restart |
-| 5 | Distributors, at `/distributor` on the main site | A test shows one distributor cannot reach another's customers |
+| 5 | Distributors, the Distributor app on the main site | **done**: a test shows stock moves once and strangers see nothing |
 | 6 | Models and routes, support, announcements, Shop | When those features move |
 
 Online at `hq.taraspace.space` (beta server): `HQ_ORIGIN` in the GitHub `beta` environment turns it on, the
@@ -154,4 +168,3 @@ gets back in.
 
 - A private door (Cloudflare Access or Tailscale) in front of the passkey sign-in, later.
 - The grant limits, and when a second person must approve.
-- Whether distributors may recharge any account or only their own customers (proposed: only their own).

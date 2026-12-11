@@ -3460,6 +3460,7 @@ dependencies = [
  "tara-code",
  "tara-connectors",
  "tara-db",
+ "tara-distributors",
  "tara-erp",
  "tara-gateway",
  "tara-gather",
@@ -3495,6 +3496,20 @@ dependencies = [
  "sqlx",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-distributors"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tara-db",
+ "tara-wallet",
+ "tokio",
  "uuid",
 ]
 
@@ -3559,6 +3574,7 @@ dependencies = [
  "sha2 0.10.9",
  "sqlx",
  "tara-db",
+ "tara-distributors",
  "tara-gather",
  "tara-wallet",
  "tokio",

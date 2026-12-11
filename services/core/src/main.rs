@@ -204,6 +204,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
     platform.start();
@@ -273,6 +274,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 notes,
                 code,
                 erp,
+                distributors,
                 platform,
                 connectors,
                 secrets,

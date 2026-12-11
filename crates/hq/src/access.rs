@@ -31,10 +31,12 @@ pub enum Permission {
     Announce,
     /// Hide and restore what members posted (reviews, projects), and clear their reports.
     Moderate,
+    /// Approve distributors and their stock purchases, and change their discount.
+    Distributors,
 }
 
 impl Permission {
-    pub const GRANTABLE: [Permission; 9] = [
+    pub const GRANTABLE: [Permission; 10] = [
         Permission::SeeAccounts,
         Permission::DisableAccounts,
         Permission::AddCredit,
@@ -44,6 +46,7 @@ impl Permission {
         Permission::ManageStaff,
         Permission::Announce,
         Permission::Moderate,
+        Permission::Distributors,
     ];
 
     pub fn key(self) -> &'static str {
@@ -59,6 +62,7 @@ impl Permission {
             Permission::ManageStaff => "staff.manage",
             Permission::Announce => "announce",
             Permission::Moderate => "content.moderate",
+            Permission::Distributors => "distributors.manage",
         }
     }
 
@@ -81,12 +85,16 @@ impl Permission {
             Permission::ManageStaff => "Invite and remove staff",
             Permission::Announce => "Post announcements to every member",
             Permission::Moderate => "Hide and restore what members posted",
+            Permission::Distributors => "Approve distributors and their stock",
         }
     }
 
     /// Moves money or controls who gets in.
     pub fn sensitive(self) -> bool {
-        matches!(self, Permission::DisableAccounts | Permission::AddCredit | Permission::ManageStaff)
+        matches!(
+            self,
+            Permission::DisableAccounts | Permission::AddCredit | Permission::ManageStaff | Permission::Distributors
+        )
     }
 }
 

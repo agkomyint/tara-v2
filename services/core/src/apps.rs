@@ -192,6 +192,22 @@ const APPS: &[Manifest] = &[
         keywords: &["recommend", "recommendations", "similar", "search", "personalize", "vector"],
     },
     Manifest {
+        app: "distributor",
+        name: "Distributor",
+        description: "Resell Tara credit: apply, buy stock at a discount, send credit and make vouchers; anyone can redeem a voucher",
+        keywords: &[
+            "distributor",
+            "resell",
+            "reseller",
+            "voucher",
+            "redeem",
+            "stock",
+            "wholesale",
+            "credit",
+            "topup",
+        ],
+    },
+    Manifest {
         app: "erp",
         name: "ERP",
         description: "Small-business ERP on your own database: sales, inventory and suppliers",
@@ -215,6 +231,7 @@ pub(crate) enum Kind {
     Code,
     Secrets,
     Erp,
+    Distributor,
     Platform,
 }
 
@@ -240,7 +257,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 30] = [
+pub const SCREENS: [&str; 31] = [
     "models",
     "markets",
     "projects",
@@ -270,6 +287,7 @@ pub const SCREENS: [&str; 30] = [
     "runners",
     "email",
     "recs",
+    "distributor",
     "erp",
 ];
 
@@ -414,6 +432,8 @@ pub struct Services {
     /// What akmrouter sold, carried over raw: support, announcements, storage, databases, runners, email, recs.
     pub platform: Platform,
     pub erp: tara_erp::Erp,
+    /// Resellers of credit, and vouchers any member redeems.
+    pub distributors: tara_distributors::Distributors,
     /// The person's sign-ins to outside services (GitHub, Vercel), whose MCP servers Tara calls.
     pub connectors: tara_connectors::Connectors,
     /// The member's vault. Values go in only through its own routes, never an action.
@@ -495,6 +515,7 @@ impl Apps {
             "code" => (Kind::Code, actions!(services.code.specs())),
             "secrets" => (Kind::Secrets, actions!(services.secrets.specs())),
             "erp" => (Kind::Erp, actions!(services.erp.specs())),
+            "distributor" => (Kind::Distributor, actions!(services.distributors.specs())),
             app if tara_platform::actions::APPS.contains(&app) => (Kind::Platform, actions!(services.platform.specs(app))),
             _ => return Err(Error(StatusCode::NOT_FOUND, "There is no such app".into())),
         })
@@ -538,6 +559,7 @@ impl Apps {
             Kind::Code => services.code.run(user, tool, arguments, once).await,
             Kind::Secrets => services.secrets.run(user, tool, arguments).await,
             Kind::Erp => services.erp.run(user, tool, arguments, once).await,
+            Kind::Distributor => services.distributors.run(user, tool, arguments, once).await,
             Kind::Platform => services.platform.run(headers, tool, arguments, once).await,
         };
         // As in chat: that it ran and how it went, never what went in or came out.
@@ -612,6 +634,7 @@ mod tests {
                 "runners",
                 "email",
                 "recs",
+                "distributor",
                 "erp"
             ]
         );

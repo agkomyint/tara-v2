@@ -21,6 +21,7 @@ use crate::{
 
 mod accounts;
 mod announcements;
+mod distributors;
 mod gather;
 mod models;
 mod moderation;
@@ -75,6 +76,11 @@ pub const ROUTES: &[Access] = &[
     change("/hq/announcements/{id}/end", Permission::Announce),
     see("/hq/moderation", Permission::Moderate),
     change("/hq/moderation/{kind}/{id}/{action}", Permission::Moderate),
+    // Who is named needs accounts too; see `distributors`.
+    see("/hq/distributors", Permission::Distributors),
+    change("/hq/distributors/applications/{id}", Permission::Distributors),
+    change("/hq/distributors/purchases/{id}", Permission::Distributors),
+    change("/hq/distributors/{id}", Permission::Distributors),
     see("/hq/staff", Permission::ManageStaff),
     change("/hq/staff", Permission::ManageStaff),
     change("/hq/staff/remove", Permission::ManageStaff),
@@ -103,6 +109,10 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("POST", "/hq/announcements/{id}/end") => post(announcements::end),
         ("GET", "/hq/moderation") => get(moderation::list),
         ("POST", "/hq/moderation/{kind}/{id}/{action}") => post(moderation::act),
+        ("GET", "/hq/distributors") => get(distributors::list),
+        ("POST", "/hq/distributors/applications/{id}") => post(distributors::application),
+        ("POST", "/hq/distributors/purchases/{id}") => post(distributors::purchase),
+        ("POST", "/hq/distributors/{id}") => post(distributors::set),
         ("GET", "/hq/staff") => get(staff_list),
         ("POST", "/hq/staff") => post(staff_save),
         ("POST", "/hq/staff/remove") => post(staff_remove),

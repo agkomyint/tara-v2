@@ -1,8 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
+import { AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp";
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor";
 
 export type OrbitApp = {
   name: string;
@@ -54,11 +54,12 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   models: { name: "Models", note: "Playground: try models, prices and usage", icon: Bot, needsAccount: true, group: "tara" },
   connectors: { name: "Connectors", note: "Let Tara use your GitHub and Vercel", icon: Cable, needsAccount: true, group: "tara" },
   recs: { name: "Recommendations", note: "Similar items and picks for each user", icon: Sparkles, needsAccount: true, group: "tara" },
+  distributor: { name: "Distributor", note: "Sell Tara credit, and redeem a voucher", icon: HandCoins, needsAccount: true, group: "more" },
   erp: { name: "ERP", note: "Sales, inventory and suppliers on your own database", icon: Briefcase, needsAccount: true, group: "cloud" },
 };
 
 /** Apps drawn by the plain actions screen. */
-export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs"];
+export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs", "distributor"];
 
 export const APP_IDS = Object.keys(ORBIT_APPS) as AppId[];
 

@@ -606,3 +606,99 @@ async fn moderators_hide_restore_and_clear_reports_and_others_may_not() {
         .unwrap();
     assert_eq!(rows, 1);
 }
+
+#[tokio::test]
+async fn staff_approve_distributors_and_their_stock_and_others_may_not() {
+    let Some(t) = setup().await else { return };
+    let (member, _) = t.user().await;
+    let shop = tara_distributors::Distributors::new(t.db.clone());
+    shop.apply(member, "Corner shop", "@corner", "Phone top-ups in my town", "$500 a month")
+        .await
+        .unwrap();
+    let application: Uuid = sqlx::query_scalar("SELECT id FROM core.distributor_application WHERE account_id = $1")
+        .bind(member)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+
+    let owner = t.staff(true, &[]).await;
+    let support = t.staff(false, &[t.role("Support").await]).await;
+    let (status, _) = t.get(&support, "/hq/distributors").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let approve = json!({ "approve": true, "discount_bps": 500, "reason": "known reseller" });
+    let (status, _) = t.post(&support, &format!("/hq/distributors/applications/{application}"), approve.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Over the cap is refused, and nothing is decided.
+    let (status, _) = t
+        .post(
+            &owner,
+            &format!("/hq/distributors/applications/{application}"),
+            json!({ "approve": true, "discount_bps": 900, "reason": "known reseller" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = t.post(&owner, &format!("/hq/distributors/applications/{application}"), approve.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = t.post(&owner, &format!("/hq/distributors/applications/{application}"), approve).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let bought = shop.buy(member, 10_000, "KBZPay", "TX-1", "buy-1").await.unwrap();
+    assert_eq!(bought["price"], json!(9_500));
+    let purchase = bought["purchaseId"].as_str().unwrap().to_string();
+    let (status, _) = t
+        .post(
+            &support,
+            &format!("/hq/distributors/purchases/{purchase}"),
+            json!({ "approve": true, "reason": "payment seen" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = t
+        .post(
+            &owner,
+            &format!("/hq/distributors/purchases/{purchase}"),
+            json!({ "approve": true, "reason": "payment seen" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(tara_wallet::stock(&t.db, member).await.unwrap(), 10_000);
+    // Stock is not the distributor's balance.
+    assert_eq!(tara_wallet::balance(&t.db, member).await.unwrap().paid, 0);
+
+    // The same payment cannot pay twice.
+    let again = shop.buy(member, 5_000, "kbzpay", "tx-1", "buy-2").await.unwrap();
+    let (status, _) = t
+        .post(
+            &owner,
+            &format!("/hq/distributors/purchases/{}", again["purchaseId"].as_str().unwrap()),
+            json!({ "approve": true, "reason": "payment seen" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    // A paused distributor cannot move stock.
+    let (status, _) = t
+        .post(
+            &owner,
+            &format!("/hq/distributors/{member}"),
+            json!({ "active": false, "reason": "checking a complaint" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(shop.make_voucher(member, 1_000, "", "v-1").await.unwrap_err().0, StatusCode::FORBIDDEN);
+
+    let (status, seen) = t.get(&owner, "/hq/distributors").await;
+    assert_eq!(status, StatusCode::OK);
+    let row = seen["distributors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["account"] == json!(member))
+        .unwrap()
+        .clone();
+    assert_eq!(
+        (row["stock"].clone(), row["active"].clone(), row["discountBps"].clone()),
+        (json!(10_000), json!(false), json!(500))
+    );
+}

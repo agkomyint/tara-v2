@@ -31,7 +31,7 @@ export async function hq<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce" | "content.moderate";
+export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce" | "content.moderate" | "distributors.manage";
 
 export type Me = { id: string; email: string; owner: boolean; title: string; permissions: Permission[]; fresh: boolean };
 
@@ -130,4 +130,11 @@ export type Flagged = {
   updated: string;
   reports: number;
   reasons: string[];
+};
+
+export type DistributorBoard = {
+  maxDiscountBps: number;
+  applications: { id: string; account: string; email: string | null; name: string; contact: string; business: string; volume: string; status: string; note: string; created: string }[];
+  distributors: { account: string; email: string | null; name: string; discountBps: number; active: boolean; stock: number; bought: number; sent: number; redeemed: number; inVouchers: number; created: string }[];
+  purchases: { id: string; account: string; name: string; amount: number; price: number; discountBps: number; method: string; reference: string; status: string; note: string; created: string }[];
 };

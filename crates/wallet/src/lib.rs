@@ -314,3 +314,82 @@ pub async fn refund_stale(db: &PgPool) -> Result<usize> {
     }
     Ok(ids.len())
 }
+
+/// A distributor's stock: credit bought to resell, kept apart from their balance. Only `stock_add_in` and
+/// `stock_take_in` change it, each holding the wallet's lock.
+pub async fn stock(db: &PgPool, account: Uuid) -> Result<i64> {
+    Ok(sqlx::query_scalar("SELECT coalesce((SELECT stock FROM core.wallet WHERE account_id = $1), 0)")
+        .bind(account)
+        .fetch_one(db)
+        .await?)
+}
+
+/// Adds stock once per key, inside the caller's transaction. Returns false when this key had already been used.
+pub async fn stock_add_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, amount: i64, key: &str, kind: &str) -> Result<bool> {
+    check(amount)?;
+    lock(tx, account).await?;
+    let id = Uuid::new_v4();
+    let fresh = sqlx::query(
+        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, charged)
+         VALUES ($1, $2, $3, $4, 'granted', $5) ON CONFLICT (account_id, idempotency_key) DO NOTHING",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(key)
+    .bind(kind)
+    .bind(amount)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected()
+        == 1;
+    if fresh {
+        sqlx::query("UPDATE core.wallet SET stock = stock + $2 WHERE account_id = $1")
+            .bind(account)
+            .bind(amount)
+            .execute(&mut **tx)
+            .await?;
+        entry(tx, id, account, "stock", amount).await?;
+    }
+    Ok(fresh)
+}
+
+/// Takes stock at once, inside the caller's transaction, so what it went to is saved with it or not at all.
+/// Returns false when this key had already been used, and then takes nothing. Too little stock is a 402.
+pub async fn stock_take_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, amount: i64, key: &str, kind: &str) -> Result<bool> {
+    check(amount)?;
+    lock(tx, account).await?;
+    let have: i64 = sqlx::query_scalar("SELECT stock FROM core.wallet WHERE account_id = $1")
+        .bind(account)
+        .fetch_one(&mut **tx)
+        .await?;
+    let used: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.operation WHERE account_id = $1 AND idempotency_key = $2)")
+        .bind(account)
+        .bind(key)
+        .fetch_one(&mut **tx)
+        .await?;
+    if used {
+        return Ok(false);
+    }
+    if amount > have {
+        return Err(Error(StatusCode::PAYMENT_REQUIRED, "Not enough stock".into()));
+    }
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, charged)
+         VALUES ($1, $2, $3, $4, 'charged', $5)",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(key)
+    .bind(kind)
+    .bind(amount)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE core.wallet SET stock = stock - $2 WHERE account_id = $1")
+        .bind(account)
+        .bind(amount)
+        .execute(&mut **tx)
+        .await?;
+    entry(tx, id, account, "stock", -amount).await?;
+    Ok(true)
+}

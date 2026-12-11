@@ -65,6 +65,7 @@ fn app_on(db: PgPool) -> Router {
             |_| None,
         ),
         projects: tara_projects::Projects::without_looking(db.clone()),
+        distributors: tara_distributors::Distributors::new(db.clone()),
         platform: Platform::new(db, client, auth.clone(), gateway),
         erp: tara_erp::Erp::new(),
         live: Realtime::off(),
