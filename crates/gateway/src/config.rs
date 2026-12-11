@@ -54,7 +54,7 @@ impl Price {
 pub struct ProviderSpec {
     #[serde(default)]
     base_url: String,
-    /// `openai` (default), `bedrock`, `aws` (signed with a key pair), `searxng` or `exa`.
+    /// `openai` (default), `bedrock`, `google` (Gemini's own image API), `aws` (signed with a key pair), `searxng` or `exa`.
     #[serde(default)]
     api: String,
     /// A provider that cold-starts gets longer to send its first byte.
@@ -112,6 +112,8 @@ pub fn parse_routing(text: &str) -> Result<RoutingConfig, String> {
 pub enum Api {
     OpenAi,
     Bedrock,
+    /// Gemini's native API (`generateContent`). Images.
+    Google,
     /// An AWS service signed with a key pair. Speech.
     Aws,
     Searxng,
@@ -123,6 +125,7 @@ impl Api {
         match self {
             Api::OpenAi => kind == "chat",
             Api::Bedrock => matches!(kind, "chat" | "embedding" | "rerank" | "image"),
+            Api::Google => kind == "image",
             Api::Aws => kind == "speech",
             Api::Searxng | Api::Exa => kind == "search",
         }
@@ -151,6 +154,7 @@ fn api(id: &str, said: &str) -> Result<Api, String> {
         "" if id == bedrock::PROVIDER => Api::Bedrock,
         "" | "openai" => Api::OpenAi,
         "bedrock" => Api::Bedrock,
+        "google" => Api::Google,
         "aws" => Api::Aws,
         "searxng" => Api::Searxng,
         "exa" => Api::Exa,

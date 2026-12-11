@@ -1,4 +1,5 @@
-//! `POST /v1/images`: Stability's image tools on Bedrock, priced per image. Adapted from akmrouter.
+//! `POST /v1/images`: Stability's image tools on Bedrock and Gemini's image models, priced per image.
+//! Adapted from akmrouter.
 use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -11,6 +12,7 @@ use tara_db::{Error, Result, StatusCode, bad};
 
 use crate::{
     Gateway, bedrock,
+    config::Api,
     call::{self, answer, detached},
 };
 
@@ -70,6 +72,11 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
     detached(async move {
         let replies = meter
             .call(&table, "image", TIMEOUT, |client, route, provider| {
+                if provider.api == Api::Google {
+                    let url = format!("{}/models/{}:generateContent", google_base(&provider.base), route.upstream_model);
+                    let sent = google_request(&request).map_err(|message| bad(&message))?;
+                    return Ok(vec![client.post(url).header("x-goog-api-key", &provider.key).json(&sent)]);
+                }
                 let url = bedrock::invoke_url(&provider.base, &route.upstream_model);
                 Ok(vec![client.post(url).bearer_auth(&provider.key).json(&request)])
             })
@@ -79,12 +86,19 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
             Err(error) => return Err(meter.refund(error).await),
         };
         let reply = replies.first().and_then(call::Reply::json).unwrap_or_default();
-        let Some(image) = reply.pointer("/images/0").and_then(Value::as_str) else {
-            // Stability returns no image, and why, when its safety filter blocks the result.
+        let (found, mime) = match google_image(&reply) {
+            Some((data, mime)) => (Some(data), Some(mime)),
+            None => (reply.pointer("/images/0").and_then(Value::as_str).map(str::to_owned), None),
+        };
+        let format = mime.as_deref().map_or(format, |mime| mime.rsplit('/').next().unwrap_or("png").replace("jpeg", "jpg"));
+        let Some(image) = found.as_deref() else {
+            // The provider returns no image, and why, when its safety filter blocks the result.
             let why = reply
                 .get("finish_reasons")
                 .and_then(Value::as_array)
-                .and_then(|r| r.iter().find_map(Value::as_str));
+                .and_then(|r| r.iter().find_map(Value::as_str))
+                .or_else(|| reply.pointer("/candidates/0/finishReason").and_then(Value::as_str))
+                .or_else(|| reply.pointer("/promptFeedback/blockReason").and_then(Value::as_str));
             let message = format!("No image was made: {}. You were not charged.", why.unwrap_or("none was returned"));
             return Err(meter.refund(Error(StatusCode::UNPROCESSABLE_ENTITY, message)).await);
         };
@@ -96,4 +110,63 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
         Ok(answer(id, payload))
     })
     .await
+}
+
+/// The native address: a base left over from the OpenAI-compatible one (`…/v1beta/openai`) is cut back.
+fn google_base(base: &str) -> &str {
+    let base = base.trim_end_matches('/');
+    base.strip_suffix("/openai").unwrap_or(base)
+}
+
+/// What Gemini takes from the fields callers send: the prompt, an optional picture to change, and the shape.
+fn google_request(request: &Value) -> std::result::Result<Value, String> {
+    let prompt = request.get("prompt").and_then(Value::as_str).filter(|p| !p.trim().is_empty()).ok_or("prompt is required")?;
+    let mut parts = vec![json!({"text": prompt})];
+    if let Some(image) = request.get("image").and_then(Value::as_str) {
+        parts.push(json!({"inlineData": {"mimeType": "image/png", "data": image}}));
+    }
+    let mut config = json!({"responseModalities": ["IMAGE"]});
+    if let Some(ratio) = request.get("aspect_ratio").and_then(Value::as_str) {
+        config["imageConfig"] = json!({"aspectRatio": ratio});
+    }
+    if let Some(seed) = request.get("seed").and_then(Value::as_i64) {
+        config["seed"] = json!(seed);
+    }
+    Ok(json!({"contents": [{"parts": parts}], "generationConfig": config}))
+}
+
+/// The first picture in a Gemini reply: its base64 and its type.
+fn google_image(reply: &Value) -> Option<(String, String)> {
+    reply.pointer("/candidates/0/content/parts")?.as_array()?.iter().find_map(|part| {
+        let inline = part.get("inlineData").or_else(|| part.get("inline_data"))?;
+        let data = inline.get("data")?.as_str()?.to_owned();
+        let mime = inline.get("mimeType").or_else(|| inline.get("mime_type")).and_then(Value::as_str).unwrap_or("image/png");
+        Some((data, mime.to_owned()))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_openai_base_is_cut_back_to_the_native_one() {
+        assert_eq!(google_base("https://x.test/v1beta/openai/"), "https://x.test/v1beta");
+        assert_eq!(google_base("https://x.test/v1beta"), "https://x.test/v1beta");
+    }
+
+    #[test]
+    fn a_gemini_request_needs_a_prompt() {
+        assert!(google_request(&json!({"aspect_ratio": "1:1"})).is_err());
+        let sent = google_request(&json!({"prompt": "a car", "aspect_ratio": "16:9"})).unwrap();
+        assert_eq!(sent["generationConfig"]["imageConfig"]["aspectRatio"], "16:9");
+        assert_eq!(sent["contents"][0]["parts"][0]["text"], "a car");
+    }
+
+    #[test]
+    fn the_picture_is_found_in_a_reply() {
+        let reply = json!({"candidates": [{"content": {"parts": [{"text": "ok"}, {"inlineData": {"mimeType": "image/jpeg", "data": "AAAA"}}]}}]});
+        assert_eq!(google_image(&reply), Some(("AAAA".into(), "image/jpeg".into())));
+        assert_eq!(google_image(&json!({"candidates": []})), None);
+    }
 }

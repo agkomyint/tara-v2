@@ -22,6 +22,10 @@
     },
     "openrouter": {
       "base_url": "https://openrouter.ai/api/v1"
+    },
+    "google": {
+      "api": "google",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta"
     }
   },
   "prices": {
@@ -190,6 +194,11 @@
       "input_usd_per_million": "0.0920",
       "output_usd_per_million": "0.2300",
       "request_millicredits": null
+    },
+    "gemini-flash-lite-image": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 44
     }
   },
   "routes": [
@@ -679,6 +688,21 @@
           "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
           "input": "0.00",
           "output": "0.00"
+        }
+      ]
+    },
+    {
+      "alias": "gemini-flash-lite-image",
+      "provider": "google",
+      "upstream_model": "gemini-3.1-flash-lite-image",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Google Gemini API: about $0.0336 per 1K image (1,120 image tokens at $30 per million; third-party price lists, 2026-12-12, check ai.google.dev/pricing)",
+          "input": "0",
+          "output": "0"
         }
       ]
     }
