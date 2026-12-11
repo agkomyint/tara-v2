@@ -12,8 +12,8 @@ use tara_db::{Error, Result, StatusCode, bad};
 
 use crate::{
     Gateway, bedrock,
-    config::Api,
     call::{self, answer, detached},
+    config::Api,
 };
 
 /// Stability's fields, passed on as they are. Anything else is refused rather than guessed at.
@@ -90,7 +90,9 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
             Some((data, mime)) => (Some(data), Some(mime)),
             None => (reply.pointer("/images/0").and_then(Value::as_str).map(str::to_owned), None),
         };
-        let format = mime.as_deref().map_or(format, |mime| mime.rsplit('/').next().unwrap_or("png").replace("jpeg", "jpg"));
+        let format = mime
+            .as_deref()
+            .map_or(format, |mime| mime.rsplit('/').next().unwrap_or("png").replace("jpeg", "jpg"));
         let Some(image) = found.as_deref() else {
             // The provider returns no image, and why, when its safety filter blocks the result.
             let why = reply
@@ -120,7 +122,11 @@ fn google_base(base: &str) -> &str {
 
 /// What Gemini takes from the fields callers send: the prompt, an optional picture to change, and the shape.
 fn google_request(request: &Value) -> std::result::Result<Value, String> {
-    let prompt = request.get("prompt").and_then(Value::as_str).filter(|p| !p.trim().is_empty()).ok_or("prompt is required")?;
+    let prompt = request
+        .get("prompt")
+        .and_then(Value::as_str)
+        .filter(|p| !p.trim().is_empty())
+        .ok_or("prompt is required")?;
     let mut parts = vec![json!({"text": prompt})];
     if let Some(image) = request.get("image").and_then(Value::as_str) {
         parts.push(json!({"inlineData": {"mimeType": "image/png", "data": image}}));
@@ -140,7 +146,11 @@ fn google_image(reply: &Value) -> Option<(String, String)> {
     reply.pointer("/candidates/0/content/parts")?.as_array()?.iter().find_map(|part| {
         let inline = part.get("inlineData").or_else(|| part.get("inline_data"))?;
         let data = inline.get("data")?.as_str()?.to_owned();
-        let mime = inline.get("mimeType").or_else(|| inline.get("mime_type")).and_then(Value::as_str).unwrap_or("image/png");
+        let mime = inline
+            .get("mimeType")
+            .or_else(|| inline.get("mime_type"))
+            .and_then(Value::as_str)
+            .unwrap_or("image/png");
         Some((data, mime.to_owned()))
     })
 }
