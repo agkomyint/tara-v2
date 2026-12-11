@@ -84,6 +84,7 @@ function Inside({ bar }: { bar: HTMLElement | null }) {
       if (next.distributor) setHistory((await appsClient.run("distributor", "history", {})).result as History);
     } catch (problem) { setError(errorText(problem)); }
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- loads on mount
   useEffect(() => { void reload(); }, [reload]);
 
   /** Runs one action. A form the person filled in and sent is their yes. */
@@ -130,12 +131,12 @@ function Waiting({ application, onWithdraw }: { application: NonNullable<Status[
       <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400"><Clock className="size-5" aria-hidden="true" /></span>
       <div>
         <h2 className="text-base font-semibold">Waiting for approval</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">You applied on {when(application.created)}. Tara's team reads each application and decides. Nothing else is needed from you.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">You applied on {when(application.created)}. Tara&apos;s team reads each application and decides. Nothing else is needed from you.</p>
       </div>
     </div>
     <ol className="space-y-2 text-sm">
       <li className="flex items-center gap-2"><span className="size-2 rounded-full bg-emerald-500" />Application sent</li>
-      <li className="flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" />Tara's team is reviewing it</li>
+      <li className="flex items-center gap-2"><span className="size-2 animate-pulse rounded-full bg-amber-500 motion-reduce:animate-none" />Tara&apos;s team is reviewing it</li>
       <li className="flex items-center gap-2 text-muted-foreground"><span className="size-2 rounded-full bg-muted-foreground/40" />Stock, vouchers and sending open up here</li>
     </ol>
     {sure
@@ -152,7 +153,7 @@ function Apply({ status, onApply }: { status: Status; onApply: (args: Record<str
   return <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
     <div>
       <h2 className="text-base font-semibold">Sell Tara credit</h2>
-      <p className="mt-1 text-sm text-muted-foreground">Distributors buy credit at up to {percent(status.maxDiscountBps)} off and hand it to customers by handle or voucher code. Tara's team approves each application first.</p>
+      <p className="mt-1 text-sm text-muted-foreground">Distributors buy credit at up to {percent(status.maxDiscountBps)} off and hand it to customers by handle or voucher code. Tara&apos;s team approves each application first.</p>
     </div>
     {last && last.status !== "withdrawn" ? <p className="rounded-xl bg-muted p-3 text-sm">Your last application ({when(last.created)}) was {(LABEL[last.status] ?? last.status).toLowerCase()}.{last.note ? ` Note: ${last.note}` : ""} You can apply again.</p> : null}
     <form onSubmit={submit} className="space-y-3">
@@ -185,7 +186,7 @@ function Overview({ d, history, act, go }: { d: NonNullable<Status["distributor"
     </div>
     {d.pendingPurchases > 0 ? <button type="button" onClick={() => go("stock")} className="flex w-full items-center gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-3.5 text-left text-sm">
       <Clock className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-      <span><strong>{d.pendingPurchases}</strong> stock {d.pendingPurchases === 1 ? "purchase is" : "purchases are"} waiting for Tara's team to see the payment.</span>
+      <span><strong>{d.pendingPurchases}</strong> stock {d.pendingPurchases === 1 ? "purchase is" : "purchases are"} waiting for Tara&apos;s team to see the payment.</span>
     </button> : null}
     <Card title="Move stock to your own balance" hint="Credit you want to spend yourself.">
       <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); const units = toUnits(amount); if (units >= 1) void act("use_stock", { amount: units }, `${money(units)} added to your balance.`).then(() => setAmount("")); }}>
