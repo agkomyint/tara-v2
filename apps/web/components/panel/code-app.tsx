@@ -79,15 +79,15 @@ export function CodeApp({ onText }: { onText: (text: string) => void }) {
   // A page Tara started shows first, on the project it belongs to if there is one.
   if (preview) {
     const project = listing?.projects.find((other) => other.sandboxId === preview.sandboxId);
-    return <CodeEditor key={`${preview.sandboxId}:${preview.port}`} sandboxId={preview.sandboxId} name={project?.name ?? "Machine"} startOnPage={preview.port}
+    return <CodeEditor key={`${preview.sandboxId}:${preview.port}`} projectId={project?.id} sandboxId={preview.sandboxId} name={project?.name ?? "Machine"} startOnPage={preview.port}
       onBack={() => { setPreview(null); setReading(undefined); void load(); }} onAsk={onText} />;
   }
-  if (reading?.sandboxId) return <CodeEditor sandboxId={reading.sandboxId} name={reading.name} onBack={() => { setReading(undefined); void load(); }} onAsk={onText} />;
+  if (reading) return <CodeEditor key={reading.id} projectId={reading.id} sandboxId={reading.sandboxId} name={reading.name} onBack={() => { setReading(undefined); void load(); }} onAsk={onText} />;
 
   return <ScrollArea className="min-h-0 flex-1">
     <div className="space-y-4 p-4">
       <p className="text-sm text-muted-foreground">
-        Projects run on a Linux machine of their own, paid by the second while open. For a folder on your own computer, run <code>tara local &quot;task&quot;</code> in it.
+        A project&apos;s files are kept by Tara, so you can read and edit them any time. A Linux machine, paid by the second while open, is only for running, testing and previewing. For a folder on your own computer, run <code>tara local &quot;task&quot;</code> in it.
       </p>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       {!listing && !error ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
@@ -108,9 +108,9 @@ export function CodeApp({ onText }: { onText: (text: string) => void }) {
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="accent" onClick={() => onText(`Work on my code project "${project.name}" (${project.id}): `)}>Work on it</Button>
+            <Button size="sm" variant="outline" onClick={() => setReading(project)}>Files</Button>
             {project.state === "running"
               ? <>
-                <Button size="sm" variant="outline" onClick={() => setReading(project)}>Files</Button>
                 {project.home !== "pause" ? <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(project, "save")}>Save</Button> : null}
                 <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(project, "close")}>Close</Button>
               </>
@@ -163,6 +163,8 @@ function NewProject({ sizes, onDone, onCancel }: { sizes: Size[]; onDone: () => 
       <span className="text-sm font-medium">Name</span>
       <Input required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
     </label>
+    <details className="space-y-3 text-sm">
+      <summary className="cursor-pointer text-muted-foreground">Machine and storage options (you can leave these)</summary>
     <fieldset className="space-y-1">
       <legend className="text-sm font-medium">Machine</legend>
       {sizes.map((each) => <label key={each.name} className="flex items-center gap-2 text-sm">
@@ -183,6 +185,7 @@ function NewProject({ sizes, onDone, onCancel }: { sizes: Size[]; onDone: () => 
         <Input placeholder="branch (tara)" value={branch} onChange={(event) => setBranch(event.target.value)} />
       </div>
       : null}
+    </details>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     <div className="flex gap-2">
       <Button type="submit" variant="accent" disabled={busy}>{busy ? "Making…" : "Make project"}</Button>

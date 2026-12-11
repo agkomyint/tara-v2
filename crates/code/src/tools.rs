@@ -59,13 +59,53 @@ impl Code {
                 "create_code_project",
                 "create",
                 format!(
-                    "Make a code project for the person. It costs nothing until opened. size is the machine: {}. home is where the files live between sessions: snapshot (packed into Tara's storage, without node_modules and build output), github (their repository: repo is owner/name, branch defaults to tara, needs the GitHub connector), or pause (the machine is paused as it is, programs and all). Ask the person which they want when they have not said.",
+                    "Make a code project for the person; only name is needed. It costs nothing, and its files are kept by Tara right away: add them with write_code_file, with no machine. Only when something must be built, tested or previewed does a machine open (open_code_project, asks first). size is that machine, small by default: {}. home is where a machine's work is kept between sessions: snapshot (the default), github (their repository: repo is owner/name, branch defaults to tara, needs the GitHub connector), or pause. Do not ask about size or home unless the person raises them.",
                     prices.join(", ")
                 ),
                 json!({"name": {"type": "string", "maxLength": 80}, "size": {"type": "string", "enum": sizes}, "home": {"type": "string", "enum": HOMES},
                     "repo": {"type": "string", "maxLength": 200}, "branch": {"type": "string", "maxLength": 100}}),
-                &["name", "size", "home"],
+                &["name"],
                 false,
+            ),
+            spec(
+                "list_code_files",
+                "list_files",
+                "The project's files (path, size, changed), kept by Tara with no machine running, and how much of the account's storage is used. Start here: read and edit files with these tools, and open a machine only to build, test or preview.".into(),
+                json!({"projectId": id}),
+                &["projectId"],
+                false,
+            ),
+            spec(
+                "read_code_file",
+                "read_file",
+                "Read one text file of the project.".into(),
+                json!({"projectId": id, "path": {"type": "string", "maxLength": 200}}),
+                &["projectId", "path"],
+                false,
+            ),
+            spec(
+                "write_code_file",
+                "write_file",
+                "Make or replace a text file (at most 1 MB; paths are relative, such as src/main.rs). Folders appear by themselves.".into(),
+                json!({"projectId": id, "path": {"type": "string", "maxLength": 200}, "content": {"type": "string"}}),
+                &["projectId", "path", "content"],
+                false,
+            ),
+            spec(
+                "edit_code_file",
+                "edit_file",
+                "Change one place in a file: old must be in it exactly once, and is replaced by new. Prefer this to rewriting a whole file.".into(),
+                json!({"projectId": id, "path": {"type": "string", "maxLength": 200}, "old": {"type": "string"}, "new": {"type": "string"}}),
+                &["projectId", "path", "old", "new"],
+                false,
+            ),
+            spec(
+                "delete_code_file",
+                "delete_file",
+                "Remove a file from the project.".into(),
+                json!({"projectId": id, "path": {"type": "string", "maxLength": 200}}),
+                &["projectId", "path"],
+                true,
             ),
             spec(
                 "open_code_project",
@@ -115,12 +155,35 @@ impl Code {
                 let input: Create = parse(arguments)?;
                 let new = New {
                     name: &input.name,
-                    size: &input.size,
-                    home: &input.home,
+                    size: input.size.as_deref().unwrap_or("small"),
+                    home: input.home.as_deref().unwrap_or("snapshot"),
                     repo: input.repo.as_deref(),
                     branch: input.branch.as_deref(),
                 };
                 json!(self.create(account, new, once).await?)
+            }
+            "list_code_files" => {
+                let input: One = parse(arguments)?;
+                let files = self.files(account, input.project_id).await?;
+                json!({"files": files.list(account, input.project_id).await?, "usage": files.usage(account).await?})
+            }
+            "read_code_file" => {
+                let input: Path = parse(arguments)?;
+                json!(self.files(account, input.project_id).await?.read(account, input.project_id, &input.path).await?)
+            }
+            "write_code_file" => {
+                let input: Write = parse(arguments)?;
+                json!(self.files(account, input.project_id).await?.write(account, input.project_id, &input.path, &input.content).await?)
+            }
+            "edit_code_file" => {
+                let input: Edit = parse(arguments)?;
+                let files = self.files(account, input.project_id).await?;
+                json!(files.edit(account, input.project_id, &input.path, &input.old, &input.new).await?)
+            }
+            "delete_code_file" => {
+                let input: Path = parse(arguments)?;
+                self.files(account, input.project_id).await?.remove(account, input.project_id, &input.path).await?;
+                json!({"deleted": true})
             }
             "open_code_project" => {
                 let input: Open = parse(arguments)?;
@@ -159,8 +222,8 @@ struct List {
 #[serde(deny_unknown_fields)]
 struct Create {
     name: String,
-    size: String,
-    home: String,
+    size: Option<String>,
+    home: Option<String>,
     repo: Option<String>,
     branch: Option<String>,
 }
@@ -190,4 +253,28 @@ struct One {
 struct Archive {
     project_id: Uuid,
     archived: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Path {
+    project_id: Uuid,
+    path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Write {
+    project_id: Uuid,
+    path: String,
+    content: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Edit {
+    project_id: Uuid,
+    path: String,
+    old: String,
+    new: String,
 }

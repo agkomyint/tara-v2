@@ -22,6 +22,12 @@ export type Storage = {
 /** Keys are scoped to the uploader, so a chat can only point at its own files. */
 export const chatPrefix = (userId: string) => `chat/${userId}/`;
 
+/** Profile pictures sit apart from chat files: any signed-in member may look at one, nobody else may write it. */
+export const avatarPrefix = (userId: string) => `avatar/${userId}/`;
+export const newAvatarKey = (userId: string, type: UploadType) => `${avatarPrefix(userId)}${randomUUID()}.${type.slice("image/".length)}`;
+/** Where an avatar is served from; this address is what `user.image` holds. */
+export const avatarPath = (key: string) => `/v1/${key.replace(/^avatar\//, "avatars/")}`;
+
 export const newKey = (userId: string, type: UploadType) => `${chatPrefix(userId)}${randomUUID()}.${type.slice("image/".length)}`;
 
 const starts = (bytes: Uint8Array, signature: string, at = 0) => [...signature].every((char, index) => bytes[at + index] === char.charCodeAt(0));

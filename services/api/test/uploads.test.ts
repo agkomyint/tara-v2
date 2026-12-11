@@ -110,4 +110,26 @@ describe("uploads", () => {
     files.set(key, { bytes: new TextEncoder().encode("x"), contentType: "text/html" });
     expect((await stored(`/v1/attachments/${key}`, { token: me.token })).status).toBe(404);
   });
+  test("a profile picture: signed in to set it, any member may look, and it becomes the person's image", async () => {
+    expect((await plain("/v1/me/avatar", { method: "POST", body: good })).status).toBe(401);
+    expect((await plain("/v1/me/avatar", { method: "DELETE" })).status).toBe(401);
+    expect((await plain("/v1/avatars/x/y.jpeg")).status).toBe(401);
+    expect((await stored("/v1/me/avatar", { method: "POST", cookie: me.cookie, origin: "https://evil.example", body: good })).status).toBe(403);
+    expect((await stored("/v1/me/avatar", { method: "POST", token: me.token, body: new TextEncoder().encode("<svg onload=alert(1)>") })).status).toBe(400);
+
+    const set = await stored("/v1/me/avatar", { method: "POST", token: me.token, body: good });
+    expect(set.status).toBe(201);
+    const { image } = (await set.json()) as { image: string };
+    expect(image).toMatch(/^\/v1\/avatars\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.jpeg$/);
+    expect(((await (await stored("/v1/me", { token: me.token })).json()) as { user: { image: string } }).user.image).toBe(image);
+
+    // Another member can look at it; a made-up path cannot reach anything else in the bucket.
+    const seen = await stored(image, { token: other.token });
+    expect(seen.status).toBe(200);
+    expect(new Uint8Array(await seen.arrayBuffer())).toEqual(good);
+    expect((await stored("/v1/avatars/../chat/x/y.jpeg", { token: other.token })).status).toBe(404);
+
+    expect((await stored("/v1/me/avatar", { method: "DELETE", token: me.token })).status).toBe(200);
+    expect(((await (await stored("/v1/me", { token: me.token })).json()) as { user: { image: string | null } }).user.image).toBeNull();
+  });
 });

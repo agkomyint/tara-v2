@@ -1,13 +1,13 @@
 //! A signed-in person's own things (balance and API keys), and the admin's view of the gateway.
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{delete, get},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 use tara_auth::Auth;
 use tara_db::Result;
 use uuid::Uuid;
@@ -21,6 +21,7 @@ pub struct Account {
 pub fn router(account: Account) -> Router {
     Router::new()
         .route("/v1/wallet", get(wallet))
+        .route("/v1/usage", get(usage))
         .route("/v1/keys", get(keys).post(add_key))
         .route("/v1/keys/{id}", delete(revoke_key))
         .route("/v1/gateway/keys", get(keys).post(add_gateway_key))
@@ -31,6 +32,78 @@ pub fn router(account: Account) -> Router {
 async fn wallet(State(a): State<Account>, headers: HeaderMap) -> Result<Json<tara_wallet::Balance>> {
     let user = a.auth.control_caller(&headers).await?;
     Ok(Json(tara_wallet::balance(&a.db, user.id).await?))
+}
+
+#[derive(Deserialize)]
+struct Window {
+    days: Option<i32>,
+}
+
+/// The caller's own model use and credit moved over the last `days` (1 to 90, default 7). Totals and counts only:
+/// never what was asked or answered. A session or a Taraspace key; a Gateway key is refused.
+async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Query<Window>) -> Result<Json<Value>> {
+    let user = a.auth.control_caller(&headers).await?;
+    let days = window.days.unwrap_or(7).clamp(1, 90);
+
+    let total = sqlx::query(
+        "SELECT count(*) AS requests, count(*) FILTER (WHERE status >= 400 OR error IS NOT NULL) AS failed,
+                coalesce(sum(input_tokens), 0)::bigint AS input, coalesce(sum(output_tokens), 0)::bigint AS output,
+                coalesce(sum(reasoning_tokens), 0)::bigint AS reasoning, coalesce(sum(cost), 0)::bigint AS cost
+         FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)",
+    )
+    .bind(user.id)
+    .bind(days)
+    .fetch_one(&a.db)
+    .await?;
+
+    let daily = sqlx::query(
+        "SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS day, count(*) AS requests,
+                coalesce(sum(cost), 0)::bigint AS cost
+         FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)
+         GROUP BY 1 ORDER BY 1",
+    )
+    .bind(user.id)
+    .bind(days)
+    .fetch_all(&a.db)
+    .await?;
+
+    let models = sqlx::query(
+        "SELECT model, count(*) AS requests, coalesce(sum(input_tokens), 0)::bigint AS input,
+                coalesce(sum(output_tokens), 0)::bigint AS output, coalesce(sum(cost), 0)::bigint AS cost
+         FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)
+         GROUP BY 1 ORDER BY cost DESC, requests DESC LIMIT 20",
+    )
+    .bind(user.id)
+    .bind(days)
+    .fetch_all(&a.db)
+    .await?;
+
+    let credit = sqlx::query(
+        "SELECT coalesce(sum(delta) FILTER (WHERE delta > 0), 0)::bigint AS added,
+                coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent
+         FROM core.ledger WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)",
+    )
+    .bind(user.id)
+    .bind(days)
+    .fetch_one(&a.db)
+    .await?;
+
+    Ok(Json(json!({
+        "days": days,
+        "ai": {
+            "requests": total.get::<i64, _>("requests"), "failed": total.get::<i64, _>("failed"),
+            "input_tokens": total.get::<i64, _>("input"), "output_tokens": total.get::<i64, _>("output"),
+            "reasoning_tokens": total.get::<i64, _>("reasoning"), "cost": total.get::<i64, _>("cost"),
+        },
+        "daily": daily.iter().map(|r| json!({
+            "day": r.get::<String, _>("day"), "requests": r.get::<i64, _>("requests"), "cost": r.get::<i64, _>("cost"),
+        })).collect::<Vec<_>>(),
+        "models": models.iter().map(|r| json!({
+            "model": r.get::<String, _>("model"), "requests": r.get::<i64, _>("requests"),
+            "input_tokens": r.get::<i64, _>("input"), "output_tokens": r.get::<i64, _>("output"), "cost": r.get::<i64, _>("cost"),
+        })).collect::<Vec<_>>(),
+        "credit": { "added": credit.get::<i64, _>("added"), "spent": credit.get::<i64, _>("spent") },
+    })))
 }
 
 /// A signed-in person sees every key; a Taraspace key with `taraspace.keys.gateway` sees only the keys it made.

@@ -1,4 +1,4 @@
-import type { createTaraModels, DeviceLogin, TaraApi, TaraApps, TaraChat } from "@tara/sdk";
+import type { createTaraModels, DeviceLogin, TaraAccount, TaraApi, TaraApps, TaraChat } from "@tara/sdk";
 
 import type { SessionStore } from "./session.ts";
 
@@ -13,6 +13,8 @@ export type Context = {
   models(token: () => Promise<string>): ReturnType<typeof createTaraModels>;
   /** Chats, on the core. */
   chat(token: () => Promise<string>): TaraChat;
+  /** Credit and use, on the core. */
+  account(token: () => Promise<string>): TaraAccount;
   waitForDevice(api: TaraApi, login: DeviceLogin): Promise<string>;
   out(line: string): void;
   /** Null when there is no more input. */

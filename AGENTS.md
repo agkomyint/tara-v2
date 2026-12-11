@@ -81,8 +81,11 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
   file (code, Markdown, CSV, JSON) is read in the browser and goes into the message fenced and named
   (`lib/chat/files.ts`, 80 KB in all). Gap: PDFs and Office files need the core to read them.
 - Redis holds the pieces of replies being made, so the core needs `REDIS_URL`; Postgres holds everything that lasts.
-- Gap: CLI, desktop and mobile have no chat screens yet. They hold a device session and need the core's short-lived
-  token before they can use `createTaraChat`. Tools on the person's computer exist for `tara local` only (see Code);
+- The CLI has a chat screen: `tara` or `tara chat [id]` (`apps/cli/src/chat/`, plain ANSI on Bun, no UI library). It
+  watches `/v1/turns/{id}/events`, keeps your chats (Ctrl+O), draws Markdown (`marked`, `markdown.ts`), and answers
+  approvals and questions; `/usage` and `tara usage` read `GET /v1/usage` (own use and credit, session or Taraspace key).
+  Gap: it has no Orbit apps screen and no `local_` device calls inside it (use `tara local`); desktop and mobile have no
+  chat screens yet. Tools on the person's computer exist for `tara local` only (see Code);
   two CLIs on the same reply would both answer, and the first answer counts.
 
 ## Orbit and artifacts
@@ -129,6 +132,16 @@ offered it. Sizes are small, medium and large; E2B fixes CPU and memory per temp
 sandbox can be paused and resumed (status `paused`, `resumed`). Gaps: no screens of their own in web, CLI or desktop;
 the E2B Hobby plan runs 10 sandboxes at once for the whole of Tara; what a paused sandbox costs E2B to keep is not
 measured or charged.
+
+## Files
+
+`crates/files` (`core.file`, `0042_files.sql`): a person's own text files, kept by Tara so they are read and edited with no
+machine running. A file hangs off a root (only an id; a code project is one) and the caller checks the root is the
+account's. Limits: 1 MB a file, 500 a root, 100 MB an account; no `.git`, `node_modules` or build output. Tara's
+`list_code_files`, `read_code_file`, `write_code_file`, `edit_code_file` and `delete_code_file` (asks first) use it.
+Gaps: the machine does not load or save these yet (open and save still use the snapshot, GitHub or pause home), the
+web editor still reads through a running machine, no GitHub import or push from them, text only (no R2 for big or
+binary files), no history, no `/v1` routes, and the DB tests need `TEST_DATABASE_URL`.
 
 ## Code
 

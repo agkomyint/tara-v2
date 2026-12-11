@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
@@ -11,7 +10,6 @@ import { coreApi, type ApiKey } from "@/lib/core";
 
 const subscribe = () => () => {};
 
-export type ApiKeyKind = "taraspace" | "gateway" | "platform" | "models";
 
 const normalize = (kind?: string) => {
   if (kind === "platform") return "taraspace";
@@ -83,19 +81,24 @@ const PAID_SCOPES = [
   "orbits.apps.email",
 ] as const;
 
-export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
-  const want = normalize(kind);
-  const isTaraspace = want === "taraspace";
+type Kind = "taraspace" | "gateway";
+
+const KINDS: Array<{ id: Kind; title: string; note: string }> = [
+  { id: "taraspace", title: "Everything", note: "The CLI, a server or another platform acting as you: chat with Tara, every Orbit app and the models." },
+  { id: "gateway", title: "Models and apps only", note: "Your own code calling models and chosen Orbit apps. It cannot chat with Tara, make keys or reach your secrets." },
+];
+
+export function ApiKeysSection() {
   const [keys, setKeys] = useState<ApiKey[]>();
+  const [kind, setKind] = useState<Kind>("taraspace");
   const [name, setName] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
-  const [created, setCreated] = useState<{ name: string; key: string }>();
-  const [copied, setCopied] = useState(false);
+  const [created, setCreated] = useState<{ name: string; key: string; kind: Kind }>();
+  const [copied, setCopied] = useState<string>();
   const [revoking, setRevoking] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const baseUrl = useSyncExternalStore(subscribe, () => `${window.location.origin}/v1`, () => "/v1");
-  const gatewayBaseUrl = useSyncExternalStore(subscribe, () => `${window.location.origin}/gateway/v1`, () => "/gateway/v1");
+  const origin = useSyncExternalStore(subscribe, () => window.location.origin, () => "");
 
   useEffect(() => {
     coreApi().keys().then(setKeys, (problem) => setError(errorText(problem)));
@@ -116,89 +119,109 @@ export function ApiKeysSection({ kind = "gateway" }: { kind?: ApiKeyKind }) {
 
   const create = (event: FormEvent) => {
     event.preventDefault();
+    const label = name.trim();
     void run(async () => {
-      setCreated(await coreApi().addKey(name, want as "gateway" | "taraspace", isTaraspace ? scopes.filter((s) => s === "taraspace.keys.gateway") : scopes));
-      setCopied(false);
+      const made = await coreApi().addKey(label, kind, kind === "taraspace" ? scopes.filter((s) => s === "taraspace.keys.gateway") : scopes);
+      setCreated({ name: label, key: made.key, kind });
       setName("");
       setScopes([]);
     });
   };
 
-  const toggleScope = (scope: string) =>
-    setScopes((now) => (now.includes(scope) ? now.filter((s) => s !== scope) : [...now, scope]));
+  const toggleScope = (scope: string) => setScopes((now) => (now.includes(scope) ? now.filter((s) => s !== scope) : [...now, scope]));
+  const copy = (id: string, text: string) =>
+    void navigator.clipboard.writeText(text).then(() => setCopied(id), () => setError("Could not copy. Select the text and copy it."));
+  const visible = (keys ?? []).filter((key) => !key.locked);
 
-  const visible = (keys ?? []).filter((key) => !key.locked && normalize(key.kind) === want);
+  const url = created?.kind === "gateway" ? `${origin}/gateway/v1` : `${origin}/v1`;
+  const snippet = created
+    ? created.kind === "taraspace"
+      ? `export TARA_API_URL=${origin}\nexport TARA_API_KEY=${created.key}`
+      : `curl ${url}/chat/completions \\\n  -H "Authorization: Bearer ${created.key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"MODEL_ID","messages":[{"role":"user","content":"Hello"}]}'`
+    : "";
 
-  return <section aria-label={isTaraspace ? "Taraspace API" : "TaraGateway API keys"} className="space-y-5">
-    {isTaraspace ? <>
-      <SectionHeading title="Taraspace API" description="The whole of Taraspace from the CLI, a server or another platform. Keys spend your credit." />
-      <p className="text-sm text-muted-foreground">Taraspace base URL (ends in <code>/v1</code>): <code className="break-all text-foreground">{baseUrl}</code></p>
-      <p className="text-sm text-muted-foreground">
-        Taraspace keys act as you everywhere: chat with Tara, every Orbit app and the gateway. Making or revoking keys, your vault of secrets and the chat gateway setting still need you signed in, and a key cannot approve Tara making keys or using a secret. Never share the secret.
-      </p>
-    </> : <>
-      <SectionHeading title="TaraGateway API keys" description="Data-plane: call models, tools and Orbits from your own code. Keys spend your credit." />
-      <p className="text-sm text-muted-foreground">Gateway base URL (ends in <code>/gateway/v1</code>): <code className="break-all text-foreground">{gatewayBaseUrl}</code></p>
-      <p className="text-sm text-muted-foreground">
-        Gateway keys call the models (<code>/gateway/v1/models</code>, chat completions, embeddings, images, speech, search) and Orbit apps. They cannot chat with Tara, make keys or reach your secrets. With no scopes a key reaches the models and the free apps; paid apps (Code, sandboxes, servers, storage, databases, runners, email) need their scope ticked. <code>/v1/*</code> also works for OpenAI-compatible clients. Chat models that can think take <code>reasoning_effort</code>. Which levels each one takes is on its card in <Link href="/settings/models" className="underline underline-offset-4">Models</Link>, and in <code>efforts</code> from <code>GET /gateway/v1/models</code>.
-      </p>
-    </>}
-    <form onSubmit={create} className="flex flex-col gap-2">
+  const scopeGroup = (title: string, list: readonly string[]) => <div className="space-y-1.5">
+    <p className="text-xs font-medium text-muted-foreground">{title}</p>
+    <div className="flex flex-wrap gap-1.5">
+      {list.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
+        <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />{scope}
+      </label>)}
+    </div>
+  </div>;
+
+  return <section aria-label="API keys" className="space-y-6">
+    <SectionHeading title="API keys" description="Use Tara from your own code, the command line or another platform. Everything a key does spends your credit." />
+
+    {created ? <div role="status" className="space-y-3 rounded-xl border border-accent/50 bg-accent/5 p-4">
+      <div>
+        <p className="text-sm font-medium">Your key for {created.name} is ready</p>
+        <p className="mt-1 text-sm text-muted-foreground">Copy it now. It is shown once and cannot be looked up again.</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 rounded-lg bg-background px-3 py-2 text-sm break-all">{created.key}</code>
+        <Button variant="accent" onClick={() => copy("key", created.key)}>{copied === "key" ? "Copied" : "Copy"}</Button>
+      </div>
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium text-muted-foreground">{created.kind === "taraspace" ? "Use it from a terminal" : "Try it"}</p>
+        <pre className="overflow-x-auto rounded-lg bg-background p-3 text-xs">{snippet}</pre>
+        <Button size="sm" variant="outline" onClick={() => copy("snippet", snippet)}>{copied === "snippet" ? "Copied" : "Copy this"}</Button>
+      </div>
+      <Button variant="ghost" onClick={() => { setCreated(undefined); setCopied(undefined); }}>Done, I saved it</Button>
+    </div> : <form onSubmit={create} className="space-y-4 rounded-xl border border-border p-4">
+      <p className="text-sm font-medium">Make a key</p>
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What the key may do">
+        {KINDS.map((option) => <button key={option.id} type="button" role="radio" aria-checked={kind === option.id} onClick={() => { setKind(option.id); setScopes([]); }}
+          className={`rounded-lg border p-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${kind === option.id ? "border-accent bg-accent/10" : "border-border hover:bg-muted/40"}`}>
+          <span className="block text-sm font-medium">{option.title}</span>
+          <span className="mt-1 block text-xs text-muted-foreground">{option.note}</span>
+        </button>)}
+      </div>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Input aria-label="Key name" placeholder="Key name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
-        <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create {isTaraspace ? "taraspace" : "gateway"} key</Button>
+        <Input aria-label="Key name" placeholder="A name, such as my laptop" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
+        <Button type="submit" variant="accent" disabled={busy || !name.trim()}>Create key</Button>
       </div>
-      {isTaraspace ? <label className="flex items-start gap-2 text-sm text-muted-foreground">
-        <input type="checkbox" className="mt-1" checked={scopes.includes("taraspace.keys.gateway")} onChange={() => toggleScope("taraspace.keys.gateway")} />
-        <span>May make Gateway keys (<code>taraspace.keys.gateway</code>). It sees and revokes only the keys it made, they never outlive it, and revoking it revokes them.</span>
-      </label> : null}
-      {!isTaraspace ? <fieldset className="space-y-1">
-        <legend className="text-sm text-muted-foreground">Scopes. None ticked: models and free apps. Tick any and the key reaches only what is ticked.</legend>
-        <p className="text-xs font-medium text-muted-foreground">Gateway</p>
-        <div className="flex flex-wrap gap-2">
-          {GATEWAY_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
-            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
-            {scope}
-          </label>)}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted-foreground">{kind === "taraspace" ? "Options" : "Limit what it can reach"}</summary>
+        <div className="mt-3 space-y-3">
+          {kind === "taraspace" ? <label className="flex items-start gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" className="mt-1" checked={scopes.includes("taraspace.keys.gateway")} onChange={() => toggleScope("taraspace.keys.gateway")} />
+            <span>May make Gateway keys. It sees and revokes only the keys it made, and they end with it.</span>
+          </label> : <>
+            <p className="text-xs text-muted-foreground">Nothing ticked: the models and the free apps. Tick any and the key reaches only what is ticked.</p>
+            {scopeGroup("Models and tools", GATEWAY_SCOPES)}
+            {scopeGroup("Orbit apps", ORBIT_SCOPES)}
+            {scopeGroup("Paid apps (only when ticked)", PAID_SCOPES)}
+          </>}
         </div>
-        <p className="text-xs font-medium text-muted-foreground">Orbit apps</p>
-        <div className="flex flex-wrap gap-2">
-          {ORBIT_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
-            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
-            {scope}
-          </label>)}
-        </div>
-        <p className="text-xs font-medium text-muted-foreground">Paid apps (only when ticked)</p>
-        <div className="flex flex-wrap gap-2">
-          {PAID_SCOPES.map((scope) => <label key={scope} className="flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs">
-            <input type="checkbox" checked={scopes.includes(scope)} onChange={() => toggleScope(scope)} />
-            {scope}
-          </label>)}
-        </div>
-      </fieldset> : null}
-    </form>
-    {created ? <div role="status" className="space-y-2 rounded-xl border border-accent/50 p-4">
-      <p className="text-sm font-medium">Copy the key for {created.name} now. It is not shown again.</p>
-      <code className="block text-sm break-all">{created.key}</code>
-      <div className="flex gap-2">
-        <Button variant="outline" onClick={() => void navigator.clipboard.writeText(created.key).then(() => setCopied(true), () => setError("Could not copy. Select the key and copy it."))}>{copied ? "Copied" : "Copy"}</Button>
-        <Button variant="ghost" onClick={() => setCreated(undefined)}>Done</Button>
-      </div>
-    </div> : null}
+      </details>
+    </form>}
+
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    {visible.length ? <ul className="divide-y divide-border rounded-xl border border-border">
-      {visible.map((key) => <li key={key.id} className="flex items-center justify-between gap-4 p-4">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{key.name}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{`${key.prefix}… · created ${key.created_at.slice(0, 10)}`}</p>
-          {key.scopes?.length ? <p className="mt-1 text-xs text-muted-foreground">{key.scopes.join(", ")}</p> : <p className="mt-1 text-xs text-muted-foreground">Full access</p>}
-        </div>
-        {revoking === key.id ? <div className="flex shrink-0 gap-2">
-          <Button variant="destructive" disabled={busy} onClick={() => void run(() => coreApi().revokeKey(key.id))}>Revoke now</Button>
-          <Button variant="ghost" onClick={() => setRevoking(undefined)}>Keep</Button>
-        </div> : <Button variant="outline" onClick={() => setRevoking(key.id)}>Revoke</Button>}
-      </li>)}
-    </ul> : null}
-    {keys && !visible.length ? <p className="text-sm text-muted-foreground">No {isTaraspace ? "taraspace" : "gateway"} keys yet.</p> : null}
+
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">Your keys</h3>
+      {visible.length ? <ul className="divide-y divide-border rounded-xl border border-border">
+        {visible.map((key) => <li key={key.id} className="flex items-center justify-between gap-4 p-4">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 truncate text-sm font-medium">{key.name}
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-normal text-muted-foreground">{normalize(key.kind) === "taraspace" ? "Everything" : "Models and apps"}</span>
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">{`${key.prefix}… · created ${key.created_at.slice(0, 10)}`}</p>
+            {key.scopes?.length ? <p className="mt-1 text-xs break-words text-muted-foreground">{key.scopes.join(", ")}</p> : null}
+          </div>
+          {revoking === key.id ? <div className="flex shrink-0 gap-2">
+            <Button variant="destructive" disabled={busy} onClick={() => void run(() => coreApi().revokeKey(key.id))}>Revoke now</Button>
+            <Button variant="ghost" onClick={() => setRevoking(undefined)}>Keep</Button>
+          </div> : <Button variant="outline" onClick={() => setRevoking(key.id)}>Revoke</Button>}
+        </li>)}
+      </ul> : keys ? <p className="text-sm text-muted-foreground">No keys yet.</p> : <p className="text-sm text-muted-foreground">Loading…</p>}
+    </div>
+
+    <details className="text-sm text-muted-foreground">
+      <summary className="cursor-pointer">Addresses</summary>
+      <p className="mt-2">Everything key: <code className="break-all text-foreground">{origin}/v1</code></p>
+      <p className="mt-1">Models and apps key (OpenAI-compatible): <code className="break-all text-foreground">{origin}/gateway/v1</code></p>
+      <p className="mt-2">Making keys, your vault of secrets and the chat gateway setting always need you signed in. Never share a key.</p>
+    </details>
   </section>;
 }

@@ -60,6 +60,24 @@ export async function toPicture(file: Blob, name = "Picture"): Promise<Picture> 
   return { id: crypto.randomUUID(), url: await shrink(file), name };
 }
 
+/** A centred square of the picture, 512 pixels at most, as a JPEG small enough to upload as a profile picture. */
+export async function squareAvatar(file: Blob): Promise<Blob> {
+  if (file.size > MAX_FILE_BYTES) throw new Error("That picture is too large.");
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("That picture could not be read."); });
+  const side = Math.min(bitmap.width, bitmap.height);
+  const out = Math.min(512, side);
+  const canvas = document.createElement("canvas");
+  canvas.width = out;
+  canvas.height = out;
+  canvas.getContext("2d")!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, out, out);
+  bitmap.close();
+  for (const quality of [0.9, 0.75, 0.6]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= 1024 * 1024) return blob;
+  }
+  throw new Error("That picture could not be made small enough.");
+}
+
 export const dataBlob = async (url: string) => (await fetch(url)).blob();
 
 /** Uploads one picture of a message: the stored key to show it again, and the data the model reads. */

@@ -1,7 +1,7 @@
 "use client";
 
 /** Models as an Orbit app: playground only. What Tara serves (prices, thinking levels, Try, API example)
- * and what you spent. Keys are managed in Settings → Developer, never here. */
+ * and what you spent. Keys are managed in Settings → API keys, never here. */
 import { ModelsSection } from "@/components/settings/models-section";
 import { UsageSection } from "@/components/settings/usage-section";
 import { ScrollArea } from "@/components/ui/scroll-area";

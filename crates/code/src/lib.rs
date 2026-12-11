@@ -38,6 +38,7 @@ pub struct Code {
     sandboxes: Sandboxes,
     storage: Storage,
     connectors: Connectors,
+    files: tara_files::Files,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,11 +146,18 @@ pub struct New<'a> {
 impl Code {
     pub fn new(db: PgPool, sandboxes: Sandboxes, storage: Storage, connectors: Connectors) -> Self {
         Self {
+            files: tara_files::Files::new(db.clone()),
             db,
             sandboxes,
             storage,
             connectors,
         }
+    }
+
+    /// A project's own working files, for its owner only (404 for anyone else's project).
+    pub async fn files(&self, account: Uuid, project: Uuid) -> Result<&tara_files::Files> {
+        self.get(account, project).await?;
+        Ok(&self.files)
     }
 
     pub async fn list(&self, account: Uuid, archived: bool) -> Result<Vec<Project>> {

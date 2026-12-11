@@ -9,7 +9,10 @@ import * as connections from "./connections.ts";
 import type { Db } from "./db/index.ts";
 import type { HqAuth } from "./hq-auth.ts";
 import type { Kv } from "./kv.ts";
-import { imageType, MAX_UPLOAD_BYTES, newKey, UPLOAD_TYPES, type Storage } from "./uploads/r2.ts";
+import { eq } from "drizzle-orm";
+
+import { user as userTable } from "./db/schema.ts";
+import { avatarPath, imageType, MAX_UPLOAD_BYTES, newAvatarKey, newKey, UPLOAD_TYPES, type Storage } from "./uploads/r2.ts";
 
 export type AppConfig = { webOrigin: string; appOrigins: string[]; adminKey?: string };
 type Person = { id: string; name: string; email: string; image?: string | null };
@@ -78,7 +81,7 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     const named = (name: string, response: Response) => ({ name, response });
 
     // The server lets a picture through, so every other body is held to the small limit here.
-    if (request.body && path !== "/v1/uploads") {
+    if (request.body && path !== "/v1/uploads" && path !== "/v1/me/avatar") {
       const bytes = await readUpTo(request, MAX_BODY_BYTES);
       if (!bytes) return named("too_large", error("That request is too large.", 413));
       request = new Request(request.url, { method, headers: request.headers, body: bytes });
@@ -109,7 +112,11 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     const body = async <T>(schema: z.ZodType<T>) => schema.safeParse(await request.json().catch(() => null));
     const invalid = (problem: z.ZodError) => json({ error: "Check the fields.", errors: z.flattenError(problem).fieldErrors }, 400);
 
-    if (path === "/v1/me" && method === "GET") return named("me", json({ user: { id: me.id, name: me.name, email: me.email, image: me.image ?? null } }));
+    // The picture is read from the table, not the session: a session keeps the person as they were when it was made.
+    if (path === "/v1/me" && method === "GET") {
+      const [row] = await db.select({ image: userTable.image }).from(userTable).where(eq(userTable.id, me.id)).limit(1);
+      return named("me", json({ user: { id: me.id, name: me.name, email: me.email, image: row?.image ?? null } }));
+    }
 
     if (path === "/v1/connections" && method === "GET") return named("connection.list", json({ connections: await connections.list(db, me.id) }));
     if (path === "/v1/connections/remove" && method === "POST") {
@@ -173,6 +180,41 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
       return named("upload.create", json({ key }, 201));
     }
 
+    // A profile picture: stored in the bucket, and its address is kept as the person's `image`, so every screen shows it.
+    if (path === "/v1/me/avatar" && method === "POST") {
+      if (!storage) return named("avatar.set", error("File uploads are not set up.", 503));
+      const bytes = await readUpTo(request, MAX_UPLOAD_BYTES);
+      if (!bytes) return named("avatar.set", error("That picture is too large.", 413));
+      const type = imageType(bytes);
+      if (!type) return named("avatar.set", error("Send a JPEG, PNG, WebP or GIF picture.", 400));
+      const key = newAvatarKey(me.id, type);
+      try {
+        await storage.put(key, bytes, type);
+      } catch {
+        return named("avatar.set", error("The upload failed. Try again.", 502));
+      }
+      const image = avatarPath(key);
+      await db.update(userTable).set({ image, updatedAt: new Date() }).where(eq(userTable.id, me.id));
+      return named("avatar.set", json({ image }, 201));
+    }
+    if (path === "/v1/me/avatar" && method === "DELETE") {
+      await db.update(userTable).set({ image: null, updatedAt: new Date() }).where(eq(userTable.id, me.id));
+      return named("avatar.remove", json({ ok: true }));
+    }
+    const avatarRead = /^\/v1\/avatars\/([0-9a-f-]{36})\/([0-9a-f-]{36}\.(?:jpeg|png|webp|gif))$/.exec(path);
+    if (avatarRead && method === "GET") {
+      if (!storage) return named("avatar.read", error("Not found.", 404));
+      try {
+        const object = await storage.getObject(`avatar/${avatarRead[1]}/${avatarRead[2]}`);
+        if (!object.body || !UPLOAD_TYPES.some((type) => type === object.contentType)) return named("avatar.read", error("Not found.", 404));
+        return named("avatar.read", new Response(object.body, {
+          headers: { ...Object.fromEntries(new Headers(HEADERS)), "content-type": object.contentType!, "cache-control": "private, max-age=86400, immutable" },
+        }));
+      } catch {
+        return named("avatar.read", error("Not found.", 404));
+      }
+    }
+
     const attachmentPath = "/v1/attachments/";
     if (path.startsWith(attachmentPath) && method === "GET") {
       const key = path.slice(attachmentPath.length).split("/").map(decodeURIComponent).join("/");
@@ -199,7 +241,7 @@ export function createApp({ db, auth, hqAuth, kv, storage, config, log = console
     if (!origin || !config.appOrigins.includes(origin)) return;
     response.headers.set("access-control-allow-origin", origin);
     response.headers.set("access-control-allow-headers", "authorization, content-type");
-    response.headers.set("access-control-allow-methods", "GET, POST, PUT");
+    response.headers.set("access-control-allow-methods", "GET, POST, PUT, DELETE");
     response.headers.set("vary", "origin");
   }
 

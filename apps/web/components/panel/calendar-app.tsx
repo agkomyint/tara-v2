@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarPlus, CalendarX, ChevronLeft, ChevronRight, ListTodo, Pencil, RefreshCw, Sparkles } from "lucide-react";
 
+import { BookingSettings } from "@/components/booking/booking-settings";
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { usePings } from "@/lib/live";
 import { usePanelStore } from "@/stores/panel-store";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
-type Page = { kind: "month" } | { kind: "event"; event?: Item } | { kind: "task"; task?: Task } | { kind: "archive" };
+type Page = { kind: "month" } | { kind: "event"; event?: Item } | { kind: "task"; task?: Task } | { kind: "archive" } | { kind: "booking" };
 
 /** Calendar in Orbit: the month, what is on a day, invitations and your own tasks. */
 export function CalendarApp({ bar }: { bar: HTMLElement | null }) {
@@ -37,6 +38,7 @@ export function CalendarApp({ bar }: { bar: HTMLElement | null }) {
   if (page.kind === "event") return <EventForm event={page.event} day={day} onDone={back} />;
   if (page.kind === "task") return <TaskForm task={page.task} day={day} onDone={back} />;
   if (page.kind === "archive") return <Archived onBack={back} />;
+  if (page.kind === "booking") return <ScrollArea className="h-full"><div className="space-y-3 p-3"><Back title="Booking page" onBack={back} /><BookingSettings /></div></ScrollArea>;
   return <Month day={day} onDay={setDay} onPage={setPage} bar={bar} />;
 }
 
@@ -215,7 +217,7 @@ function Month({ day, onDay, onPage, bar }: { day: string; onDay: (day: string) 
         <ul>{[...open, ...done].map(taskRow)}</ul>
       </section> : null}
 
-      <Button size="xs" variant="outline" nativeButton={false} render={<Link href="/calendar/booking" />}><CalendarClock aria-hidden="true" />Booking page</Button>
+      <Button size="xs" variant="outline" onClick={() => onPage({ kind: "booking" })}><CalendarClock aria-hidden="true" />Booking page</Button>
     </div>
   </ScrollArea>;
 }

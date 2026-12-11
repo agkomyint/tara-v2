@@ -2,14 +2,19 @@ import { TaraError } from "@tara/sdk";
 
 import { act, listApps, safeJson } from "./actions.ts";
 import { signedApi, type Context } from "./context.ts";
+import { chatScreen } from "./chat/app.ts";
 import { bookingLine, clean, when } from "./format.ts";
 import { start, status } from "./jobs.ts";
 import { local } from "./local.ts";
 import { models, search } from "./models.ts";
 import { style } from "./style.ts";
 import { tui } from "./tui.ts";
+import { usage } from "./usage.ts";
 
-export const HELP = `tara <command>
+export const HELP = `tara                           chat with Tara in this terminal (the same as: tara chat)
+tara <command>
+
+  chat [chat-id] [--model id]   Tara's own screen: streaming chat and your past chats (Ctrl+O)
 
   login                         sign in through your browser
   logout                        sign out on this computer
@@ -28,6 +33,7 @@ export const HELP = `tara <command>
   style [name]                  what you see in a chat, here and on the web
   style set <setting> <value>
 
+  usage [days] [--json]         your credit and what you used (default 7 days)
   models                        every model, its kind and its price
   search "words" [--json]       search the web (paid from your credit)
 
@@ -61,8 +67,15 @@ function minutesOf(value: string | undefined, fallback: number) {
   return minutes;
 }
 
+async function chatInTerminal(rest: string[], context: Context) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error("tara chat needs a terminal. To hand Tara a job without one: tara do \"…\"");
+  if (!(await context.store.load())) await login(context);
+  return chatScreen(rest, context);
+}
+
 async function command(argv: string[], context: Context) {
-  const [name = "help", ...rest] = argv;
+  // On its own in a terminal, `tara` opens the chat; piped, it prints help.
+  const [name = process.stdin.isTTY && process.stdout.isTTY ? "chat" : "help", ...rest] = argv;
   const { args, note } = takeNote(rest);
   const need = (value: string | undefined, what: string) => {
     if (!value) throw new Error(`Missing ${what}. See: tara help`);
@@ -112,6 +125,8 @@ async function command(argv: string[], context: Context) {
       await (await signedApi(context)).booking.cancel(need(args[0], "the booking id"));
       return context.out("Cancelled.");
     }
+    case "chat":
+      return chatInTerminal(rest, context);
     case "tui":
       return tui(context);
     case "do":
@@ -122,6 +137,8 @@ async function command(argv: string[], context: Context) {
       return local(rest, context);
     case "style":
       return style(rest, context);
+    case "usage":
+      return usage(rest, context);
     case "models":
       return models(rest, context);
     case "search":

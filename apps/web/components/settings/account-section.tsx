@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
+import { Camera, Trash2 } from "lucide-react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
 import { Button } from "@/components/ui/button";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { PICTURE_TYPES, squareAvatar } from "@/lib/pictures";
 import { api, errorText } from "@/lib/api";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { stopLinux } from "@/lib/orbit/linux";
@@ -14,6 +17,35 @@ export function AccountSection() {
   const viewer = useWorkspaceStore((state) => state.viewer);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  /** Keeps the rest of the workspace (chats, sessions) as it is and only swaps the picture. */
+  const showImage = (image: string | null) => useWorkspaceStore.setState((state) => state.viewer.status === "user" ? { viewer: { ...state.viewer, user: { ...state.viewer.user, image } } } : state);
+  const change = async (file: File | undefined) => {
+    if (!file) return;
+    setSaving(true);
+    setError(null);
+    try {
+      showImage(await api.avatar.set(await squareAvatar(file)));
+    } catch (problem) {
+      setError(errorText(problem));
+    } finally {
+      setSaving(false);
+      if (picker.current) picker.current.value = "";
+    }
+  };
+  const remove = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await api.avatar.remove();
+      showImage(null);
+    } catch (problem) {
+      setError(errorText(problem));
+    } finally {
+      setSaving(false);
+    }
+  };
   const signOut = async () => {
     setLeaving(true);
     setError(null);
@@ -36,11 +68,15 @@ export function AccountSection() {
   return <section aria-label="Account settings" className="space-y-5">
     <SectionHeading title="Account" description="Your sign-in details." />
     <div className="flex items-center gap-3">
-      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent/15 text-lg font-semibold text-foreground" aria-hidden="true">{(user.name || user.email).charAt(0).toLocaleUpperCase()}</span>
+      <UserAvatar name={user.name || user.email} image={user.image} className="size-16 text-2xl" />
       <div className="min-w-0"><p className="truncate font-medium">{user.name}</p><p className="truncate text-sm text-muted-foreground">{user.email}</p></div>
     </div>
-    <Row title="Booking page" note="Let people pick a free time with you.">
-      <Button variant="outline" nativeButton={false} render={<Link href="/calendar/booking" />}>Set up</Button>
+    <Row title="Profile picture" note="Other members see it next to your name. JPEG, PNG, WebP or GIF; it is cropped to a square.">
+      <div className="flex gap-2">
+        <input ref={picker} type="file" accept={PICTURE_TYPES} className="sr-only" aria-label="Choose a profile picture" onChange={(event) => void change(event.target.files?.[0])} />
+        <Button variant="outline" disabled={saving} onClick={() => picker.current?.click()}><Camera aria-hidden="true" />{saving ? "Saving…" : user.image ? "Change" : "Upload"}</Button>
+        {user.image ? <Button variant="ghost" disabled={saving} onClick={() => void remove()}><Trash2 aria-hidden="true" />Remove</Button> : null}
+      </div>
     </Row>
     <Row title="Sign in another device" note="Enter the code shown by the command line or desktop app.">
       <Button variant="outline" nativeButton={false} render={<Link href="/device" />}>Enter code</Button>
@@ -49,7 +85,7 @@ export function AccountSection() {
       <Button variant="outline" disabled={leaving} onClick={() => void signOut()}>Sign out</Button>
     </Row>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-    <p className="text-sm text-muted-foreground">Profile details, addresses and connectors are not moved to v2 yet.</p>
+    <p className="text-sm text-muted-foreground">Addresses and connectors are not moved to v2 yet.</p>
   </section>;
 }
 

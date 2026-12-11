@@ -61,7 +61,7 @@ export function ModelsSection() {
   return <section aria-label="Models" className="space-y-6">
     <SectionHeading title="Models" description="Playground: try everything Tara can run. Each Try is billed from your credit." />
     <p className="text-sm text-muted-foreground">
-      To call them from your own code, make a Gateway key in Settings → Developer. Playground never shows keys.
+      To call them from your own code, make a "Models and apps only" key in Settings → API keys. Playground never shows keys.
     </p>
     {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
     {!models && !error ? <p className="text-sm text-muted-foreground">Loading…</p> : null}

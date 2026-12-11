@@ -1,4 +1,4 @@
-import { createTaraApi, createTaraApps, createTaraChat, createTaraModels, waitForDevice } from "@tara/sdk";
+import { createTaraAccount, createTaraApi, createTaraApps, createTaraChat, createTaraModels, waitForDevice } from "@tara/sdk";
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { testApp, WEB } from "../../../services/api/test/harness.ts";
@@ -74,6 +74,7 @@ function terminal(person: Awaited<ReturnType<typeof browser>>) {
     api: (token) => createTaraApi({ baseUrl: WEB, token, fetch: send }),
     apps: (token) => createTaraApps({ baseUrl: WEB, token, fetch: core }),
     chat: (token) => createTaraChat({ baseUrl: WEB, token, fetch: core }),
+    account: (token) => createTaraAccount({ baseUrl: WEB, token, fetch: core }),
     models: (token) => createTaraModels({ baseUrl: WEB, token, fetch: core }),
     async waitForDevice(api, login) {
       await person.approve(login.user_code);

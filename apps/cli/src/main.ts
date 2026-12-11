@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { createTaraApi, createTaraApps, createTaraChat, createTaraModels, waitForDevice } from "@tara/sdk";
+import { createTaraAccount, createTaraApi, createTaraApps, createTaraChat, createTaraModels, waitForDevice } from "@tara/sdk";
 import { createInterface } from "node:readline";
 
 import { run } from "./commands.ts";
@@ -18,6 +18,7 @@ process.exitCode = await run(process.argv.slice(2), {
   api: (token) => createTaraApi({ baseUrl, token }),
   apps: (token) => createTaraApps({ baseUrl: coreUrl, token }),
   chat: (token) => createTaraChat({ baseUrl: coreUrl, token }),
+  account: (token) => createTaraAccount({ baseUrl: coreUrl, token }),
   models: (token) => createTaraModels({ baseUrl: coreUrl, token }),
   waitForDevice: (api, login) => waitForDevice(api, "tara-cli", login),
   out: (line) => console.log(line),

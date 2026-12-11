@@ -1,13 +1,13 @@
 "use client";
 
-/** A project's files in the editor VS Code is built on (Monaco), read from and saved to its running machine through
- * the core's sandbox routes. The tree comes from one `find` in the project folder; build output is left out. Saving
- * writes the file on the machine only: the project keeps it once saved (Save in the list, or by Tara). */
+/** A project's files in the editor VS Code is built on (Monaco). The files are the project's own, kept by the core
+ * (`crates/files`), so they open with no machine running; a machine, when there is one, only adds the page and the
+ * terminal, and a save is written to it too so what runs is what you see. */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { useTheme } from "next-themes";
 import { ChevronDown, ChevronRight, FileText, Folder, RefreshCw } from "lucide-react";
-import { createTaraSandboxes } from "@tara/sdk";
+import { createTaraApps, createTaraSandboxes } from "@tara/sdk";
 
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -17,15 +17,18 @@ import { CodePreview } from "@/components/panel/code-preview";
 import { CodeTerminal } from "@/components/panel/code-terminal";
 
 const FOLDER = "/home/user/project";
-const SKIP = ["node_modules", ".git", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", ".cache"];
-const MAX_FILES = 3000;
 /** Larger files are not opened in the editor. */
-const MAX_BYTES = 1 << 20;
 
 const sandboxes = createTaraSandboxes({
   baseUrl: "",
   token: () => authorization().then(({ authorization }) => authorization.slice("Bearer ".length)),
 });
+
+const apps = createTaraApps({
+  baseUrl: "",
+  token: () => authorization().then(({ authorization }) => authorization.slice("Bearer ".length)),
+});
+const code = (action: string, args: Record<string, unknown>) => apps.run("code", action, args, { key: crypto.randomUUID() }).then((answer) => answer.result as Record<string, unknown>);
 
 const LANGUAGES: Record<string, string> = {
   ts: "typescript", tsx: "typescript", js: "javascript", jsx: "javascript", mjs: "javascript", cjs: "javascript", json: "json",
@@ -59,13 +62,12 @@ function tree(paths: string[]): Node[] {
   return sort(root.children!);
 }
 
-async function findFiles(sandboxId: string) {
-  const prune = SKIP.map((dir) => `-name ${dir}`).join(" -o ");
-  const result = await sandboxes.exec(sandboxId, `find . \\( ${prune} \\) -prune -o -type f -print | head -n ${MAX_FILES}`, { cwd: FOLDER, seconds: 30 });
-  return result.stdout.split("\n").map((line) => line.replace(/^\.\//, "")).filter(Boolean);
+async function findFiles(projectId: string) {
+  const answer = (await code("list_files", { projectId })) as { files: { path: string }[] };
+  return answer.files.map((file) => file.path);
 }
 
-export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sandboxId: string; name: string; onBack: () => void; onAsk: (text: string) => void; /** A port to show the page of at once. */ startOnPage?: number }) {
+export function CodeEditor({ projectId, sandboxId, name, onBack, onAsk, startOnPage }: { projectId?: string; sandboxId?: string | null; name: string; onBack: () => void; onAsk: (text: string) => void; /** A port to show the page of at once. */ startOnPage?: number }) {
   /** The terminal starts when first shown and then stays, so the shell is kept while switching views. */
   const [seen, setSeen] = useState(false);
   const [view, setView] = useState<"code" | "both" | "preview" | "terminal">(startOnPage ? "preview" : "code");
@@ -81,29 +83,26 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
   const list = useCallback(async () => {
     setError(undefined);
     try {
-      setFiles(await findFiles(sandboxId));
+      setFiles(projectId ? await findFiles(projectId) : []);
     } catch (problem) {
       setError(errorText(problem));
     }
-  }, [sandboxId]);
+  }, [projectId]);
   useEffect(() => {
     let stale = false;
-    findFiles(sandboxId).then(
+    (projectId ? findFiles(projectId) : Promise.resolve([])).then(
       (found) => { if (!stale) setFiles(found); },
       (problem) => { if (!stale) setError(errorText(problem)); },
     );
     return () => { stale = true; };
-  }, [sandboxId]);
+  }, [projectId]);
 
   const choose = async (path: string) => {
     if (text !== saved && !window.confirm("Leave without saving this file?")) return;
     setBusy(true);
     setError(undefined);
     try {
-      const bytes = await sandboxes.readFile(sandboxId, `${FOLDER}/${path}`);
-      if (bytes.byteLength > MAX_BYTES) throw new Error(`This file is ${Math.round(bytes.byteLength / 1024)} KB; the editor opens files up to 1 MB.`);
-      const content = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-      if (content.includes("\0")) throw new Error("This is not a text file.");
+      const content = String((await code("read_file", { projectId, path })).content);
       setOpen(path);
       setText(content);
       setSaved(content);
@@ -115,11 +114,12 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
   };
 
   const save = useCallback(async () => {
-    if (!open || text === saved) return;
+    if (!open || !projectId || text === saved) return;
     setBusy(true);
     setError(undefined);
     try {
-      await sandboxes.writeFile(sandboxId, `${FOLDER}/${open}`, text);
+      await code("write_file", { projectId, path: open, content: text });
+      if (sandboxId) await sandboxes.writeFile(sandboxId, `${FOLDER}/${open}`, text).catch(() => undefined);
       setSaved(text);
       setSaves((count) => count + 1);
     } catch (problem) {
@@ -127,7 +127,27 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
     } finally {
       setBusy(false);
     }
-  }, [open, text, saved, sandboxId]);
+  }, [open, text, saved, projectId, sandboxId]);
+
+  const [fresh, setFresh] = useState("");
+  const make = async () => {
+    const path = fresh.trim();
+    if (!path || !projectId) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await code("write_file", { projectId, path, content: "" });
+      setFresh("");
+      await list();
+      setOpen(path);
+      setText("");
+      setSaved("");
+    } catch (problem) {
+      setError(errorText(problem));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const nodes = useMemo(() => tree(files ?? []), [files]);
 
@@ -136,7 +156,7 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
       <Button size="sm" variant="ghost" onClick={onBack}>← Projects</Button>
       <p className="min-w-0 flex-1 truncate text-sm">{name}{open ? <span className="text-muted-foreground"> / {open}{text !== saved ? " •" : ""}</span> : null}</p>
       <span role="group" aria-label="View" className="flex rounded-md border border-border">
-        {(["code", "both", "preview", "terminal"] as const).map((choice) => <Button key={choice} size="xs" variant={view === choice ? "accent" : "ghost"} aria-pressed={view === choice} onClick={() => { if (choice === "terminal") setSeen(true); setView(choice); }}>{choice === "code" ? "Code" : choice === "both" ? "Both" : choice === "preview" ? "Page" : "Terminal"}</Button>)}
+        {(sandboxId ? (["code", "both", "preview", "terminal"] as const) : (["code"] as const)).map((choice) => <Button key={choice} size="xs" variant={view === choice ? "accent" : "ghost"} aria-pressed={view === choice} onClick={() => { if (choice === "terminal") setSeen(true); setView(choice); }}>{choice === "code" ? "Code" : choice === "both" ? "Both" : choice === "preview" ? "Page" : "Terminal"}</Button>)}
       </span>
       <Button size="sm" variant="ghost" aria-label="Reload files" onClick={() => void list()}><RefreshCw /></Button>
       <Button size="sm" variant="accent" disabled={!open || text === saved || busy} onClick={() => void save()}>Save file</Button>
@@ -145,9 +165,13 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
     <div className={`flex min-h-0 flex-1 ${view === "preview" || view === "terminal" ? "hidden" : ""}`}>
       <ScrollArea className="w-52 shrink-0 border-r border-border">
         <div className="py-1 text-sm">
+          <form className="flex gap-1 px-2 pb-1" onSubmit={(event) => { event.preventDefault(); void make(); }}>
+            <input value={fresh} onChange={(event) => setFresh(event.target.value)} placeholder="New file: src/app.js" aria-label="New file path" maxLength={200}
+              className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-xs" />
+            <Button size="xs" variant="outline" type="submit" disabled={busy || !fresh.trim()}>Add</Button>
+          </form>
           {!files ? <p className="px-3 text-muted-foreground">Loading…</p> : !files.length ? <p className="px-3 text-muted-foreground">No files yet.</p> : null}
           {nodes.map((node) => <Branch key={node.path} node={node} depth={0} open={open} onChoose={(path) => void choose(path)} />)}
-          {files && files.length >= MAX_FILES ? <p className="px-3 text-xs text-muted-foreground">Only the first {MAX_FILES} files are listed.</p> : null}
         </div>
       </ScrollArea>
       <div className="min-w-0 flex-1">
@@ -165,8 +189,8 @@ export function CodeEditor({ sandboxId, name, onBack, onAsk, startOnPage }: { sa
         <button id="code-save" type="button" hidden onClick={() => void save()} />
       </div>
     </div>
-    {seen ? <div className={`flex min-h-0 flex-1 flex-col ${view === "terminal" ? "" : "hidden"}`}><CodeTerminal sandboxId={sandboxId} visible={view === "terminal"} /></div> : null}
-    {view === "code" || view === "terminal" ? null : <div className={`flex min-h-0 flex-col ${view === "both" ? "h-1/2 border-t border-border" : "flex-1"}`}><CodePreview sandboxId={sandboxId} reloadKey={saves} onAsk={onAsk} port={startOnPage} /></div>}
+    {sandboxId && seen ? <div className={`flex min-h-0 flex-1 flex-col ${view === "terminal" ? "" : "hidden"}`}><CodeTerminal sandboxId={sandboxId} visible={view === "terminal"} /></div> : null}
+    {!sandboxId || view === "code" || view === "terminal" ? null : <div className={`flex min-h-0 flex-col ${view === "both" ? "h-1/2 border-t border-border" : "flex-1"}`}><CodePreview sandboxId={sandboxId} reloadKey={saves} onAsk={onAsk} port={startOnPage} /></div>}
   </div>;
 }
 
