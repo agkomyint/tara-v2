@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, PenLine, RefreshCw, Search, User } from "lucide-react";
+import { ArrowLeft, ExternalLink, Minus, PenLine, Plus, RefreshCw, Search, Star, User } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
@@ -23,6 +23,21 @@ type About = { kind: string; name: string; place: string | null };
 type Form = { review?: Review; about?: About; draft?: ReviewDraft };
 
 const SELECT = "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** Filled and empty stars, drawn rather than typed, so they stay crisp at any size. */
+function StarRow({ value, size = 14, label }: { value: number; size?: number; label?: string }) {
+  return <span className="inline-flex items-center gap-0.5" role="img" aria-label={label ?? `${value} of 5 stars`}>
+    {[1, 2, 3, 4, 5].map((at) => <Star key={at} aria-hidden="true" width={size} height={size}
+      className={value >= at - 0.25 ? "fill-accent text-accent" : value >= at - 0.75 ? "fill-accent/40 text-accent" : "text-muted-foreground/30"} />)}
+  </span>;
+}
+
+/** A round badge with the first letter of a name. */
+function Initial({ name, className = "" }: { name: string; className?: string }) {
+  return <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-xs font-semibold text-accent uppercase ${className}`}>{name.trim().charAt(0) || "?"}</span>;
+}
+
+const RECOMMENDS: Record<string, string> = { recommend: "Recommends", neutral: "Neutral", not_recommend: "Doesn't recommend" };
 
 /** Reviews in Orbit: what members wrote, one page per reviewed thing, and your own. */
 export function ReviewsApp({ bar }: { bar: HTMLElement | null }) {
@@ -89,38 +104,69 @@ function List({ item, bar, onForm }: { item: string | null; bar: HTMLElement | n
     ]}>
       <Button type="button" size="xs" variant="accent" onClick={() => onForm({ about: pageAbout })}><PenLine aria-hidden="true" />Write</Button>
     </AppBar>
-    <div className="mx-auto w-full max-w-md space-y-3 p-4">
-      {item === null ? <form onSubmit={search} className="flex gap-2">
-        <Input aria-label="Search reviews" placeholder="Search reviews" maxLength={200} value={typed} onChange={(change) => setTyped(change.target.value)} />
-        <select aria-label="Kind" className={`${SELECT} w-28`} value={kind} onChange={(change) => setKind(change.target.value as Kind | "")}>
-          <option value="">All</option>
-          {KINDS.map((name) => <option key={name} value={name}>{name}</option>)}
-        </select>
-        <Button type="submit" size="icon" variant="outline" aria-label="Search"><Search aria-hidden="true" /></Button>
-      </form> : <div className="flex items-center gap-1">
+    <div className="@container mx-auto w-full max-w-xl space-y-4 p-4">
+      {item === null ? <div className="space-y-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Reviews</h2>
+          <p className="text-sm text-muted-foreground">What members say about places, people and things.</p>
+        </div>
+        <form onSubmit={search} className="relative">
+          <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input aria-label="Search reviews" placeholder="Search reviews" maxLength={200} className="h-10 rounded-full pl-9" value={typed} onChange={(change) => setTyped(change.target.value)} />
+        </form>
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="radiogroup" aria-label="Kind">
+          {([["", "All"], ...KINDS.map((name) => [name, name])] as [Kind | "", string][]).map(([value, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)}
+              className={`h-8 shrink-0 rounded-full border px-3 text-xs font-medium capitalize outline-none focus-visible:ring-2 focus-visible:ring-ring ${kind === value ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>{label}</button>
+          ))}
+        </div>
+      </div> : <div className="flex items-center gap-1">
         <Button type="button" size="icon-xs" variant="ghost" aria-label="Back to all reviews" onClick={() => setItem(null)}><ArrowLeft aria-hidden="true" /></Button>
         <h3 className="min-w-0 truncate text-sm font-medium">{item === "" ? "My reviews" : entity?.name ?? "Reviews"}</h3>
       </div>}
-      {entity ? <div className="space-y-1">
-        <p className="text-sm text-muted-foreground">
-          <span className="capitalize">{entity.type}</span>{entity.location ? ` · ${entity.location}` : ""} · <span aria-hidden="true">{stars(entity.average)}</span> {entity.average.toFixed(1)} from {entity.reviewCount === 1 ? "1 review" : `${entity.reviewCount} reviews`}
-        </p>
+      {entity ? <section className="space-y-3 rounded-2xl border border-border bg-gradient-to-br from-accent/10 via-card to-card p-4">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{entity.type}{entity.location ? ` · ${entity.location}` : ""}</p>
+            <h2 className="text-xl font-semibold tracking-tight break-words">{entity.name}</h2>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-3xl leading-none font-semibold tabular-nums">{entity.average.toFixed(1)}</p>
+            <StarRow value={entity.average} size={12} label={`${entity.average.toFixed(1)} of 5 stars`} />
+            <p className="mt-0.5 text-xs text-muted-foreground">{entity.reviewCount === 1 ? "1 review" : `${entity.reviewCount} reviews`}</p>
+          </div>
+        </div>
+        {loaded?.reviews.length ? <div className="space-y-1" aria-label="How the ratings spread">
+          {[5, 4, 3, 2, 1].map((count) => {
+            const total = loaded.reviews.length;
+            const have = loaded.reviews.filter((entry) => entry.stars === count).length;
+            return <div key={count} className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="w-3 tabular-nums">{count}</span>
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-accent" style={{ width: `${(have / total) * 100}%` }} /></span>
+              <span className="w-5 text-right tabular-nums">{have}</span>
+            </div>;
+          })}
+        </div> : null}
         {entity.description ? <p className="text-sm break-words text-muted-foreground">{entity.description}</p> : null}
-        {entity.website ? <p className="text-xs break-words text-muted-foreground"><a className="underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" href={entity.website} target="_blank" rel="noreferrer">{entity.website.replace(/^https?:\/\//, "")}</a></p> : null}
-        {related?.length ? <p className="text-xs break-words text-muted-foreground">Related: {related.map((peer, at) => <span key={peer.id}>
-          {at > 0 ? " · " : ""}<button type="button" className="underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setItem(peer.slug)}>{peer.name}</button>
-        </span>)}</p> : null}
+        {entity.website ? <a className="inline-flex items-center gap-1 text-xs break-all text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring" href={entity.website} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" className="size-3" />{entity.website.replace(/^https?:\/\//, "")}</a> : null}
+        {related?.length ? <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-muted-foreground">Related</span>
+          {related.map((peer) => <button key={peer.id} type="button" className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setItem(peer.slug)}>{peer.name}</button>)}
+        </div> : null}
         <div className="flex gap-1">
           <Button type="button" size="xs" variant="ghost" onClick={() => setEditing((open) => !open)}>{editing ? "Close" : "Edit page info"}</Button>
         </div>
         {editing ? <EditEntityForm entity={entity} onDone={() => { setEditing(false); reload(); }} onCancel={() => setEditing(false)} /> : null}
-      </div> : null}
+      </section> : null}
       {loadProblem ? <p role="alert" className="text-sm text-destructive">{loadProblem}</p> : null}
       {!loaded && !loadProblem ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
-      {loaded && !loaded.reviews.length ? <p className="text-sm text-muted-foreground">
-        {item === "" ? "You have not written a review. Tell Tara how something was, or press Write." : query || kind ? "Nothing matches." : "No reviews yet."}
-      </p> : null}
-      <ul className="space-y-2">
+      {loaded && !loaded.reviews.length ? <div className="grid place-items-center gap-1 rounded-2xl border border-dashed border-border px-4 py-10 text-center">
+        <Star aria-hidden="true" className="size-6 text-muted-foreground/50" />
+        <p className="text-sm text-muted-foreground">
+          {item === "" ? "You have not written a review. Tell Tara how something was, or press Write." : query || kind ? "Nothing matches." : "No reviews yet."}
+        </p>
+      </div> : null}
+      <ul className="space-y-3">
         {loaded?.reviews.map((review) => <Card key={review.id} review={review} onItem={item ? undefined : () => setItem(review.item)} onEdit={() => onForm({ review })} onDone={reload} compact={!item} />)}
       </ul>
     </div>
@@ -145,27 +191,50 @@ function Card({ review, onItem, onEdit, onDone, compact }: { review: Review; onI
     }
   };
 
-  return <li className="space-y-1 rounded-xl border border-border bg-card p-3 text-sm">
+  const place = `${review.itemName}${review.place ? ` · ${review.place}` : ""}`;
+  return <li className="space-y-2.5 rounded-2xl border border-border bg-card p-4 text-sm shadow-xs">
+    <div className="flex items-center gap-2.5">
+      <Initial name={review.author.name} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{review.author.name}</p>
+        <p className="truncate text-xs text-muted-foreground">{when}{review.edited ? " · edited" : ""}{!compact && review.experienceDate ? ` · visited ${review.experienceDate}` : ""}</p>
+      </div>
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent tabular-nums"><Star aria-hidden="true" className="size-3 fill-current" />{review.stars}.0</span>
+    </div>
     {onItem && review.status === "live"
-      ? <button type="button" onClick={onItem} className="block max-w-full truncate rounded text-left text-xs text-muted-foreground underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{review.itemName}{review.place ? ` · ${review.place}` : ""}</button>
-      : onItem ? <p className="truncate text-xs text-muted-foreground">{review.itemName}{review.place ? ` · ${review.place}` : ""}</p> : null}
-    {compact && onItem
-      ? <button type="button" onClick={onItem} title="Open the full review" className="block max-w-full truncate rounded text-left font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{review.title}</button>
-      : <p className="font-medium break-words">{review.title}</p>}
-    <p className="truncate text-xs text-muted-foreground">
-      <span aria-label={`${review.stars} of 5 stars`} className="text-foreground">{stars(review.stars)}</span> · {review.author.name} · {when}{review.edited ? " · edited" : ""}
-      {!compact && <>
-        {review.price ? ` · paid ${review.price.amount} ${review.price.currency}` : ""}
-        {review.recommendation === "recommend" ? " · recommends" : review.recommendation === "not_recommend" ? " · doesn't recommend" : review.recommendation === "neutral" ? " · neutral" : ""}
-        {review.experienceDate ? ` · experienced ${review.experienceDate}` : ""}
-        {review.context.relationship ? ` · ${review.context.relationship}` : ""}
-      </>}
-    </p>
-    <p className={`break-words whitespace-pre-wrap${compact ? " line-clamp-2" : ""}`}>{review.body}</p>
+      ? <button type="button" onClick={onItem} className="block max-w-full truncate rounded text-left text-xs font-medium text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring">{place}</button>
+      : onItem ? <p className="truncate text-xs font-medium text-muted-foreground">{place}</p> : null}
+    <div className="space-y-1">
+      <StarRow value={review.stars} size={13} label={`${review.stars} of 5 stars`} />
+      {compact && onItem
+        ? <button type="button" onClick={onItem} title="Open the full review" className="block max-w-full truncate rounded text-left text-base font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">{review.title}</button>
+        : <p className="text-base font-semibold break-words">{review.title}</p>}
+    </div>
+    <p className={`break-words whitespace-pre-wrap text-foreground/90${compact ? " line-clamp-3" : ""}`}>{review.body}</p>
     {!compact && <>
-      {review.pros.length ? <p className="text-xs break-words text-muted-foreground">Good: {review.pros.join(" · ")}</p> : null}
-      {review.cons.length ? <p className="text-xs break-words text-muted-foreground">Bad: {review.cons.join(" · ")}</p> : null}
-      {review.dimensions.length ? <p className="text-xs break-words text-muted-foreground">{review.dimensions.map((entry) => `${entry.id} ${entry.score}/5${entry.note ? ` — ${entry.note}` : ""}`).join(" · ")}</p> : null}
+      {review.recommendation || review.price || review.context.relationship ? <div className="flex flex-wrap gap-1.5">
+        {review.recommendation ? <span className="rounded-full border border-border px-2 py-0.5 text-xs">{RECOMMENDS[review.recommendation] ?? review.recommendation}</span> : null}
+        {review.price ? <span className="rounded-full border border-border px-2 py-0.5 text-xs">Paid {review.price.amount} {review.price.currency}</span> : null}
+        {review.context.relationship ? <span className="rounded-full border border-border px-2 py-0.5 text-xs capitalize">{review.context.relationship}</span> : null}
+      </div> : null}
+      {review.pros.length || review.cons.length ? <div className="grid gap-2 @sm:grid-cols-2">
+        {review.pros.length ? <ul className="space-y-0.5 rounded-xl bg-muted/50 p-2.5 text-xs">
+          {review.pros.map((line, at) => <li key={at} className="flex gap-1.5 break-words"><Plus aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-accent" /><span>{line}</span></li>)}
+        </ul> : null}
+        {review.cons.length ? <ul className="space-y-0.5 rounded-xl bg-muted/50 p-2.5 text-xs">
+          {review.cons.map((line, at) => <li key={at} className="flex gap-1.5 break-words"><Minus aria-hidden="true" className="mt-0.5 size-3 shrink-0 text-destructive" /><span>{line}</span></li>)}
+        </ul> : null}
+      </div> : null}
+      {review.dimensions.length ? <div className="space-y-1.5">
+        {review.dimensions.map((entry) => <div key={entry.id} className="space-y-0.5">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="w-24 shrink-0 truncate capitalize text-muted-foreground">{entry.id}</span>
+            <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-accent" style={{ width: `${(entry.score / 5) * 100}%` }} /></span>
+            <span className="w-6 text-right tabular-nums">{entry.score}/5</span>
+          </div>
+          {entry.note ? <p className="pl-[6.5rem] text-xs break-words text-muted-foreground">{entry.note}</p> : null}
+        </div>)}
+      </div> : null}
     </>}
     {review.status === "hidden" ? <p className="text-xs text-destructive">Hidden after reports. Only you can see it.</p> : null}
     {review.status === "archived" ? <p className="text-xs text-muted-foreground">Taken down. Only you can see it.</p> : null}
@@ -279,14 +348,14 @@ function DraftsList({ bar, onResume }: { bar: HTMLElement | null; onResume: (dra
     ]}>
       <Button type="button" size="xs" variant="accent" onClick={() => onResume()}><PenLine aria-hidden="true" />Write</Button>
     </AppBar>
-    <div className="mx-auto w-full max-w-md space-y-2 p-4">
-      <h3 className="text-sm font-medium">My drafts</h3>
+    <div className="mx-auto w-full max-w-xl space-y-3 p-4">
+      <h2 className="text-xl font-semibold tracking-tight">My drafts</h2>
       <p className="text-xs text-muted-foreground">Private until published. The composer autosaves here.</p>
       {problem || loadProblem ? <p role="alert" className="text-sm text-destructive">{problem ?? loadProblem}</p> : null}
       {!drafts && !loadProblem ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {drafts && !drafts.length ? <p className="text-sm text-muted-foreground">No drafts. Start writing and it keeps itself.</p> : null}
-      <ul className="space-y-2">
-        {drafts?.map((entry) => <li key={entry.id} className="space-y-1 rounded-xl border border-border bg-card p-3 text-sm">
+      <ul className="space-y-3">
+        {drafts?.map((entry) => <li key={entry.id} className="space-y-1.5 rounded-2xl border border-dashed border-border bg-card p-4 text-sm">
           <p className="font-medium break-words">{entry.itemName || entry.title || "Untitled draft"}</p>
           <p className="text-xs text-muted-foreground">
             {entry.kind ? <span className="capitalize">{entry.kind}</span> : "no kind yet"}
@@ -457,10 +526,19 @@ function ReviewForm({ review, about, draft, onBack, onSaved }: Form & { onBack: 
   });
 
   return <ScrollArea className="flex-1">
-    <form onSubmit={save} onChange={changed} className="mx-auto w-full max-w-md space-y-3 p-4">
+    <form onSubmit={save} onChange={changed} className="mx-auto w-full max-w-xl space-y-4 p-4">
       <div className="flex items-center gap-1">
         <Button type="button" size="icon-xs" variant="ghost" aria-label="Back to reviews" onClick={onBack}><ArrowLeft aria-hidden="true" /></Button>
-        <h3 className="text-sm font-medium">{review ? "Edit review" : "New review"}</h3>
+        <h2 className="text-xl font-semibold tracking-tight">{review ? "Edit review" : "New review"}</h2>
+      </div>
+      <div className="flex flex-col items-center gap-1 rounded-2xl border border-border bg-gradient-to-br from-accent/10 via-card to-card p-4">
+        <div className="flex gap-1" role="radiogroup" aria-label="Stars">
+          {[1, 2, 3, 4, 5].map((count) => <button key={count} type="button" role="radio" aria-checked={Number(rating) === count} aria-label={`${count} of 5 stars`}
+            onClick={() => setRating(String(count))} className="grid size-11 place-items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Star aria-hidden="true" className={`size-8 transition-transform hover:scale-110 ${Number(rating) >= count ? "fill-accent text-accent" : "text-muted-foreground/30"}`} />
+          </button>)}
+        </div>
+        <p className="text-xs text-muted-foreground">{["Tap a star to rate", "Poor", "Fair", "Good", "Great", "Excellent"][Number(rating) || 0]}</p>
       </div>
       {!review ? <div className="space-y-1">
         <Input aria-label="Find the page" placeholder="Find the page (company, person, product…) — or just name it below" maxLength={200}
@@ -474,7 +552,7 @@ function ReviewForm({ review, about, draft, onBack, onSaved }: Form & { onBack: 
           </li>)}
         </ul> : null}
       </div> : null}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="space-y-2 rounded-2xl border border-border bg-card p-3">
         <div>
           <Input aria-label="Kind" list="review-kind-options" placeholder="Kind (e.g. crypto)" maxLength={30} required
             value={kind} onChange={(change) => { setKind(change.target.value); setKindTouched(true); retargetDims(change.target.value); setSuggestion(null); }} />
@@ -482,11 +560,6 @@ function ReviewForm({ review, about, draft, onBack, onSaved }: Form & { onBack: 
             {kindOptions.map((option) => <option key={option} value={option} />)}
           </datalist>
         </div>
-        <select aria-label="Stars" required className={SELECT} value={rating} onChange={(change) => setRating(change.target.value)}>
-          <option value="" disabled>Stars</option>
-          {[5, 4, 3, 2, 1].map((count) => <option key={count} value={count}>{stars(count)}</option>)}
-        </select>
-      </div>
       {!kindOk && kind ? <p role="alert" className="text-xs text-destructive">Kinds are 1 to 30 lowercase letters, numbers and dashes.</p> : null}
       {suggestion ? <button type="button" className="text-left text-xs text-muted-foreground underline underline-offset-2"
         onClick={() => { setKind(suggestion.kind); setKindTouched(true); retargetDims(suggestion.kind); setSuggestion(null); }}>
@@ -494,6 +567,7 @@ function ReviewForm({ review, about, draft, onBack, onSaved }: Form & { onBack: 
       <Input aria-label="Name of the thing" placeholder="What you are reviewing" maxLength={120} required autoFocus value={name}
         onChange={(change) => { setName(change.target.value); if (!change.target.value.trim()) setSuggestion(null); }} />
       <Input aria-label="Place" placeholder="City or area (optional)" maxLength={120} value={place} onChange={(change) => setPlace(change.target.value)} />
+      </div>
       <Input aria-label="Headline" placeholder="Headline" maxLength={120} required value={title} onChange={(change) => setTitle(change.target.value)} />
       <Textarea aria-label="Review" placeholder="How was it?" maxLength={4000} rows={5} required value={body} onChange={(change) => setBody(change.target.value)} />
       <Textarea aria-label="Good points" placeholder="Good points, one a line (optional)" rows={2} value={pros} onChange={(change) => setPros(change.target.value)} />
