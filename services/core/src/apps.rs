@@ -648,6 +648,8 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "design",
+                "tarafold",
                 "gather",
                 "support",
                 "announcements",
@@ -681,8 +683,8 @@ mod tests {
         assert_eq!(call("close_app", json!({"app": "paint", "id": "x"})), shown("paint", "", "close"));
         assert_eq!(call("open_app", json!({"app": "bank"})), None);
         assert!(screen_run(&json!({"app": "bank"})).is_err());
-        // Every app with a screen of its own can be opened; people has none yet.
-        for app in APPS.iter().filter(|app| app.app != "people") {
+        // Every app with a screen of its own can be opened; these have none yet.
+        for app in APPS.iter().filter(|app| !["people", "tarafold", "design"].contains(&app.app)) {
             assert!(SCREENS.contains(&app.app), "{}", app.app);
         }
         assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");
