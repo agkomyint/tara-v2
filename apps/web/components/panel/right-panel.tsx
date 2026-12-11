@@ -23,6 +23,7 @@ import { NotMovedApp } from "@/components/panel/not-moved-app";
 import { NotesApp } from "@/components/panel/notes-app";
 import { ErpApp } from "@/components/panel/erp-app";
 import { ActionsApp } from "@/components/panel/actions-app";
+import { DistributorApp } from "@/components/panel/distributor-app";
 import { ConnectorsApp } from "@/components/panel/connectors-app";
 import { ModelsApp } from "@/components/panel/models-app";
 import { OrbitRail, OrbitSwitcher } from "@/components/panel/orbit-dock";
@@ -251,6 +252,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
               : app === "code" ? <CodeApp onText={(text) => { onText(text); show(); }} />
               : app === "erp" ? <ErpApp />
               : app === "secrets" ? <SecretsApp />
+              : app === "distributor" ? <DistributorApp bar={active === app ? bar : null} />
               : ACTION_APPS.includes(app) ? <ActionsApp app={app} />
               : <ArtifactsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />}
           </div>)}
