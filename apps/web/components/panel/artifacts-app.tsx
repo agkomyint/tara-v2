@@ -2,7 +2,7 @@
 
 import type { Artifact, ArtifactSummary } from "@tara/sdk";
 import { useEffect, useState } from "react";
-import { Archive, ArchiveRestore, Sparkles } from "lucide-react";
+import { Archive, ArchiveRestore, Search, Sparkles } from "lucide-react";
 
 import { SignedIn } from "@/components/account/signed-in";
 import { AppBar } from "@/components/panel/app-bar";
@@ -31,6 +31,7 @@ export function ArtifactsApp({ bar, onText }: { bar: HTMLElement | null; onText:
 
 function List({ changed, onOpen, onText }: { changed: number; onOpen: (id: string) => void; onText: (text: string) => void }) {
   const [archived, setArchived] = useState(false);
+  const [query, setQuery] = useState("");
   const [loaded, setLoaded] = useState<{ archived: boolean; artifacts: ArtifactSummary[] } | undefined>(() => {
     const known = listed.get(false);
     return known ? { archived: false, artifacts: known } : undefined;
@@ -51,24 +52,39 @@ function List({ changed, onOpen, onText }: { changed: number; onOpen: (id: strin
     return () => { stale = true; };
   }, [archived, changed]);
 
-  const artifacts = loaded?.archived === archived ? loaded.artifacts : listed.get(archived);
+  const all = loaded?.archived === archived ? loaded.artifacts : listed.get(archived);
+  const needle = query.trim().toLowerCase();
+  const artifacts = all && needle ? all.filter((artifact) => artifact.title.toLowerCase().includes(needle)) : all;
 
   return <ScrollArea className="flex-1">
-    <div className="space-y-3 p-4">
+    <div className="@container space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">{archived ? "Archived" : "Your artifacts"}</h2>
-        <Button type="button" variant="ghost" size="xs" onClick={() => setArchived(!archived)}>{archived ? "Show active" : "Show archived"}</Button>
+        <div>
+          <h2 className="text-base font-semibold tracking-tight">{archived ? "Archived" : "Library"}</h2>
+          {all ? <p className="text-xs text-muted-foreground">{all.length} {all.length === 1 ? "artifact" : "artifacts"}</p> : null}
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { setArchived(!archived); setQuery(""); }}>{archived ? "Show active" : "Show archived"}</Button>
       </div>
+      {all && all.length > 4 ? <div className="relative">
+        <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search artifacts" aria-label="Search artifacts" className="h-10 w-full rounded-xl border border-border bg-card pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring" />
+      </div> : null}
       {problem ? <p role="alert" className="text-sm text-destructive">{problem}</p> : null}
-      {!artifacts && !problem ? <ul className="space-y-2" aria-label="Loading artifacts" aria-busy="true">
-        {[0, 1, 2].map((row) => <li key={row}><Skeleton className="h-12 rounded-xl" style={{ animationDelay: `${row * 120}ms` }} /></li>)}
+      {!artifacts && !problem ? <ul className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3" aria-label="Loading artifacts" aria-busy="true">
+        {[0, 1, 2, 3].map((row) => <li key={row}><Skeleton className="h-24 rounded-2xl" style={{ animationDelay: `${row * 120}ms` }} /></li>)}
       </ul> : null}
-      {artifacts?.length === 0 ? <p className="text-sm text-muted-foreground">{archived ? "Nothing is archived." : "Nothing yet. Ask Tara in the chat to make a game, a tool or a beat."}</p> : null}
-      <ul className="space-y-2">
+      {artifacts?.length === 0 ? <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">{needle ? "No artifact matches." : archived ? "Nothing is archived." : "Nothing yet. Ask Tara in the chat to make a game, a tool or a beat."}</p> : null}
+      <ul className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
         {artifacts?.map((artifact) => <li key={artifact.id}>
-          <button type="button" onClick={() => onOpen(artifact.id)} onPointerEnter={() => prefetchArtifact(artifact.id)} onPointerDown={() => prefetchArtifact(artifact.id)} onFocus={() => prefetchArtifact(artifact.id)} className="flex w-full items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-left outline-none transition-[border-color,transform] duration-150 hover:border-accent/60 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100">
-            <span className="min-w-0 truncate text-sm font-medium">{artifact.title}</span>
-            <span className="shrink-0 text-xs text-muted-foreground">v{artifact.version} · {day(artifact.updated_at)}</span>
+          <button type="button" onClick={() => onOpen(artifact.id)} onPointerEnter={() => prefetchArtifact(artifact.id)} onPointerDown={() => prefetchArtifact(artifact.id)} onFocus={() => prefetchArtifact(artifact.id)} className="group flex min-h-24 w-full flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-3.5 text-left outline-none transition-[border-color,transform,box-shadow] duration-150 hover:border-accent/60 hover:shadow-sm focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99] motion-reduce:transition-none motion-reduce:active:scale-100">
+            <span className="flex items-start gap-3">
+              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/15 text-sm font-semibold uppercase text-accent">{artifact.title.trim().charAt(0) || "A"}</span>
+              <span className="line-clamp-2 min-w-0 pt-1 text-sm font-medium leading-snug">{artifact.title}</span>
+            </span>
+            <span className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Updated {day(artifact.updated_at)}</span>
+              <span className="rounded-full bg-muted px-2 py-0.5">v{artifact.version}</span>
+            </span>
           </button>
         </li>)}
       </ul>
