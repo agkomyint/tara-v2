@@ -42,6 +42,7 @@ jobs:
       core: ${{ steps.diff.outputs.core }}
       api: ${{ steps.diff.outputs.api }}
       web: ${{ steps.diff.outputs.web }}
+      hq: ${{ steps.diff.outputs.hq }}
       deploy: ${{ steps.diff.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
@@ -64,9 +65,10 @@ jobs:
           core='^(Cargo\.(toml|lock)|rustfmt\.toml|crates/|services/core/|services/api/drizzle/|config/|packages/sdk/src/thread-style\.json|deploy/core\.Dockerfile)'
           api='^(services/api/|packages/|package\.json|bun\.lock|deploy/api\.Dockerfile)'
           web='^(apps/web/|packages/|package\.json|bun\.lock|deploy/web\.Dockerfile)'
+          hq='^(apps/hq/|packages/|package\.json|bun\.lock|deploy/web\.Dockerfile)'
           ship='^(deploy/|\.github/workflows/deploy\.yml)'
           any=false
-          for name in core api web; do
+          for name in core api web hq; do
             if hit "${!name}"; then echo "$name=true" >> "$GITHUB_OUTPUT"; any=true; else echo "$name=false" >> "$GITHUB_OUTPUT"; fi
           done
           if [ "$any" = true ] || hit "$ship"; then echo "deploy=true" >> "$GITHUB_OUTPUT"; else echo "deploy=false" >> "$GITHUB_OUTPUT"; fi
@@ -84,6 +86,8 @@ jobs:
           - name: api
             file: deploy/api.Dockerfile
           - name: web
+            file: deploy/web.Dockerfile
+          - name: hq
             file: deploy/web.Dockerfile
     steps:
       - uses: docker/setup-buildx-action@v3
@@ -112,7 +116,7 @@ jobs:
             ${{ env.REGISTRY }}/${{ matrix.name }}:${{ env.SHA }}
             ${{ env.REGISTRY }}/${{ matrix.name }}:beta
           build-args: |
-            APP=web
+            APP=${{ matrix.name == 'hq' && 'hq' || 'web' }}
             NEXT_PUBLIC_SITE_URL=${{ vars.SITE_URL }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}

@@ -31,9 +31,12 @@
 	import live.caddy
 }
 
-# Staff pages: not yet switched with the colours (start with --profile hq; hq-blue or hq-green below).
-# hq.example.com {
-# 	reverse_proxy hq-blue:3000 {
-# 		header_up X-Tara-IP {remote_host}
-# 	}
-# }
+# HQ, the staff pages: hq.caddy names its host and colour (written by switch.sh from HQ_ORIGIN; empty without it).
+# Every page and route needs an HQ passkey session; the core's HQ port is reached only through this app.
+(hq) {
+	reverse_proxy {args[0]}:3000 {
+		header_up X-Tara-IP {remote_host}
+	}
+}
+
+import hq.caddy

@@ -41,7 +41,8 @@ Or build on the machine, from a checkout: `COLOR=blue docker compose -p tara-blu
 deploy/.env build`, then `REGISTRY=tara TAG=latest ./switch.sh` in the deploy folder.
 
 Set `TARA_PROFILES=""` when `DATABASE_URL` names Neon or RDS (no Postgres on the machine). HQ is in `app.yml`
-under `--profile hq` but `switch.sh` does not start it yet.
+under `--profile hq`; `switch.sh` runs it with each colour when `.env` names `HQ_ORIGIN`, and gives its host a
+Caddy site (`caddy/hq.caddy`).
 
 The core gets 60 seconds to finish its step on SIGTERM; a step it cannot finish is taken again after its lease.
 A chat stream open on the old colour ends when that colour stops, and the page reconnects to the new one.

@@ -13,14 +13,17 @@ cd "$(dirname "$0")"
 
 PROFILES=${TARA_PROFILES---profile db}
 DRAIN=${TARA_DRAIN:-20}
+# HQ runs in each colour when .env names HQ_ORIGIN (its host gets its own site in Caddy, hq.caddy).
+HQ_HOST=$(sed -n "s|^HQ_ORIGIN='\{0,1\}https://\([^/'\"]*\).*|\1|p" .env 2>/dev/null | head -n 1)
+SERVICES="web api core${HQ_HOST:+ hq}"
 
 base() { docker compose -f compose.yml --env-file .env $PROFILES "$@"; }
-app() { local color=$1; shift; COLOR=$color docker compose -p "tara-$color" -f app.yml --env-file .env "$@"; }
+app() { local color=$1; shift; COLOR=$color docker compose -p "tara-$color" -f app.yml --env-file .env ${HQ_HOST:+--profile hq} "$@"; }
 other() { [ "$1" = blue ] && echo green || echo blue; }
 healthy() { # every app container of a colour running and healthy
   local color=$1 ids
-  ids=$(app "$color" ps -q web api core)
-  [ "$(echo "$ids" | grep -c .)" = 3 ] || return 1
+  ids=$(app "$color" ps -q $SERVICES)
+  [ "$(echo "$ids" | grep -c .)" = "$(echo $SERVICES | wc -w)" ] || return 1
   ! docker inspect -f '{{.State.Health.Status}}' $ids | grep -vq '^healthy$'
 }
 point() { # send the traffic to a colour
@@ -46,7 +49,7 @@ case "${1:-deploy}" in
     [ "$live" != none ] || { echo "nothing to roll back to"; exit 1; }
     back=$(other "$live")
     # Its stopped containers, as they were: the same images and settings.
-    app "$back" start core api web
+    app "$back" start $SERVICES
     for _ in $(seq 1 60); do healthy "$back" && break; sleep 3; done
     healthy "$back" || { echo "$back is not healthy; still on $live"; exit 1; }
     point "$back"
@@ -72,9 +75,9 @@ app "$next" --profile migrate pull --quiet --ignore-pull-failures
 # Migrations run while the old colour still serves, so they must suit both (see AGENTS.md, Database).
 app "$next" --profile migrate run --rm migrate-auth
 app "$next" --profile migrate run --rm migrate
-if ! app "$next" up -d --no-build --force-recreate --wait --wait-timeout 300 web api core || ! healthy "$next"; then
+if ! app "$next" up -d --no-build --force-recreate --wait --wait-timeout 300 $SERVICES || ! healthy "$next"; then
   echo "$next did not become healthy; traffic stays on $live"
-  app "$next" logs --tail 60 core api web || true
+  app "$next" logs --tail 60 $SERVICES || true
   app "$next" stop -t 10 || true
   exit 1
 fi

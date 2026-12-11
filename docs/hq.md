@@ -123,8 +123,10 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | 5 | Distributors, at `/distributor` on the main site | A test shows one distributor cannot reach another's customers |
 | 6 | Models and routes, support, announcements, Shop | When those features move |
 
-Before it goes online: DNS for `hq.`, the private door, backups with a tested restore, and CI for `apps/hq`
-inside the 2-minute limit.
+Online at `hq.taraspace.space` (beta server): `HQ_ORIGIN` in the GitHub `beta` environment turns it on, the
+deploy builds the `hq` image, `switch.sh` runs it in each colour and writes its Caddy site (`caddy/hq.caddy`).
+There is no private door in front for now: every page and route needs an HQ passkey session, and a main-site
+token is refused. Gap: a tested restore of the backups.
 
 ## Running it
 
@@ -135,6 +137,8 @@ The first owner is made on the server, never in the browser:
 
 ```
 HQ_ORIGIN=<where HQ is served> cargo run -p tara-core -- hq add-owner <email>
+# on the beta server:
+cd /opt/tara && docker compose -p tara-$(cat live) -f app.yml --env-file .env exec core tara-core hq add-owner <email>
 ```
 
 It prints a link that works once and expires. Open it, save a passkey, then add a second one on another device.
@@ -143,6 +147,6 @@ gets back in.
 
 ## To decide
 
-- The private door: Cloudflare Access (proposed) or Tailscale. Only staff need to get through it.
+- A private door (Cloudflare Access or Tailscale) in front of the passkey sign-in, later.
 - The grant limits, and when a second person must approve.
 - Whether distributors may recharge any account or only their own customers (proposed: only their own).

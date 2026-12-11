@@ -13,6 +13,8 @@ x-core-env: &core-env
   AUTH_JWKS_URL: http://api-${COLOR:?set COLOR}:4871/api/auth/jwks
   WEB_ORIGIN: https://${DOMAIN}
   HQ_ORIGIN: ${HQ_ORIGIN:-}
+  # Inside the colour's own network only (hq reaches it as core:4872); nothing publishes it.
+  CORE_HQ_BIND: 0.0.0.0:4872
   CORE_HQ_IP_HEADER: x-tara-ip
   SERVERS_ENV: ${SERVERS_ENV:-vps}
 
