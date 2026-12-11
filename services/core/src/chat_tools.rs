@@ -76,12 +76,15 @@ fn key_specs() -> Vec<ToolSpec> {
             serde_json::json!({"type": "object", "properties": {}}),
             false,
         ),
-        ToolSpec { repeatable: true, ..spec(
-            "get_usage",
-            "The person's credit now (paid, and the free amount left) and their own use of Tara over the last days (1 to 90, default 7): requests, tokens, cost, per day and per model, and credit added and spent. Totals only, never what was said. Money is whole units (1,000 = $1).",
-            serde_json::json!({"type": "object", "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 90}}}),
-            false,
-        ) },
+        ToolSpec {
+            repeatable: true,
+            ..spec(
+                "get_usage",
+                "The person's credit now (paid, and the free amount left) and their own use of Tara over the last days (1 to 90, default 7): requests, tokens, cost, per day and per model, and credit added and spent. Totals only, never what was said. Money is whole units (1,000 = $1).",
+                serde_json::json!({"type": "object", "properties": {"days": {"type": "integer", "minimum": 1, "maximum": 90}}}),
+                false,
+            )
+        },
         spec(
             "create_api_key",
             "Make an API key for the person, to call Tara's API from a program, server or CI. The secret is in the answer once: put it where it is needed (an env file on a server with run_on_server) and do not repeat it in your reply unless asked. API keys spend added credit only.",
@@ -261,7 +264,10 @@ impl ChatTools {
                     "list_api_keys" => tara_auth::list_keys(&self.auth, account).await.map(|keys| serde_json::json!({"keys": keys})),
                     "get_usage" => {
                         let days = arguments["days"].as_i64().unwrap_or(7).clamp(1, 90) as i32;
-                        match (tara_wallet::balance(&self.db, account).await, crate::account::usage_of(&self.db, account, days).await) {
+                        match (
+                            tara_wallet::balance(&self.db, account).await,
+                            crate::account::usage_of(&self.db, account, days).await,
+                        ) {
                             (Ok(balance), Ok(usage)) => Ok(serde_json::json!({"credit": balance, "usage": usage})),
                             (Err(error), _) | (_, Err(error)) => Err(error),
                         }

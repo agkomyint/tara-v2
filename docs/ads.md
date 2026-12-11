@@ -12,6 +12,9 @@ as credit. Nothing here is built yet. This is intent, like `plan.md`.
 3. **60% of the ad revenue Tara makes is shared out, every day.** The other 40% is Tara's. The day's revenue is
    settled once a day at 00:00 UTC.
 4. **Ads may appear in many places, as small components**, including chat and Messages (limits below).
+5. **Earned credit is spendable on almost everything.** Only three things refuse it: funding ads, sending to
+   another member, and distributor stock. API keys may spend it.
+6. **Signed-out visitors see ads too**, contextual only, with no tracking (see below).
 
 Placeholders until they are measured: the split inside the 60%, the hold on earnings, every price and limit.
 
@@ -69,7 +72,20 @@ Small, labelled cards; a person can hide one and report one.
 | **Chat** | A small card **outside the reply**, under the composer or between turns. Never inside the reply text, never in the stream, never while an approval or a question is waiting, never on a reply that failed. It is not part of `replyParts`, and `docs/chat-style.md` gets a line saying so. |
 | **Messages** | In the conversation **list** (and requests), never inside a thread between two people and never worded as if a member sent it. |
 | Settings, Bag, Secrets, Servers, wallet and sign-in screens, anything with a key or a payment | No. |
-| Signed-out pages | Only after a consent rule is decided (open question). |
+| Signed-out pages and Orbit apps that work signed out (Pictures, Paint, Notes, Unkernel Linux), landing and docs | Yes, with the rules below. Never on sign-in, sign-up or payment pages. |
+
+### Signed-out visitors
+
+They see ads and their views and clicks count, under stricter rules because signed-out traffic is the easiest to fake:
+
+- **Contextual only.** The ad is chosen by the surface and its language, never by who the person is. No cookie,
+  no device id and no profile is made or kept for a visitor; frequency caps use a short-lived salted hash that
+  changes daily, and nothing links it to a later sign-in.
+- **A consent rule** (decided with the legal owner) for places that need one; where it is not given, the visitor sees
+  no ads there. Ads respect the browser's Do Not Track and Global Privacy Control signals.
+- **Weaker proof, lower weight:** an event with no account counts at a lower weight for the pool and for billing
+  (placeholder 50%), with tighter rate limits and no viewability-only credit, until real traffic shows how clean it is.
+- A signed-out person who then signs up is not credited as a referral or a conversion for an ad they saw earlier.
 
 ### Verifying events
 
@@ -112,10 +128,12 @@ Each day at 00:00 UTC, for the day before:
 - A new pool (`earned`) with its own balance, written only by `tara_wallet` (`earn_in`, `earn_release`).
 - It lands **held** for a short time (placeholder 7 days, so fraud found late can be clawed back), then becomes
   **spendable**.
-- Spendable earned credit pays for models, chat, sandboxes and other platform spend, in a fixed order after free
-  credit and before paid credit (so a person's own money lasts longer).
-- It is **refused** by anything that funds ads (`charge_in` for ads takes paid only), by wallet moves to other
-  members, and by distributor stock. API keys: refused at first, like free credit, until decided.
+- Spendable earned credit pays for models, chat, sandboxes, Servers and all other platform spend, in a fixed order
+  after free credit and before paid credit (so a person's own money lasts longer). API keys may spend it too: unlike
+  free credit it was earned and checked, so it carries no signup-abuse risk.
+- It is **refused** only by: anything that funds ads (`charge_in` for ads takes paid only), wallet moves to other
+  members, and distributor stock.
+- A Servers term bought with earned credit is a purchase like any other; refunds go back as earned credit, not paid.
 - It never leaves the platform. There is no cash out and no transfer to another account.
 
 ### Surfaces for people
@@ -147,8 +165,8 @@ Each day at 00:00 UTC, for the day before:
   accounts?
 - Who gets the publisher share on Tara's own surfaces in phase 1: Tara keeps it, or it goes to the reviewers and
   referrers?
-- Hold length for earned credit (7 days here), and whether API keys may spend earned credit.
-- Ads for signed-out visitors need a consent and privacy decision first.
+- Hold length for earned credit (7 days here).
+- The consent rule for signed-out visitors by country, and the weight given to their events.
 - Minimum age, advertiser verification, and banned categories (the legal side) need an owner before real money
   goes in.
 - Rates: price floors for clicks and views, and what a conversion is worth, until measured.
