@@ -29,6 +29,8 @@ healthy() { # every app container of a colour running and healthy
 point() { # send the traffic to a colour
   mkdir -p caddy
   printf 'import web web-%s\n' "$1" > caddy/live.caddy
+  # Caddy will not start if the Caddyfile's import is missing, so the file is always written (empty without HQ).
+  if [ -n "$HQ_HOST" ]; then printf '%s {\n\timport hq hq-%s\n}\n' "$HQ_HOST" "$1" > caddy/hq.caddy; else : > caddy/hq.caddy; fi
   # --remove-orphans also clears the app containers of the old single stack, the first time.
   base up -d --remove-orphans caddy redis
   if ! base exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
