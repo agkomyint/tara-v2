@@ -220,6 +220,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(tarafold.clone().work());
     // The `pentool` program (PENTOOL_BIN) draws designs, which are kept in the person's own files.
     let design = tara_design::Design::new(db.clone(), var("PENTOOL_BIN").map(|path| tara_design::program(path.into())));
+    // LSI is the one app with its own database: `LSI_DATABASE_URL`, a separate Neon project. It is never migrated from here.
+    let lsi = match var("LSI_DATABASE_URL") {
+        Some(url) => Some(
+            tara_db::connect(&url, 5)
+                .await
+                .map_err(|error| format!("cannot reach the LSI database: {error}"))?,
+        ),
+        None => {
+            tracing::warn!("LSI is off: set LSI_DATABASE_URL");
+            None
+        }
+    };
+    let lsi = tara_lsi::Lsi::new(lsi);
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
@@ -290,6 +303,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 notes,
                 tarafold,
                 design,
+                lsi,
                 code,
                 erp,
                 distributors,

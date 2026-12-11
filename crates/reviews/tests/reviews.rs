@@ -523,3 +523,29 @@ async fn reviews_with_the_same_name_share_one_entity() {
         Err(StatusCode::BAD_REQUEST)
     );
 }
+
+#[tokio::test]
+async fn the_public_sees_five_live_reviews_and_a_link_but_no_one_behind_them() {
+    let Some(db) = tara_db::testing::pool().await else { return };
+    let reviews = Reviews::new(db.clone());
+    let writer = member(&db, "Mya Win").await;
+    let mut first = None;
+    for n in 0..7 {
+        let name = format!("Public {n} {}", Uuid::new_v4().simple());
+        let posted = run(&reviews, writer, "post_review", hotel(&name)).await.unwrap();
+        first.get_or_insert(posted["reviewId"].as_str().unwrap().to_owned());
+    }
+    let latest = reviews.public_latest().await.unwrap();
+    assert_eq!(latest.len(), 5, "no more than five without signing in");
+    let text = serde_json::to_string(&latest).unwrap();
+    assert!(!text.contains("test.local") && !text.contains(&writer.to_string()) && !text.contains("\"mine\":true"));
+    assert!(latest.iter().all(|r| r.author.image.is_none() && r.entity_id.is_none()));
+
+    // A link works while the review is live and is a 404 once it is taken down, or if it never existed.
+    let id: Uuid = first.unwrap().parse().unwrap();
+    let (one, about, _) = reviews.public_one(id).await.unwrap();
+    assert_eq!((one.id, about.count), (id, 1));
+    run(&reviews, writer, "update_review", json!({"reviewId": id, "archived": true})).await.unwrap();
+    assert_eq!(reviews.public_one(id).await.unwrap_err().0, StatusCode::NOT_FOUND);
+    assert_eq!(reviews.public_one(Uuid::new_v4()).await.unwrap_err().0, StatusCode::NOT_FOUND);
+}

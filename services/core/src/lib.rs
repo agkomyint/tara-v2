@@ -9,6 +9,7 @@ pub mod chat_tools;
 pub mod mcp;
 pub mod meet;
 pub mod observe;
+pub mod public_reviews;
 pub mod tools;
 
 use std::{
@@ -66,6 +67,7 @@ pub fn full_router(
     let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
     let agents = mcp::router(app.clone(), account.auth.clone(), services.clone(), web_origin);
     let meet = meet::router(account.auth.clone(), services.gather.clone());
+    let public_reviews = public_reviews::router(services.reviews.clone());
     let orbit = tara_orbit::Orbit::new(
         account.db.clone(),
         account.auth.clone(),
@@ -82,6 +84,7 @@ pub fn full_router(
         tool_routes(app)
             .merge(actions)
             .merge(meet)
+            .merge(public_reviews)
             .merge(agents)
             .merge(services.platform.router())
             .merge(tara_connectors::router(services.connectors.clone()))

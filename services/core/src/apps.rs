@@ -21,6 +21,7 @@ use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
 use tara_leaderboard::Leaderboard;
+use tara_lsi::Lsi;
 use tara_markets::Markets;
 use tara_messages::Messages;
 use tara_notes::Notes;
@@ -146,6 +147,24 @@ const APPS: &[Manifest] = &[
         keywords: &["note", "write", "report", "research", "document", "save"],
     },
     Manifest {
+        app: "lsi",
+        name: "LSI",
+        description: "A public research library: 1,600+ findings that answer open questions. Search it, check an idea is new, read a finding, add a question or publish one",
+        keywords: &[
+            "research",
+            "paper",
+            "study",
+            "science",
+            "finding",
+            "literature",
+            "novelty",
+            "question",
+            "hypothesis",
+            "publish",
+            "scholar",
+        ],
+    },
+    Manifest {
         app: "design",
         name: "Design",
         description: "Vector artwork, posters and logos you can ask Tara to draw and change",
@@ -242,6 +261,7 @@ pub(crate) enum Kind {
     Notes,
     Tarafold,
     Design,
+    Lsi,
     Markets,
     Projects,
     Code,
@@ -444,6 +464,8 @@ pub struct Services {
     pub notes: Notes,
     pub tarafold: Tarafold,
     pub design: Design,
+    /// The research library, in its own database.
+    pub lsi: Lsi,
     pub markets: Markets,
     pub projects: Projects,
     pub code: tara_code::Code,
@@ -530,6 +552,7 @@ impl Apps {
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
+            "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
@@ -576,6 +599,7 @@ impl Apps {
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
+            Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
@@ -648,6 +672,7 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "lsi",
                 "design",
                 "tarafold",
                 "gather",
@@ -684,7 +709,7 @@ mod tests {
         assert_eq!(call("open_app", json!({"app": "bank"})), None);
         assert!(screen_run(&json!({"app": "bank"})).is_err());
         // Every app with a screen of its own can be opened; these have none yet.
-        for app in APPS.iter().filter(|app| !["people", "tarafold", "design"].contains(&app.app)) {
+        for app in APPS.iter().filter(|app| !["people", "tarafold", "design", "lsi"].contains(&app.app)) {
             assert!(SCREENS.contains(&app.app), "{}", app.app);
         }
         assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");

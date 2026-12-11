@@ -3468,6 +3468,7 @@ dependencies = [
  "tara-gather",
  "tara-hq",
  "tara-leaderboard",
+ "tara-lsi",
  "tara-markets",
  "tara-messages",
  "tara-notes",
@@ -3617,6 +3618,18 @@ dependencies = [
 
 [[package]]
 name = "tara-leaderboard"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "tara-lsi"
 version = "0.1.0"
 dependencies = [
  "serde",

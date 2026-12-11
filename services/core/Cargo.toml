@@ -16,6 +16,7 @@ tara-auth.workspace = true
 tara-calendar.workspace = true
 tara-reviews.workspace = true
 tara-gather.workspace = true
+tara-lsi.workspace = true
 tara-notes.workspace = true
 tara-tarafold.workspace = true
 tara-design.workspace = true
