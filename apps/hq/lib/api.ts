@@ -138,3 +138,20 @@ export type DistributorBoard = {
   distributors: { account: string; email: string | null; name: string; discountBps: number; active: boolean; stock: number; bought: number; sent: number; redeemed: number; inVouchers: number; created: string }[];
   purchases: { id: string; account: string; name: string; amount: number; price: number; discountBps: number; method: string; reference: string; status: string; note: string; created: string }[];
 };
+
+export type CloudKind = {
+  key: string;
+  label: string;
+  total: number;
+  live: number;
+  working: number;
+  new7d: number;
+  holders: number;
+  byStatus: { status: string; count: number }[];
+  daily: { day: string; made: number }[];
+  top: { account: string; count: number; name: string | null; email: string | null }[];
+};
+export type CloudView = {
+  kinds: CloudKind[];
+  alerts: { severity: "bad" | "warn"; kind: string; label: string; what: string; count: number; since: string | null }[];
+};

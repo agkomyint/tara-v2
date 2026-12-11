@@ -643,7 +643,8 @@ async fn staff_approve_distributors_and_their_stock_and_others_may_not() {
     let (status, _) = t.post(&owner, &format!("/hq/distributors/applications/{application}"), approve).await;
     assert_eq!(status, StatusCode::CONFLICT);
 
-    let bought = shop.buy(member, 10_000, "KBZPay", "TX-1", "buy-1").await.unwrap();
+    let reference = format!("tx-{}", Uuid::new_v4().simple());
+    let bought = shop.buy(member, 10_000, "KBZPay", &reference.to_uppercase(), "buy-1").await.unwrap();
     assert_eq!(bought["price"], json!(9_500));
     let purchase = bought["purchaseId"].as_str().unwrap().to_string();
     let (status, _) = t
@@ -667,7 +668,7 @@ async fn staff_approve_distributors_and_their_stock_and_others_may_not() {
     assert_eq!(tara_wallet::balance(&t.db, member).await.unwrap().paid, 0);
 
     // The same payment cannot pay twice.
-    let again = shop.buy(member, 5_000, "kbzpay", "tx-1", "buy-2").await.unwrap();
+    let again = shop.buy(member, 5_000, "kbzpay", &reference, "buy-2").await.unwrap();
     let (status, _) = t
         .post(
             &owner,
@@ -700,5 +701,43 @@ async fn staff_approve_distributors_and_their_stock_and_others_may_not() {
     assert_eq!(
         (row["stock"].clone(), row["active"].clone(), row["discountBps"].clone()),
         (json!(10_000), json!(false), json!(500))
+    );
+}
+
+#[tokio::test]
+async fn cloud_counts_what_is_live_and_flags_what_has_gone_off() {
+    let Some(t) = setup().await else { return };
+    let (member, _) = t.user().await;
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(member)
+        .execute(&t.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO core.sandbox (id, account_id, provider, cpu_count, memory_mb, rate, reserved, status, source, started_at, expires_at)
+         VALUES ($1, $2, 'e2b', 2, 512, 10, 100, 'running', 'app', now() - interval '3 hours', now() - interval '2 hours')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(member)
+    .execute(&t.db)
+    .await
+    .unwrap();
+
+    let owner = t.staff(true, &[]).await;
+    let support = t.staff(false, &[t.role("Support").await]).await;
+    let (status, _) = t.get(&support, "/hq/cloud").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, seen) = t.get(&owner, "/hq/cloud").await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert_eq!(seen["kinds"].as_array().unwrap().len(), 6);
+    let sandboxes = seen["kinds"].as_array().unwrap().iter().find(|k| k["key"] == "sandboxes").unwrap().clone();
+    assert!(sandboxes["working"].as_i64().unwrap() >= 1);
+    assert_eq!(sandboxes["daily"].as_array().unwrap().len(), 14);
+    assert!(
+        seen["alerts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["kind"] == "sandboxes" && a["severity"] == "bad")
     );
 }
