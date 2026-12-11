@@ -155,6 +155,7 @@ jobs:
     env:
       TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/postgres
     steps:
+      - run: echo "STEPS_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0 # to compare with the commit the cache was built from
@@ -191,9 +192,17 @@ jobs:
       # Built first under its own limit, for the same reason as clippy above (the containers take 15 seconds).
       - run: timeout 60 cargo test --locked --no-run
       - run: cargo test --locked
-      - if: always() && github.event_name != 'pull_request'
+      # Saving takes up to 20 seconds and restoring up to 40, and the containers take 17 before the first step, so
+      # a slow restore leaves no time to save. Skipping is safe: the next run starts from the older cache and
+      # rebuilds only what changed since its commit (target/.commit is written only when saving).
+      - id: budget
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          used=$(( $(date +%s) - STEPS_START ))
+          if [ "$used" -lt 75 ]; then echo "save=true" >> "$GITHUB_OUTPUT"; else echo "No time to save the cache (${used}s used)"; fi
+      - if: always() && steps.budget.outputs.save == 'true'
         run: mkdir -p target && git rev-parse HEAD > target/.commit
-      - if: always() && github.event_name != 'pull_request'
+      - if: always() && steps.budget.outputs.save == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
