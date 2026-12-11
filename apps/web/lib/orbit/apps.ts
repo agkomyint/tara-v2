@@ -59,7 +59,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
 };
 
 /** Apps drawn by the plain actions screen. */
-export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs", "distributor"];
+export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs"];
 
 export const APP_IDS = Object.keys(ORBIT_APPS) as AppId[];
 
