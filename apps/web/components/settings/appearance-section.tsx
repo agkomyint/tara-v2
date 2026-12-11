@@ -29,7 +29,7 @@ import {
 const fieldset = "space-y-3";
 const legend = "text-[15px] font-medium";
 const hint = "text-[13px] text-muted-foreground";
-const picked = "has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring";
+const picked = "relative has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring";
 
 const subscribeTheme = () => () => {};
 
@@ -52,7 +52,7 @@ export function AppearanceSection() {
       <legend className={legend}>Color theme</legend>
       <p className={hint}>Choose a theme, or follow your device settings.</p>
       <div className="grid grid-cols-3 gap-2">
-        {(["light", "dark", "system"] as const).map((value) => <label key={value} className={`relative flex min-h-16 cursor-pointer items-center justify-center rounded-lg border border-border px-2 ${picked}`}>
+        {(["light", "dark", "system"] as const).map((value) => <label key={value} className={`flex min-h-16 cursor-pointer items-center justify-center rounded-lg border border-border px-2 ${picked}`}>
           <input type="radio" name="settings-theme" value={value} checked={mounted && theme === value} onChange={() => setTheme(value)} className="sr-only" />
           <span className="text-[15px] font-medium capitalize">{value}</span>
         </label>)}

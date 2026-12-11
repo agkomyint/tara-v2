@@ -14,7 +14,7 @@ import { chatClient } from "@/lib/chat/client";
 import { useChatStyle } from "@/hooks/use-chat-style";
 import { useChatStyleStore } from "@/stores/chat-style-store";
 
-const picked = "has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring";
+const picked = "relative has-checked:border-ring has-checked:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring";
 const groups = [...new Set(THREAD_STYLE_FIELDS.map((field) => field.group))];
 const STATUS = { idle: "Saved to your account.", saving: "Saving…", saved: "Saved.", failed: "Not saved. Check your connection and choose again." };
 
