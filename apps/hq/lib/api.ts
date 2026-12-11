@@ -31,7 +31,7 @@ export async function hq<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce";
+export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce" | "content.moderate";
 
 export type Me = { id: string; email: string; owner: boolean; title: string; permissions: Permission[]; fresh: boolean };
 
@@ -117,4 +117,17 @@ export type GatherView = {
     byHour: number[];
     people: { profiles: number; optedIn: number; withTags: number };
   };
+};
+
+export type Flagged = {
+  kind: "review" | "project";
+  id: string;
+  title: string;
+  text: string;
+  url: string | null;
+  status: "live" | "hidden";
+  author: { id: string; name?: string | null; email?: string | null };
+  updated: string;
+  reports: number;
+  reasons: string[];
 };

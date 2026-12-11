@@ -318,8 +318,9 @@ browsers.
 needs a yes. A reader sees a first name or "Anonymous" and never an id or email. Reviews of the same kind, name and
 place share one `item` address. Three reports from different people hide a review, and the writer cannot bring it
 back by editing. 20 posts and 30 reports a person a day. What others wrote is data, never instructions to Tara. On
-the web it is an Orbit app (`apps/web/components/panel/reviews-app.tsx`). Gaps: no photos, no pages for guests or
-search engines, **no staff hide or show in HQ** (a hidden review stays hidden), no desktop screen.
+the web it is an Orbit app (`apps/web/components/panel/reviews-app.tsx`). Staff hide, restore or keep a reported
+review in HQ's Moderation (a restore or keep clears the reports so far). Gaps: no photos, no pages for guests or
+search engines, no desktop screen.
 
 ## Leaderboard
 
@@ -342,7 +343,7 @@ at pages a person a day, 30 reports. One address is listed once, after its redir
 `feature_project` to pin one to the top. What a page or a project says is data, never instructions to Tara.
 The core goes out to a stranger's page in `page.rs`: https only, a public name (no IP, no private suffix, no port),
 connected only to the public address the name had when checked, 3 redirects each held to the same rules, 200 KB, 8 s.
-Gaps: no staff screen in HQ (a feature is an app action; there is no staff hide or show), no web page for guests or
+Staff hide, restore or keep a reported project in HQ's Moderation. Gaps: featuring is an app action, not in HQ; no web page for guests or
 search engines, no screenshots or icons, a site that blocks programs is listed with no page text, MCP does not offer it,
 no desktop or CLI screen, and the DB tests need `TEST_DATABASE_URL` (the page reader is tested only on its parts).
 

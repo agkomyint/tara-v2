@@ -23,6 +23,7 @@ mod accounts;
 mod announcements;
 mod gather;
 mod models;
+mod moderation;
 mod traffic;
 mod usage;
 
@@ -72,6 +73,8 @@ pub const ROUTES: &[Access] = &[
     see("/hq/announcements", Permission::Announce),
     change("/hq/announcements", Permission::Announce),
     change("/hq/announcements/{id}/end", Permission::Announce),
+    see("/hq/moderation", Permission::Moderate),
+    change("/hq/moderation/{kind}/{id}/{action}", Permission::Moderate),
     see("/hq/staff", Permission::ManageStaff),
     change("/hq/staff", Permission::ManageStaff),
     change("/hq/staff/remove", Permission::ManageStaff),
@@ -98,6 +101,8 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("GET", "/hq/announcements") => get(announcements::list),
         ("POST", "/hq/announcements") => post(announcements::post),
         ("POST", "/hq/announcements/{id}/end") => post(announcements::end),
+        ("GET", "/hq/moderation") => get(moderation::list),
+        ("POST", "/hq/moderation/{kind}/{id}/{action}") => post(moderation::act),
         ("GET", "/hq/staff") => get(staff_list),
         ("POST", "/hq/staff") => post(staff_save),
         ("POST", "/hq/staff/remove") => post(staff_remove),

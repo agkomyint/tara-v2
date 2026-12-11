@@ -29,10 +29,12 @@ pub enum Permission {
     ManageStaff,
     /// Post and end announcements every member sees.
     Announce,
+    /// Hide and restore what members posted (reviews, projects), and clear their reports.
+    Moderate,
 }
 
 impl Permission {
-    pub const GRANTABLE: [Permission; 8] = [
+    pub const GRANTABLE: [Permission; 9] = [
         Permission::SeeAccounts,
         Permission::DisableAccounts,
         Permission::AddCredit,
@@ -41,6 +43,7 @@ impl Permission {
         Permission::SeeAuditLog,
         Permission::ManageStaff,
         Permission::Announce,
+        Permission::Moderate,
     ];
 
     pub fn key(self) -> &'static str {
@@ -55,6 +58,7 @@ impl Permission {
             Permission::SeeAuditLog => "audit.all",
             Permission::ManageStaff => "staff.manage",
             Permission::Announce => "announce",
+            Permission::Moderate => "content.moderate",
         }
     }
 
@@ -76,6 +80,7 @@ impl Permission {
             Permission::SeeAuditLog => "Read the whole log",
             Permission::ManageStaff => "Invite and remove staff",
             Permission::Announce => "Post announcements to every member",
+            Permission::Moderate => "Hide and restore what members posted",
         }
     }
 

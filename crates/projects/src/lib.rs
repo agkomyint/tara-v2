@@ -309,7 +309,8 @@ impl Projects {
             .await?;
         sqlx::query(
             "UPDATE core.project p SET status = 'hidden', updated_at = now() WHERE p.id = $1 AND $2 <=
-                 (SELECT count(*) FROM core.project_report f JOIN core.account a ON a.id = f.account_id AND a.active WHERE f.project_id = p.id)",
+                 (SELECT count(*) FROM core.project_report f JOIN core.account a ON a.id = f.account_id AND a.active
+                  WHERE f.project_id = p.id AND (p.reports_cleared_at IS NULL OR f.created_at > p.reports_cleared_at))",
         )
         .bind(id)
         .bind(REPORTS_TO_HIDE)

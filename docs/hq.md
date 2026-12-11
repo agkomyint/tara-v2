@@ -58,6 +58,7 @@ Like Discord: **what can be done is fixed in code; a role is a named set of thos
 | Read the whole log | | | |
 | Invite and remove staff | | | |
 | Post announcements to every member | | | |
+| Hide and restore what members posted | | | |
 
 Finance, Support and Operations are starting roles the owner can edit. A route with no listed permission cannot
 exist. Support sees balances and request records, never chat text, API keys or passwords.
@@ -111,6 +112,7 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | Models and routes, off switches | akmrouter models and settings. Routes on/off, priority and prices are **done** (Models, owners only) |
 | Usage: model requests, tokens and cost by day, model and person; paid credit added and spent by kind | **done** (`/hq/usage`, traffic; credit with the money log, names with accounts) |
 | Announcements to every member | **done** (`/hq/announcements`, its own switch; a bar above the chat on the main site, closed per browser; ended, never deleted; audit category `content`) |
+| Moderation: reported and hidden reviews and projects; hide, restore, keep and clear reports | **done** (`/hq/moderation`; a restore or a clear starts the report count again; audit category `content`) |
 | Support: tickets, inquiries, mail | both |
 | Shop: products, orders | TaraSpace store |
 | Staff, audit log | akmrouter audit |

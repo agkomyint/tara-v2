@@ -102,7 +102,21 @@ pub async fn usage(State(hq): State<Hq>, Extension(staff): Extension<Staff>, Que
     .bind(days)
     .fetch_all(&hq.db)
     .await?;
-    out.insert("top_ai".into(), Value::Array(people.iter().map(|r| person(r, named, json!({ "requests": r.get::<i64, _>("requests"), "tokens": r.get::<i64, _>("tokens"), "cost": r.get::<i64, _>("cost") }))).collect()));
+    out.insert(
+        "top_ai".into(),
+        Value::Array(
+            people
+                .iter()
+                .map(|r| {
+                    person(
+                        r,
+                        named,
+                        json!({ "requests": r.get::<i64, _>("requests"), "tokens": r.get::<i64, _>("tokens"), "cost": r.get::<i64, _>("cost") }),
+                    )
+                })
+                .collect(),
+        ),
+    );
 
     if staff.allows(Permission::SeeMoneyLog) {
         let kinds = sqlx::query(

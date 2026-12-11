@@ -72,12 +72,7 @@ fn text(value: &str, max: usize, what: &str) -> Result<String> {
     Ok(value.to_string())
 }
 
-pub async fn post(
-    State(hq): State<Hq>,
-    Extension(by): Extension<Staff>,
-    Extension(origin): Extension<Origin>,
-    Json(input): Json<New>,
-) -> Result<Json<Value>> {
+pub async fn post(State(hq): State<Hq>, Extension(by): Extension<Staff>, Extension(origin): Extension<Origin>, Json(input): Json<New>) -> Result<Json<Value>> {
     let title = text(&input.title, 120, "The title")?;
     let body = text(&input.body, 2000, "The message")?;
     let kind = input.kind.unwrap_or_else(|| "news".into());
@@ -142,7 +137,14 @@ pub async fn end(
         &mut tx,
         Some(&by),
         &origin,
-        Change { category: "content", action: "announcement.end", target: &id.to_string(), before: json!({ "live": true }), after: json!({ "live": false, "title": title }), reason: &why(&input.reason, "announcement ended") },
+        Change {
+            category: "content",
+            action: "announcement.end",
+            target: &id.to_string(),
+            before: json!({ "live": true }),
+            after: json!({ "live": false, "title": title }),
+            reason: &why(&input.reason, "announcement ended"),
+        },
     )
     .await?;
     tx.commit().await?;

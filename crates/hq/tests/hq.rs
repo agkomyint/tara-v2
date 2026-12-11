@@ -429,7 +429,11 @@ async fn model_routes_and_prices_are_changed_by_owners_and_recorded() {
 async fn usage_names_people_and_shows_credit_only_to_who_may_see_them() {
     let Some(t) = setup().await else { return };
     let (member, _) = t.user().await;
-    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING").bind(member).execute(&t.db).await.unwrap();
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(member)
+        .execute(&t.db)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO core.generation (id, account_id, source, model, status, latency_ms, attempts, streamed, input_tokens, output_tokens, cost)
          VALUES ($1, $2, 'chat', 'test-model', 200, 10, 1, false, 100, 50, 7)",
@@ -444,13 +448,25 @@ async fn usage_names_people_and_shows_credit_only_to_who_may_see_them() {
 
     let (status, seen) = t.get(&owner, "/hq/usage?days=1").await;
     assert_eq!(status, StatusCode::OK);
-    let row = seen["top_ai"].as_array().unwrap().iter().find(|r| r["id"] == json!(member.to_string())).unwrap().clone();
+    let row = seen["top_ai"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == json!(member.to_string()))
+        .unwrap()
+        .clone();
     assert!(row["email"].is_string() && row["cost"].as_i64().unwrap() >= 7);
     assert!(seen["credit"].is_object());
 
     let (status, seen) = t.get(&operations, "/hq/usage?days=1").await;
     assert_eq!(status, StatusCode::OK);
-    let row = seen["top_ai"].as_array().unwrap().iter().find(|r| r["id"] == json!(member.to_string())).unwrap().clone();
+    let row = seen["top_ai"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == json!(member.to_string()))
+        .unwrap()
+        .clone();
     assert!(row.get("email").is_none() && row.get("name").is_none());
     assert!(seen.get("credit").is_none());
 }
@@ -459,7 +475,13 @@ async fn usage_names_people_and_shows_credit_only_to_who_may_see_them() {
 async fn announcements_are_posted_and_ended_with_audit_rows_and_never_deleted() {
     let Some(t) = setup().await else { return };
     let owner = t.staff(true, &[]).await;
-    let (status, made) = t.post(&owner, "/hq/announcements", json!({ "title": "Maintenance tonight", "body": "Chat pauses at 02:00 UTC.", "kind": "maintenance", "days": 2 })).await;
+    let (status, made) = t
+        .post(
+            &owner,
+            "/hq/announcements",
+            json!({ "title": "Maintenance tonight", "body": "Chat pauses at 02:00 UTC.", "kind": "maintenance", "days": 2 }),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK, "{made}");
     let id = made["id"].as_str().unwrap().to_string();
     let (status, _) = t.post(&owner, "/hq/announcements", json!({ "title": "x", "body": "y", "kind": "ads" })).await;
@@ -483,4 +505,104 @@ async fn announcements_are_posted_and_ended_with_audit_rows_and_never_deleted() 
         .await
         .unwrap();
     assert_eq!(actions, ["announcement.post", "announcement.end"]);
+}
+
+#[tokio::test]
+async fn moderators_hide_restore_and_clear_reports_and_others_may_not() {
+    let Some(t) = setup().await else { return };
+    let (writer, _) = t.user().await;
+    let (reporter, _) = t.user().await;
+    for id in [writer, reporter] {
+        sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(id)
+            .execute(&t.db)
+            .await
+            .unwrap();
+    }
+    let review = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO core.review (id, author_id, kind, item_name, item, title, body, stars, once)
+         VALUES ($1, $2, 'food', 'Noodles', 'food:noodles', 'Rude words', 'Something reported.', 1, $3)",
+    )
+    .bind(review)
+    .bind(writer)
+    .bind(review.to_string())
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let project = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO core.project (id, account_id, url, title, summary, tags, once)
+         VALUES ($1, $2, $3, 'A project', 'A project that someone made and shared with the members.', '{tools}', $4)",
+    )
+    .bind(project)
+    .bind(writer)
+    .bind(format!("https://example.com/{project}"))
+    .bind(project.to_string())
+    .execute(&t.db)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO core.review_report (review_id, account_id, reason) VALUES ($1, $2, 'spam')")
+        .bind(review)
+        .bind(reporter)
+        .execute(&t.db)
+        .await
+        .unwrap();
+
+    let owner = t.staff(true, &[]).await;
+    let support = t.staff(false, &[t.role("Support").await]).await;
+    let (status, _) = t.get(&support, "/hq/moderation").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = t
+        .post(&support, &format!("/hq/moderation/review/{review}/hide"), json!({ "reason": "spam review" }))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, seen) = t.get(&owner, "/hq/moderation").await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    let row = seen["items"].as_array().unwrap().iter().find(|i| i["id"] == json!(review)).unwrap().clone();
+    assert_eq!((row["reports"].clone(), row["reasons"].clone()), (json!(1), json!(["spam"])));
+    assert!(row["author"]["email"].is_string());
+
+    let path = format!("/hq/moderation/review/{review}/hide");
+    let (status, _) = t.post(&owner, &path, json!({ "reason": "" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = t.post(&owner, &path, json!({ "reason": "spam review" })).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = t.post(&owner, &path, json!({ "reason": "spam review" })).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, hidden) = t.get(&owner, "/hq/moderation?show=hidden").await;
+    assert!(hidden["items"].as_array().unwrap().iter().any(|i| i["id"] == json!(review)));
+
+    let (status, _) = t
+        .post(&owner, &format!("/hq/moderation/review/{review}/restore"), json!({ "reason": "it was fine" }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, seen) = t.get(&owner, "/hq/moderation").await;
+    assert!(
+        !seen["items"].as_array().unwrap().iter().any(|i| i["id"] == json!(review)),
+        "old reports no longer count"
+    );
+
+    let (status, _) = t
+        .post(&owner, &format!("/hq/moderation/project/{project}/hide"), json!({ "reason": "broken link" }))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = t
+        .post(&owner, &format!("/hq/moderation/project/{project}/delete"), json!({ "reason": "broken link" }))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM core.audit WHERE category = 'content' AND target = ANY($1) ORDER BY id")
+        .bind(vec![review.to_string(), project.to_string()])
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(actions, ["review.hide", "review.restore", "project.hide"]);
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM core.review WHERE id = $1")
+        .bind(review)
+        .fetch_one(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(rows, 1);
 }
