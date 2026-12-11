@@ -110,13 +110,17 @@ jobs:
           base=$(cat target/.commit 2>/dev/null || true)
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$base" HEAD)
+            # Dated just after that build (target/.commit is written when it is saved), not now: a run that ran out
+            # of time saves what it rebuilt, which then looks newer than these files, while the rest still looks old.
+            stamp="@$(( $(stat -c %Y target/.commit) + 1 ))"
           else
             changed=$(git ls-files)
+            stamp="@$(date +%s)"
           fi
           # A changed file, and the folder that holds it (a file added or removed changes the folder).
           printf '%s\n' "$changed" | while IFS= read -r file; do
-            if [ -e "$file" ]; then touch -h "$file"; fi
-            if [ -d "$(dirname "$file")" ]; then touch "$(dirname "$file")"; fi
+            if [ -e "$file" ]; then touch -h -d "$stamp" "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch -d "$stamp" "$(dirname "$file")"; fi
           done
       - run: rustup component add rustfmt clippy
       - run: cargo fmt --all --check
@@ -181,16 +185,27 @@ jobs:
           base=$(cat target/.commit 2>/dev/null || true)
           if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
             changed=$(git diff --name-only "$base" HEAD)
+            # Dated just after that build (target/.commit is written when it is saved), not now: a run that ran out
+            # of time saves what it rebuilt, which then looks newer than these files, while the rest still looks old.
+            stamp="@$(( $(stat -c %Y target/.commit) + 1 ))"
           else
             changed=$(git ls-files)
+            stamp="@$(date +%s)"
           fi
           # A changed file, and the folder that holds it (a file added or removed changes the folder).
           printf '%s\n' "$changed" | while IFS= read -r file; do
-            if [ -e "$file" ]; then touch -h "$file"; fi
-            if [ -d "$(dirname "$file")" ]; then touch "$(dirname "$file")"; fi
+            if [ -e "$file" ]; then touch -h -d "$stamp" "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch -d "$stamp" "$(dirname "$file")"; fi
           done
-      # Built first under its own limit, for the same reason as clippy above (the containers take 15 seconds).
-      - run: timeout 60 cargo test --locked --no-run
+      # Built first, stopping in time to save what was built: after a change every crate uses (a migration), the
+      # whole build may not fit one run, and each run that runs out of time leaves the next one less to do.
+      - id: build
+        run: |
+          left=$(( 78 - ($(date +%s) - STEPS_START) ))
+          if [ "$left" -ge 5 ] && timeout "$left" cargo test --locked --no-run; then exit 0; fi
+          echo "partial=true" >> "$GITHUB_OUTPUT"
+          echo "::error::The tests did not finish building in time. What was built is saved: run the job again."
+          exit 1
       - run: cargo test --locked
       # Saving takes up to 20 seconds and restoring up to 40, and the containers take 17 before the first step, so
       # a slow restore leaves no time to save. Skipping is safe: the next run starts from the older cache and
@@ -199,8 +214,9 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         run: |
           used=$(( $(date +%s) - STEPS_START ))
-          if [ "$used" -lt 75 ]; then echo "save=true" >> "$GITHUB_OUTPUT"; else echo "No time to save the cache (${used}s used)"; fi
-      - if: always() && steps.budget.outputs.save == 'true'
+          if [ "${{ steps.build.outputs.partial }}" = true ] || [ "$used" -lt 75 ]; then echo "save=true" >> "$GITHUB_OUTPUT"; else echo "No time to save the cache (${used}s used)"; fi
+      # Only a whole build records its commit; a part keeps the older one, so what it did not rebuild still looks changed.
+      - if: always() && steps.budget.outputs.save == 'true' && steps.build.outputs.partial != 'true'
         run: mkdir -p target && git rev-parse HEAD > target/.commit
       - if: always() && steps.budget.outputs.save == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
