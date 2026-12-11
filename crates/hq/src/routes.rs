@@ -20,6 +20,7 @@ use crate::{
 };
 
 mod accounts;
+mod announcements;
 mod gather;
 mod models;
 mod traffic;
@@ -68,6 +69,9 @@ pub const ROUTES: &[Access] = &[
     change("/hq/models/price", Permission::Owner),
     // Which rows are shown depends on the permission held; see `audit_log`.
     see("/hq/audit", Permission::SignedIn),
+    see("/hq/announcements", Permission::Announce),
+    change("/hq/announcements", Permission::Announce),
+    change("/hq/announcements/{id}/end", Permission::Announce),
     see("/hq/staff", Permission::ManageStaff),
     change("/hq/staff", Permission::ManageStaff),
     change("/hq/staff/remove", Permission::ManageStaff),
@@ -91,6 +95,9 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("POST", "/hq/models/route") => post(models::set_route),
         ("POST", "/hq/models/price") => post(models::set_price),
         ("GET", "/hq/audit") => get(audit_log),
+        ("GET", "/hq/announcements") => get(announcements::list),
+        ("POST", "/hq/announcements") => post(announcements::post),
+        ("POST", "/hq/announcements/{id}/end") => post(announcements::end),
         ("GET", "/hq/staff") => get(staff_list),
         ("POST", "/hq/staff") => post(staff_save),
         ("POST", "/hq/staff/remove") => post(staff_remove),

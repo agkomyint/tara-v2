@@ -31,7 +31,7 @@ export async function hq<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage";
+export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce";
 
 export type Me = { id: string; email: string; owner: boolean; title: string; permissions: Permission[]; fresh: boolean };
 
@@ -72,6 +72,8 @@ export type Usage = {
     top: (UsagePerson & { spent: number; balance: number })[];
   };
 };
+
+export type Announcement = { id: string; kind: "news" | "release" | "maintenance"; title: string; body: string; created: string; expires: string | null; live: boolean };
 
 export type AuditEntry = {
   id: number;

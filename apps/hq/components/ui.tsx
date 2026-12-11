@@ -27,6 +27,8 @@ const control = "w-full rounded-md border border-input bg-transparent px-3 text-
 
 export const Input = ({ className, ...props }: ComponentProps<"input">) => <input className={cn(control, "h-9", className)} {...props} />;
 
+export const TextArea = ({ className, ...props }: ComponentProps<"textarea">) => <textarea className={cn(control, "min-h-24 py-2", className)} {...props} />;
+
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="grid gap-2 text-xs font-medium">

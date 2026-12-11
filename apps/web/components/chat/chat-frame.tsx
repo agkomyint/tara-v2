@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, type ReactNode } from "react";
 
+import { AnnouncementBar } from "@/components/chat/announcement-bar";
 import { OrbitPlaceholder } from "@/components/panel/orbit-placeholder";
 import { RightPanel } from "@/components/panel/right-panel";
 import { isWide, usePanelStore } from "@/stores/panel-store";
@@ -19,7 +20,7 @@ export function ChatFrame({ children }: { children: ReactNode }) {
   // After first paint so the boot gate above only stills the reload frame.
   useEffect(() => { document.documentElement.setAttribute("data-booted", ""); }, []);
   return <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">{children}</div>
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden"><AnnouncementBar />{children}</div>
     {ready ? <RightPanel onText={say} /> : <OrbitPlaceholder />}
   </div>;
 }

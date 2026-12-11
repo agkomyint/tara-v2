@@ -454,3 +454,33 @@ async fn usage_names_people_and_shows_credit_only_to_who_may_see_them() {
     assert!(row.get("email").is_none() && row.get("name").is_none());
     assert!(seen.get("credit").is_none());
 }
+
+#[tokio::test]
+async fn announcements_are_posted_and_ended_with_audit_rows_and_never_deleted() {
+    let Some(t) = setup().await else { return };
+    let owner = t.staff(true, &[]).await;
+    let (status, made) = t.post(&owner, "/hq/announcements", json!({ "title": "Maintenance tonight", "body": "Chat pauses at 02:00 UTC.", "kind": "maintenance", "days": 2 })).await;
+    assert_eq!(status, StatusCode::OK, "{made}");
+    let id = made["id"].as_str().unwrap().to_string();
+    let (status, _) = t.post(&owner, "/hq/announcements", json!({ "title": "x", "body": "y", "kind": "ads" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, list) = t.get(&owner, "/hq/announcements").await;
+    let row = list["announcements"].as_array().unwrap().iter().find(|a| a["id"] == json!(id)).unwrap().clone();
+    assert_eq!(row["live"], json!(true));
+
+    let (status, _) = t.post(&owner, &format!("/hq/announcements/{id}/end"), json!({})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = t.post(&owner, &format!("/hq/announcements/{id}/end"), json!({})).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (_, list) = t.get(&owner, "/hq/announcements").await;
+    let row = list["announcements"].as_array().unwrap().iter().find(|a| a["id"] == json!(id)).unwrap().clone();
+    assert_eq!(row["live"], json!(false));
+
+    let actions: Vec<String> = sqlx::query_scalar("SELECT action FROM core.audit WHERE target = $1 AND category = 'content' ORDER BY id")
+        .bind(&id)
+        .fetch_all(&t.db)
+        .await
+        .unwrap();
+    assert_eq!(actions, ["announcement.post", "announcement.end"]);
+}
