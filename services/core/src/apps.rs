@@ -18,6 +18,7 @@ use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
 use tara_db::{Error, Result, StatusCode, bad};
+use tara_design::Design;
 use tara_gather::Gather;
 use tara_leaderboard::Leaderboard;
 use tara_markets::Markets;
@@ -29,6 +30,7 @@ use tara_projects::Projects;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_spaces::Spaces;
+use tara_tarafold::Tarafold;
 use uuid::Uuid;
 
 use crate::{App, MAX_BODY_BYTES, observe::Outcome};
@@ -144,6 +146,18 @@ const APPS: &[Manifest] = &[
         keywords: &["note", "write", "report", "research", "document", "save"],
     },
     Manifest {
+        app: "design",
+        name: "Design",
+        description: "Vector artwork, posters and logos you can ask Tara to draw and change",
+        keywords: &["design", "draw", "vector", "logo", "poster", "art", "illustration", "svg", "png", "image"],
+    },
+    Manifest {
+        app: "tarafold",
+        name: "Tarafold",
+        description: "Find equations in your own numbers (a CSV), how far to trust them, and the next settings to try",
+        keywords: &["data", "csv", "equation", "analysis", "analyze", "experiment", "optimize", "model", "fit"],
+    },
+    Manifest {
         app: "gather",
         name: "Gather",
         description: "Video calls and meeting people: now, planned meetings, drop-ins and your circle",
@@ -226,6 +240,8 @@ pub(crate) enum Kind {
     Gather,
     Leaderboard,
     Notes,
+    Tarafold,
+    Design,
     Markets,
     Projects,
     Code,
@@ -426,6 +442,8 @@ pub struct Services {
     pub gather: Gather,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
+    pub tarafold: Tarafold,
+    pub design: Design,
     pub markets: Markets,
     pub projects: Projects,
     pub code: tara_code::Code,
@@ -510,6 +528,8 @@ impl Apps {
             "gather" => (Kind::Gather, actions!(services.gather.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
+            "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
+            "design" => (Kind::Design, actions!(services.design.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
@@ -554,6 +574,8 @@ impl Apps {
             Kind::Gather => services.gather.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
+            Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
+            Kind::Design => services.design.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,

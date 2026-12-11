@@ -7,12 +7,14 @@
 
 mod access;
 mod audit;
+mod mail;
 mod routes;
 mod staff;
 
 use std::sync::Arc;
 
 pub use access::Permission;
+pub use mail::Mail;
 pub use routes::{Access, ROUTES, router};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -27,4 +29,6 @@ pub struct Hq {
     pub address_header: Option<String>,
     /// Counts from this copy of the core, shown beside the numbers in the database.
     pub tools: Arc<dyn Fn() -> Value + Send + Sync>,
+    /// Sends a new staff member their link. Without it the link is only shown to whoever made it.
+    pub mail: Option<Mail>,
 }

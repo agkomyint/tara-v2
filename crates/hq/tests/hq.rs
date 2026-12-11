@@ -34,6 +34,7 @@ async fn setup() -> Option<Test> {
         origin: ORIGIN.into(),
         address_header: None,
         tools: Arc::new(|| json!({})),
+        mail: None,
     });
     Some(Test { db, app, _turn: turn })
 }

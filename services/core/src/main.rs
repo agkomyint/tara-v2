@@ -63,6 +63,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let origin = hq_origin.ok_or("set HQ_ORIGIN")?;
         let invite = tara_hq::add_owner(&db, &origin, &email).await.map_err(|e| e.1)?;
         println!("{} is an owner.", invite.email);
+        if let Some(mail) = tara_hq::Mail::new(var("RESEND_API_KEY"), var("RESEND_FROM_EMAIL"), var("RESEND_FROM_NAME")) {
+            println!(
+                "{}",
+                if mail.invite(&invite).await {
+                    "The link was also emailed to them."
+                } else {
+                    "The email could not be sent; use the link below."
+                }
+            );
+        }
         println!("Register a passkey within {} minutes:\n\n  {}\n", invite.expires_in_minutes, invite.link);
         println!("Keep this link to yourself: whoever opens it first becomes this person in HQ.");
         return Ok(());
@@ -140,6 +150,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             origin,
             address_header: var("CORE_HQ_IP_HEADER"),
             tools: Arc::new(move || serde_json::to_value(counts.observer.snapshot()).unwrap_or_default()),
+            mail: tara_hq::Mail::new(var("RESEND_API_KEY"), var("RESEND_FROM_EMAIL"), var("RESEND_FROM_NAME")),
         };
         let listener = tokio::net::TcpListener::bind(&bind).await?;
         tracing::info!("HQ listening on {bind}");
@@ -204,6 +215,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    // The `tarafold` program (TARAFOLD_BIN) does the work; without it the app lists but refuses to run.
+    let tarafold = tara_tarafold::Tarafold::new(db.clone(), var("TARAFOLD_BIN").map(|path| tara_tarafold::program(path.into())));
+    tokio::spawn(tarafold.clone().work());
+    // The `pentool` program (PENTOOL_BIN) draws designs, which are kept in the person's own files.
+    let design = tara_design::Design::new(db.clone(), var("PENTOOL_BIN").map(|path| tara_design::program(path.into())));
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
@@ -272,6 +288,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markets,
                 projects,
                 notes,
+                tarafold,
+                design,
                 code,
                 erp,
                 distributors,

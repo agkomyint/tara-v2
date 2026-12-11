@@ -3461,6 +3461,7 @@ dependencies = [
  "tara-code",
  "tara-connectors",
  "tara-db",
+ "tara-design",
  "tara-distributors",
  "tara-erp",
  "tara-gateway",
@@ -3479,6 +3480,7 @@ dependencies = [
  "tara-sandboxes",
  "tara-secrets",
  "tara-spaces",
+ "tara-tarafold",
  "tara-wallet",
  "tokio",
  "tower",
@@ -3495,6 +3497,23 @@ dependencies = [
  "axum",
  "serde_json",
  "sqlx",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-design"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tara-files",
+ "tara-wallet",
  "tokio",
  "tracing",
  "uuid",
@@ -3581,6 +3600,7 @@ name = "tara-hq"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -3808,6 +3828,22 @@ dependencies = [
  "tara-db",
  "tokio",
  "tower",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-tarafold"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tara-files",
+ "tara-wallet",
+ "tokio",
  "tracing",
  "uuid",
 ]

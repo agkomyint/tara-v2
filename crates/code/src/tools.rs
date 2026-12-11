@@ -169,11 +169,21 @@ impl Code {
             }
             "read_code_file" => {
                 let input: Path = parse(arguments)?;
-                json!(self.files(account, input.project_id).await?.read(account, input.project_id, &input.path).await?)
+                json!(
+                    self.files(account, input.project_id)
+                        .await?
+                        .read(account, input.project_id, &input.path)
+                        .await?
+                )
             }
             "write_code_file" => {
                 let input: Write = parse(arguments)?;
-                json!(self.files(account, input.project_id).await?.write(account, input.project_id, &input.path, &input.content).await?)
+                json!(
+                    self.files(account, input.project_id)
+                        .await?
+                        .write(account, input.project_id, &input.path, &input.content)
+                        .await?
+                )
             }
             "edit_code_file" => {
                 let input: Edit = parse(arguments)?;
@@ -182,7 +192,10 @@ impl Code {
             }
             "delete_code_file" => {
                 let input: Path = parse(arguments)?;
-                self.files(account, input.project_id).await?.remove(account, input.project_id, &input.path).await?;
+                self.files(account, input.project_id)
+                    .await?
+                    .remove(account, input.project_id, &input.path)
+                    .await?;
                 json!({"deleted": true})
             }
             "open_code_project" => {

@@ -12,7 +12,11 @@ async fn project(db: &PgPool) -> (Uuid, Uuid) {
         .execute(db)
         .await
         .unwrap();
-    sqlx::query("INSERT INTO core.account (id) VALUES ($1)").bind(account).execute(db).await.unwrap();
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1)")
+        .bind(account)
+        .execute(db)
+        .await
+        .unwrap();
     let id = Uuid::new_v4();
     sqlx::query("INSERT INTO core.code_project (id, account_id, name, size, home) VALUES ($1, $2, 'p', 'small', 'snapshot')")
         .bind(id)
@@ -31,7 +35,10 @@ async fn write_edit_read_remove_and_keep_to_the_owner() {
 
     files.write(owner, one, "src/main.rs", "fn main() {}\n").await.unwrap();
     files.edit(owner, one, "src/main.rs", "main()", "start()").await.unwrap();
-    assert_eq!(files.read(owner, one, "src/main.rs").await.unwrap().content, "fn main() {}\n".replace("main()", "start()"));
+    assert_eq!(
+        files.read(owner, one, "src/main.rs").await.unwrap().content,
+        "fn main() {}\n".replace("main()", "start()")
+    );
     let twice = files.write(owner, one, "a.txt", "x x").await.unwrap();
     assert_eq!(twice.bytes, 3);
     assert_eq!(files.edit(owner, one, "a.txt", "x", "y").await.unwrap_err().0, StatusCode::BAD_REQUEST);
@@ -49,7 +56,10 @@ async fn write_edit_read_remove_and_keep_to_the_owner() {
     assert!(files.list(other, two).await.unwrap().is_empty());
 
     // A machine's copy replaces what changed and drops what is gone.
-    files.sync(owner, one, &[("b.txt".into(), "b".into())], &["b.txt".into(), "a.txt".into()]).await.unwrap();
+    files
+        .sync(owner, one, &[("b.txt".into(), "b".into())], &["b.txt".into(), "a.txt".into()])
+        .await
+        .unwrap();
     let paths: Vec<String> = files.list(owner, one).await.unwrap().into_iter().map(|entry| entry.path).collect();
     assert_eq!(paths, ["a.txt", "b.txt"]);
     files.remove(owner, one, "a.txt").await.unwrap();
@@ -64,7 +74,10 @@ async fn a_project_keeps_a_limited_number_of_files() {
     let many: Vec<(String, String)> = (0..MAX_FILES).map(|n| (format!("f{n}.txt"), "x".into())).collect();
     let seen: Vec<String> = many.iter().map(|(path, _)| path.clone()).collect();
     files.sync(account, id, &many, &seen).await.unwrap();
-    assert_eq!(files.write(account, id, "one-more.txt", "x").await.unwrap_err().0, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        files.write(account, id, "one-more.txt", "x").await.unwrap_err().0,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
     // Replacing one that is there is still fine.
     files.write(account, id, "f0.txt", "changed").await.unwrap();
 }

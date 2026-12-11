@@ -248,7 +248,11 @@ async fn staff_save(
         reason: reason(&input.reason)?,
     };
     let invite = staff::save(&hq.db, &hq.origin, &by, &origin, saving).await?;
-    Ok(Json(json!({ "invite": invite })))
+    let emailed = match (&hq.mail, &invite) {
+        (Some(mail), Some(invite)) => mail.invite(invite).await,
+        _ => false,
+    };
+    Ok(Json(json!({ "invite": invite, "emailed": emailed })))
 }
 
 #[derive(Deserialize)]

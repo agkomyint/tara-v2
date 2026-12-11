@@ -143,6 +143,37 @@ Gaps: the machine does not load or save these yet (open and save still use the s
 web editor still reads through a running machine, no GitHub import or push from them, text only (no R2 for big or
 binary files), no history, no `/v1` routes, and the DB tests need `TEST_DATABASE_URL`.
 
+## Tarafold
+
+`/v1/apps/tarafold` (`crates/tarafold`); signed in, or a Gateway key naming `orbits.apps.tarafold` (`PAID_APPS`). A person keeps a CSV as a
+dataset (`add_dataset`, in `tara-files` under their own account id as `data/<name>.csv`) and `analyze_dataset` (asks
+first) queues a run (`core.analysis`, `0043_analysis.sql`). The `tarafold` program (`TARAFOLD_BIN`, the open-source
+engine in its own repo) runs as one process per run in a temp folder, niced, 2 threads, empty environment, 300 s at
+most (`run.rs`); `AT_ONCE` (2) runs per core copy, 2 open and 50 a day per account. Credit: the most (300 s) is held
+when queued, then settled on the seconds used (1 unit a second, 30 at least); a failure of ours is refunded in full, a
+timeout costs the most. All rates are placeholders until real runs are timed. Column names are checked against the
+CSV's first line and passed as `--flag=value`. Data and reports are never logged. Off without `TARAFOLD_BIN`.
+Gaps: no Orbit screen or CLI/desktop screen, the report page is stored but not yet shown (it must go in a frame like
+artifacts: `allow-scripts`, no `allow-same-origin`), datasets are limited by the 1 MB file limit, the deploy image does
+not hold the binary yet, free credit and API keys are not yet refused for runs, no artifact export, and the DB tests need
+`TEST_DATABASE_URL` (without it they return early).
+
+## Design
+
+`/v1/apps/design` (`crates/design`); signed in, or a Gateway key naming `orbits.apps.design` (`PAID_APPS`). Vector designs are
+`.pen` files in `tara-files` under the person's own account id (`designs/<name>.pen`, the last edit kept once as
+`.before.pen` for `undo_design`); they live nowhere else. The `pentool` program (`PENTOOL_BIN`, open source, its own
+repo) runs one process a step in a scratch folder holding only that design, with no environment, niced, 20 s, 2 at a time
+(`run.rs`); the folder is deleted after. Callers never give a path, only a design name. Edits are
+`pentool batch` operations limited to drawing (`put-shape`, `put-path`, `put-text`, `create-group`, `set-style`,
+`reparent`, `add-page`, `set-property`), and any key or value that names a file or a link is refused (`operations`).
+Changing a design needs no yes; `delete_design` asks. `render_design` returns a base64 PNG for the screen and costs 5
+units, held first and refunded if nothing was drawn (paid credit only; a placeholder rate). Designs are never logged.
+Off without `PENTOOL_BIN`. Gaps: no Orbit screen, CLI or desktop screen; no placed images or saved exports (the file
+store is text only, so both wait for R2); the picture goes through the model's context when Tara calls it; the deploy
+image does not hold the binary or fonts; the program's flags and operation names are from its docs and the DB tests use
+a stand-in program, so nothing has run against a real `pentool`.
+
 ## Code
 
 Coding in two places, both through chat.

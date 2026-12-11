@@ -43,17 +43,21 @@ struct Window {
 /// never what was asked or answered. A session or a Taraspace key; a Gateway key is refused.
 async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Query<Window>) -> Result<Json<Value>> {
     let user = a.auth.control_caller(&headers).await?;
-    let days = window.days.unwrap_or(7).clamp(1, 90);
+    Ok(Json(usage_of(&a.db, user.id, window.days.unwrap_or(7)).await?))
+}
 
+/// The same numbers for one account, also read by Tara's `get_usage` tool.
+pub async fn usage_of(db: &PgPool, account: Uuid, days: i32) -> Result<Value> {
+    let days = days.clamp(1, 90);
     let total = sqlx::query(
         "SELECT count(*) AS requests, count(*) FILTER (WHERE status >= 400 OR error IS NOT NULL) AS failed,
                 coalesce(sum(input_tokens), 0)::bigint AS input, coalesce(sum(output_tokens), 0)::bigint AS output,
                 coalesce(sum(reasoning_tokens), 0)::bigint AS reasoning, coalesce(sum(cost), 0)::bigint AS cost
          FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)",
     )
-    .bind(user.id)
+    .bind(account)
     .bind(days)
-    .fetch_one(&a.db)
+    .fetch_one(db)
     .await?;
 
     let daily = sqlx::query(
@@ -62,9 +66,9 @@ async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Quer
          FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)
          GROUP BY 1 ORDER BY 1",
     )
-    .bind(user.id)
+    .bind(account)
     .bind(days)
-    .fetch_all(&a.db)
+    .fetch_all(db)
     .await?;
 
     let models = sqlx::query(
@@ -73,9 +77,9 @@ async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Quer
          FROM core.generation WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)
          GROUP BY 1 ORDER BY cost DESC, requests DESC LIMIT 20",
     )
-    .bind(user.id)
+    .bind(account)
     .bind(days)
-    .fetch_all(&a.db)
+    .fetch_all(db)
     .await?;
 
     let credit = sqlx::query(
@@ -83,12 +87,12 @@ async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Quer
                 coalesce(-sum(delta) FILTER (WHERE delta < 0), 0)::bigint AS spent
          FROM core.ledger WHERE account_id = $1 AND created_at > now() - make_interval(days => $2)",
     )
-    .bind(user.id)
+    .bind(account)
     .bind(days)
-    .fetch_one(&a.db)
+    .fetch_one(db)
     .await?;
 
-    Ok(Json(json!({
+    Ok(json!({
         "days": days,
         "ai": {
             "requests": total.get::<i64, _>("requests"), "failed": total.get::<i64, _>("failed"),
@@ -103,7 +107,7 @@ async fn usage(State(a): State<Account>, headers: HeaderMap, Query(window): Quer
             "input_tokens": r.get::<i64, _>("input"), "output_tokens": r.get::<i64, _>("output"), "cost": r.get::<i64, _>("cost"),
         })).collect::<Vec<_>>(),
         "credit": { "added": credit.get::<i64, _>("added"), "spent": credit.get::<i64, _>("spent") },
-    })))
+    }))
 }
 
 /// A signed-in person sees every key; a Taraspace key with `taraspace.keys.gateway` sees only the keys it made.

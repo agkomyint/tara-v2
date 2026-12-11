@@ -34,7 +34,9 @@ tara-distributors = { path = "crates/distributors" }
 tara-markets = { path = "crates/markets" }
 tara-projects = { path = "crates/projects" }
 tara-code = { path = "crates/code" }
+tara-design = { path = "crates/design" }
 tara-files = { path = "crates/files" }
+tara-tarafold = { path = "crates/tarafold" }
 tara-platform = { path = "crates/platform" }
 tara-connectors = { path = "crates/connectors" }
 tara-secrets = { path = "crates/secrets" }

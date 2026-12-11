@@ -18,7 +18,18 @@ pub const MAX_FILES: i64 = 500;
 /// Everything one account keeps, under all its roots.
 pub const ACCOUNT_BYTES: i64 = 100 * 1024 * 1024;
 /// What can be made again from the files, so it is not kept.
-pub const SKIP: [&str; 10] = [".git", "node_modules", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", ".cache"];
+pub const SKIP: [&str; 10] = [
+    ".git",
+    "node_modules",
+    ".next",
+    "dist",
+    "build",
+    "target",
+    ".venv",
+    "__pycache__",
+    ".turbo",
+    ".cache",
+];
 
 #[derive(Clone)]
 pub struct Files {
@@ -99,7 +110,11 @@ impl Files {
         .await?;
         Ok(rows
             .iter()
-            .map(|row| Entry { path: row.get("path"), bytes: row.get("bytes"), updated_at: row.get("updated_at") })
+            .map(|row| Entry {
+                path: row.get("path"),
+                bytes: row.get("bytes"),
+                updated_at: row.get("updated_at"),
+            })
             .collect())
     }
 
@@ -112,7 +127,11 @@ impl Files {
             .fetch_optional(&self.db)
             .await?
             .ok_or_else(missing)?;
-        Ok(File { path, content: row.get("content"), bytes: row.get("bytes") })
+        Ok(File {
+            path,
+            content: row.get("content"),
+            bytes: row.get("bytes"),
+        })
     }
 
     /// Every file, for loading a machine.
@@ -124,7 +143,11 @@ impl Files {
             .await?;
         Ok(rows
             .iter()
-            .map(|row| File { path: row.get("path"), content: row.get("content"), bytes: row.get("bytes") })
+            .map(|row| File {
+                path: row.get("path"),
+                content: row.get("content"),
+                bytes: row.get("bytes"),
+            })
             .collect())
     }
 
@@ -205,7 +228,11 @@ impl Files {
             .bind(account)
             .fetch_one(&self.db)
             .await?;
-        Ok(Usage { bytes: row.get("bytes"), limit: ACCOUNT_BYTES, files: row.get("files") })
+        Ok(Usage {
+            bytes: row.get("bytes"),
+            limit: ACCOUNT_BYTES,
+            files: row.get("files"),
+        })
     }
 
     async fn entry(&self, account: Uuid, root: Uuid, path: &str) -> Result<Entry> {
@@ -225,14 +252,12 @@ async fn lock(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, account: Uuid) -> 
 async fn put(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, account: Uuid, root: Uuid, path: &str, content: &str) -> Result<()> {
     // A file cannot also be a folder: `a` and `a/b` do not live together.
     let parents: Vec<String> = path.match_indices('/').map(|(at, _)| path[..at].to_string()).collect();
-    let clash: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM core.file WHERE root_id = $1 AND (path = ANY($2) OR starts_with(path, $3)))",
-    )
-    .bind(root)
-    .bind(&parents)
-    .bind(format!("{path}/"))
-    .fetch_one(&mut **tx)
-    .await?;
+    let clash: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.file WHERE root_id = $1 AND (path = ANY($2) OR starts_with(path, $3)))")
+        .bind(root)
+        .bind(&parents)
+        .bind(format!("{path}/"))
+        .fetch_one(&mut **tx)
+        .await?;
     if clash {
         return Err(Error(StatusCode::CONFLICT, "A file and a folder cannot share a name".into()));
     }
@@ -256,7 +281,9 @@ async fn put(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>, account: Uuid, root
         .fetch_one(&mut **tx)
         .await?;
     if total - i64::from(before.unwrap_or(0)) + size > ACCOUNT_BYTES {
-        return Err(too_much("That is more than the 100 MB of files an account keeps. Remove files you no longer need."));
+        return Err(too_much(
+            "That is more than the 100 MB of files an account keeps. Remove files you no longer need.",
+        ));
     }
     sqlx::query(
         "INSERT INTO core.file (account_id, root_id, path, content, bytes) VALUES ($1, $2, $3, $4, $5)
@@ -283,7 +310,21 @@ mod tests {
         }
         assert_eq!(check_path("./a/b.txt").unwrap(), "a/b.txt");
         let long = "a/".repeat(101);
-        for bad in ["", "/etc/passwd", "../x", "a/../b", "a//b", "a/", "a\\b", ".git/config", "web/node_modules/x/index.js", "a/./b", "x\u{0}y", "a\nb", long.as_str()] {
+        for bad in [
+            "",
+            "/etc/passwd",
+            "../x",
+            "a/../b",
+            "a//b",
+            "a/",
+            "a\\b",
+            ".git/config",
+            "web/node_modules/x/index.js",
+            "a/./b",
+            "x\u{0}y",
+            "a\nb",
+            long.as_str(),
+        ] {
             assert!(check_path(bad).is_err(), "{bad:?}");
         }
     }

@@ -163,6 +163,8 @@ cd /opt/tara && docker compose -p tara-$(cat live) -f app.yml --env-file .env ex
 
 It prints a link that works once and expires. Open it, save a passkey, then add a second one on another device.
 Running the command again for the same email makes a new link, which is how an owner who lost their passkeys
+
+With `RESEND_API_KEY`, `RESEND_FROM_EMAIL` and `RESEND_FROM_NAME` set on the core, `add-owner` and an invite made in HQ also email the link to that address (`crates/hq/src/mail.rs`, Resend). The link is still printed or returned, so a failed email loses nothing. The link is the only thing ever emailed.
 gets back in.
 
 ## To decide

@@ -129,6 +129,23 @@ export function CodeEditor({ projectId, sandboxId, name, onBack, onAsk, startOnP
     }
   }, [open, text, saved, projectId, sandboxId]);
 
+  const remove = async () => {
+    if (!open || !projectId || !window.confirm(`Delete ${open}? Tara keeps no copy.`)) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await code("delete_file", { projectId, path: open });
+      setOpen(undefined);
+      setText("");
+      setSaved("");
+      await list();
+    } catch (problem) {
+      setError(errorText(problem));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const [fresh, setFresh] = useState("");
   const make = async () => {
     const path = fresh.trim();
@@ -159,6 +176,8 @@ export function CodeEditor({ projectId, sandboxId, name, onBack, onAsk, startOnP
         {(sandboxId ? (["code", "both", "preview", "terminal"] as const) : (["code"] as const)).map((choice) => <Button key={choice} size="xs" variant={view === choice ? "accent" : "ghost"} aria-pressed={view === choice} onClick={() => { if (choice === "terminal") setSeen(true); setView(choice); }}>{choice === "code" ? "Code" : choice === "both" ? "Both" : choice === "preview" ? "Page" : "Terminal"}</Button>)}
       </span>
       <Button size="sm" variant="ghost" aria-label="Reload files" onClick={() => void list()}><RefreshCw /></Button>
+      <Button size="sm" variant="outline" disabled={!open || busy} onClick={() => onAsk(`In the project "${name}", work on the file ${open}: `)}>Ask Tara</Button>
+      <Button size="sm" variant="ghost" disabled={!open || busy} onClick={() => void remove()}>Delete</Button>
       <Button size="sm" variant="accent" disabled={!open || text === saved || busy} onClick={() => void save()}>Save file</Button>
     </div>
     {error ? <p role="alert" className="px-3 py-1 text-sm text-destructive">{error}</p> : null}
