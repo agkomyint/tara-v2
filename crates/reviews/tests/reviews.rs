@@ -135,8 +135,8 @@ async fn kind_is_free_text_and_suggested_from_similar_names() {
     let kinds = run(&reviews, writer, "list_kinds", json!({})).await.unwrap()["kinds"].clone();
     assert!(kinds.as_array().unwrap().iter().any(|entry| entry["kind"] == json!("crypto")));
 
-    // Tags stay strict: empty, too long, and anything outside [a-z0-9-] fails.
-    for bad_kind in [json!(""), json!("UPPER"), json!("has space"), json!("under_score"), json!("a".repeat(31))] {
+    // Tags stay strict once lowercased: empty, too long, and anything outside [a-z0-9-] fails.
+    for bad_kind in [json!(""), json!("has space"), json!("under_score"), json!("a".repeat(31))] {
         assert_eq!(
             run(
                 &reviews,
@@ -211,7 +211,7 @@ async fn dimensions_context_and_recommendation_round_trip() {
     for bad in [
         json!({"dimensions": [{"id": "fees", "score": 6}]}),
         json!({"dimensions": [{"id": "fees", "score": 5}, {"id": "fees", "score": 4}]}),
-        json!({"dimensions": [{"id": "UPPER", "score": 5}]}),
+        json!({"dimensions": [{"id": "has space", "score": 5}]}),
         json!({"recommendation": "maybe"}),
         json!({"experienceDate": "05/01/2024"}),
         json!({"experienceDate": "2024-13-01"}),

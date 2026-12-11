@@ -99,12 +99,11 @@ fn draft(row: &PgRow) -> Draft {
     }
 }
 
-const DRAFT: &str = "id, entity_id, kind, item_name, place, title, body, stars, pros, cons,
+const DRAFT_COLUMNS: &str = "id, entity_id, kind, item_name, place, title, body, stars, pros, cons,
      price_hundredths, price_currency, context, recommendation, dimensions,
      to_char(experience_date, 'YYYY-MM-DD') AS experience_date, anonymous,
      to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS created,
-     to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS updated
-     FROM core.review_draft";
+     to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS updated";
 
 /// Empty stays empty; anything written must fit. Normalizes like a posted review.
 fn maybe_kind(value: &str) -> Result<Option<String>> {
@@ -192,7 +191,7 @@ impl Reviews {
                      price_hundredths = $12, price_currency = $13, anonymous = $14,
                      context = $15, recommendation = $16, dimensions = $17, experience_date = $18::date,
                      updated_at = now()
-                  WHERE id = $1 AND author_id = $2 RETURNING {DRAFT}"
+                  WHERE id = $1 AND author_id = $2 RETURNING {DRAFT_COLUMNS}"
             ))
             .bind(id)
             .bind(account)
@@ -222,7 +221,7 @@ impl Reviews {
                      stars, pros, cons, price_hundredths, price_currency, anonymous,
                      context, recommendation, dimensions, experience_date)
                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                     $15, $16, $17, $18::date) RETURNING {DRAFT}"
+                     $15, $16, $17, $18::date) RETURNING {DRAFT_COLUMNS}"
             ))
             .bind(id)
             .bind(account)
@@ -250,10 +249,12 @@ impl Reviews {
 
     /// One's own drafts, newest first.
     pub async fn list_drafts(&self, account: Uuid) -> Result<Vec<Draft>> {
-        let rows = sqlx::query(&format!("SELECT {DRAFT} WHERE author_id = $1 ORDER BY updated_at DESC, id LIMIT 100"))
-            .bind(account)
-            .fetch_all(&self.db)
-            .await?;
+        let rows = sqlx::query(&format!(
+            "SELECT {DRAFT_COLUMNS} FROM core.review_draft WHERE author_id = $1 ORDER BY updated_at DESC, id LIMIT 100"
+        ))
+        .bind(account)
+        .fetch_all(&self.db)
+        .await?;
         Ok(rows.iter().map(draft).collect())
     }
 
@@ -287,7 +288,7 @@ impl Reviews {
         {
             return Ok((row.get("id"), row.get("item")));
         }
-        let saved: Option<PgRow> = sqlx::query(&format!("SELECT {DRAFT} WHERE id = $1 AND author_id = $2"))
+        let saved: Option<PgRow> = sqlx::query(&format!("SELECT {DRAFT_COLUMNS} FROM core.review_draft WHERE id = $1 AND author_id = $2"))
             .bind(id)
             .bind(account)
             .fetch_optional(&mut *tx)

@@ -771,7 +771,7 @@ impl Reviews {
     /// Returns the address of the thing and the review's status.
     pub async fn change(&self, account: Uuid, change: ReviewChange) -> Result<(String, String)> {
         let mut tx = self.db.begin().await?;
-        let sql = format!("SELECT {REVIEW} WHERE r.id = $2 AND r.author_id = $1 FOR UPDATE");
+        let sql = format!("SELECT {REVIEW} WHERE r.id = $2 AND r.author_id = $1 FOR UPDATE OF r");
         let row = sqlx::query(&sql)
             .bind(account)
             .bind(change.review_id)
