@@ -424,3 +424,33 @@ async fn model_routes_and_prices_are_changed_by_owners_and_recorded() {
         .unwrap();
     assert_eq!(recorded, 2);
 }
+
+#[tokio::test]
+async fn usage_names_people_and_shows_credit_only_to_who_may_see_them() {
+    let Some(t) = setup().await else { return };
+    let (member, _) = t.user().await;
+    sqlx::query("INSERT INTO core.account (id) VALUES ($1) ON CONFLICT DO NOTHING").bind(member).execute(&t.db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO core.generation (id, account_id, source, model, status, latency_ms, attempts, streamed, input_tokens, output_tokens, cost)
+         VALUES ($1, $2, 'chat', 'test-model', 200, 10, 1, false, 100, 50, 7)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(member)
+    .execute(&t.db)
+    .await
+    .unwrap();
+    let owner = t.staff(true, &[]).await;
+    let operations = t.staff(false, &[t.role("Operations").await]).await;
+
+    let (status, seen) = t.get(&owner, "/hq/usage?days=1").await;
+    assert_eq!(status, StatusCode::OK);
+    let row = seen["top_ai"].as_array().unwrap().iter().find(|r| r["id"] == json!(member.to_string())).unwrap().clone();
+    assert!(row["email"].is_string() && row["cost"].as_i64().unwrap() >= 7);
+    assert!(seen["credit"].is_object());
+
+    let (status, seen) = t.get(&operations, "/hq/usage?days=1").await;
+    assert_eq!(status, StatusCode::OK);
+    let row = seen["top_ai"].as_array().unwrap().iter().find(|r| r["id"] == json!(member.to_string())).unwrap().clone();
+    assert!(row.get("email").is_none() && row.get("name").is_none());
+    assert!(seen.get("credit").is_none());
+}

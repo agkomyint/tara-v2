@@ -23,6 +23,7 @@ mod accounts;
 mod gather;
 mod models;
 mod traffic;
+mod usage;
 
 #[derive(Clone, Copy)]
 pub struct Access {
@@ -56,6 +57,8 @@ pub const ROUTES: &[Access] = &[
     change("/hq/accounts/{id}/credit", Permission::AddCredit),
     change("/hq/accounts/{id}/active", Permission::DisableAccounts),
     see("/hq/traffic", Permission::SeeTraffic),
+    // Its credit part needs the money log too, and names need accounts; see `usage`.
+    see("/hq/usage", Permission::SeeTraffic),
     see("/hq/models", Permission::SeeTraffic),
     see("/hq/gather", Permission::SeeTraffic),
     // Proposes meetings to members now.
@@ -81,6 +84,7 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("POST", "/hq/accounts/{id}/credit") => post(accounts::add_credit),
         ("POST", "/hq/accounts/{id}/active") => post(accounts::set_active),
         ("GET", "/hq/traffic") => get(traffic::traffic),
+        ("GET", "/hq/usage") => get(usage::usage),
         ("GET", "/hq/models") => get(models::list),
         ("GET", "/hq/gather") => get(gather::view),
         ("POST", "/hq/gather/round") => post(gather::run_round),

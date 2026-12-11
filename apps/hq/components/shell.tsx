@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Boxes, KeyRound, LayoutDashboard, LogOut, Moon, ScrollText, ShieldCheck, Sun, Users, Video } from "lucide-react";
+import { Activity, BarChart3, Boxes, KeyRound, LayoutDashboard, LogOut, Moon, ScrollText, ShieldCheck, Sun, Users, Video } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 const pages: { href: string; label: string; icon: typeof Users; needs?: Permission[] }[] = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/accounts", label: "Accounts", icon: Users, needs: ["accounts.see"] },
+  { href: "/usage", label: "Usage", icon: BarChart3, needs: ["traffic.see"] },
   { href: "/traffic", label: "Traffic", icon: Activity, needs: ["traffic.see"] },
   { href: "/models", label: "Models", icon: Boxes, needs: ["traffic.see"] },
   { href: "/gather", label: "Gather", icon: Video, needs: ["traffic.see"] },

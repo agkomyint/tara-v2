@@ -55,6 +55,24 @@ export type Traffic = {
   tools: { uptime_seconds?: number; unauthorized?: number; busy?: number; tools?: Record<string, { calls: number; failures: number; total_ms: number }> };
 };
 
+/** A person in a usage list. Name and email only for staff who may see accounts. */
+export type UsagePerson = { id: string; name?: string | null; email?: string | null };
+
+export type Usage = {
+  days: number;
+  ai: { requests: number; people: number; failed: number; input_tokens: number; output_tokens: number; reasoning_tokens: number; cost: number };
+  daily: { day: string; requests: number; people: number; cost: number }[];
+  models: { model: string; source: string; requests: number; people: number; input_tokens: number; output_tokens: number; cost: number }[];
+  top_ai: (UsagePerson & { requests: number; tokens: number; cost: number })[];
+  /** Only for staff who may see the money log. */
+  credit?: {
+    added: number;
+    spent: number;
+    kinds: { kind: string; status: string; operations: number; people: number; charged: number }[];
+    top: (UsagePerson & { spent: number; balance: number })[];
+  };
+};
+
 export type AuditEntry = {
   id: number;
   at: string;
