@@ -20,10 +20,12 @@ RUN mkdir /out && cp -r apps/$APP/.next/standalone/. /out/ \
 
 FROM node:22-bookworm-slim
 ARG APP=web
+# Server-side fetches (the public review pages) read this at run time, not only the build's rewrites.
+ARG CORE_URL=http://core:4870
 WORKDIR /app
 COPY --from=build --chown=node /out ./
 USER node
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1 APP=$APP
+ENV CORE_URL=$CORE_URL NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 NEXT_TELEMETRY_DISABLED=1 APP=$APP
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.status<500?0:1),()=>process.exit(1))"
 CMD ["sh", "-c", "node apps/$APP/server.js"]
