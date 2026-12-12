@@ -12,6 +12,11 @@
 	}
 }
 
+# Other names people may still use go to the main address (www, and the beta address after the move).
+www.{$DOMAIN}, v2-beta.taraspace.space {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
 {$DOMAIN} {
 	encode {
 		zstd
