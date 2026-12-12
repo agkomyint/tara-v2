@@ -8,8 +8,6 @@ import { ShareButton } from "@/components/reviews/share-button";
 import { buttonVariants } from "@/components/ui/button";
 import { oneReview, RECOMMENDATION } from "@/lib/reviews/public";
 
-export const revalidate = 60;
-
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

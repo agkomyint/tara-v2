@@ -1,5 +1,7 @@
 import "server-only";
 
+import { connection } from "next/server";
+
 /** What the core tells someone who is not signed in. It never carries a picture or the id of a person. */
 export type PublicReview = {
   id: string;
@@ -24,7 +26,9 @@ export type PublicReview = {
 
 export type PublicItem = { item: string; kind: string; name: string; place: string | null; average: number; count: number };
 
-function core(path: string) {
+/** Asked per request, never while building (the core is not there then): `connection` makes the page dynamic. */
+async function core(path: string) {
+  await connection();
   const base = process.env.CORE_URL ?? "http://127.0.0.1:4870";
   return fetch(`${base}${path}`, { next: { revalidate: 60 } }).catch(() => null);
 }

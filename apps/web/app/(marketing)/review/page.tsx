@@ -11,8 +11,6 @@ export const metadata: Metadata = {
   description: "What members think of places, food, products and apps. Read the newest here; sign in to read them all.",
 };
 
-export const revalidate = 60;
-
 export default async function Page() {
   const reviews = await latestReviews();
   return (
