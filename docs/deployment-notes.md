@@ -1,4 +1,4 @@
-# Deployment notes: v2-beta
+# Deployment notes: taraspace.space
 
 What runs where, what was done to set it up, and how the team deploys. The plan behind it is `docs/deploy.md`;
 the Docker files are `deploy/` (`deploy/README.md`). Never put a secret's value in this file.
@@ -7,7 +7,7 @@ the Docker files are `deploy/` (`deploy/README.md`). Never put a secret's value 
 
 | | |
 |---|---|
-| Address | https://v2-beta.taraspace.space (later taraspace.space, when stable) |
+| Address | https://taraspace.space, live with real members since 2026-12-12 (v2-beta.taraspace.space and www redirect to it) |
 | Machine | 170.23.67.13, `taraspace-compute-e67281`, not AWS |
 | Size | 4 vCPU, 7.3 GB RAM, 4 GB swap, 181 GB disk, x86_64 |
 | System | Ubuntu 24.04.5 LTS, Docker 29, Compose v5 |
@@ -15,7 +15,7 @@ the Docker files are `deploy/` (`deploy/README.md`). Never put a secret's value 
 | Firewall | ufw, set up by the owner: 22, 80, 443 |
 | App folder | `/opt/tara` (owned by `ubuntu`) |
 | Database | Postgres 17 in Docker on the same machine (`--profile db`), volume `tara_db-data`; dumped nightly to R2 |
-| DNS | Vercel DNS for `taraspace.space`: `A v2-beta → 170.23.67.13` |
+| DNS | Vercel DNS: `taraspace.space` and `v2-beta.taraspace.space` both point at 170.23.67.13 |
 
 On the machine, `/opt/tara` holds:
 
@@ -27,7 +27,8 @@ On the machine, `/opt/tara` holds:
 
 ## Settings live in GitHub
 
-Every app setting is a secret or variable of the GitHub environment `beta` (Settings > Environments > beta). Names
+Every app setting is a secret or variable of the GitHub environment `beta` (Settings > Environments > beta); the
+name is left from before the move and it is production now. Names
 Compose fills in (`DOMAIN`, `DATABASE_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `CORE_API_KEY`,
 `CORE_DB_CONNECTIONS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `HQ_ORIGIN`, `SERVERS_ENV`) go to `.env`; every
 other one goes to `core.env`, which the core reads. So a new core setting is just a new secret, with no change to the
@@ -38,7 +39,8 @@ workflow. GitHub never shows a value again, only lets it be replaced, and masks 
 - **Turn a feature off:** delete its secret and deploy.
 - `BACKUP_*` secrets go to `backup.env`, which only `backup.sh` reads; the app never holds the backup key.
 - A value with a newline or a single quote is refused by the deploy (write it on one line).
-- Variables now: `DOMAIN=v2-beta.taraspace.space`, `SERVERS_ENV=beta`, `CORE_DB_CONNECTIONS=20`.
+- Variables now: `DOMAIN=taraspace.space`, `HQ_ORIGIN=https://hq.taraspace.space`, `SERVERS_ENV=beta` (a name
+  in server instance names, kept so existing servers still match), `CORE_DB_CONNECTIONS=20`.
 - Secrets now: the four generated for the machine (`DATABASE_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`,
   `CORE_API_KEY`), `SECRETS_KEY` and `CONNECTORS_KEY` (generated for beta), the providers (`PROVIDERS`, Meta, Google,
   NVIDIA, Bedrock, Modal), E2B, Spaces R2, Supabase, search and Exa, LiveKit, email (SES), and Google sign-in; the
@@ -87,7 +89,7 @@ In the repo `agkomyint/tara-v2`, Settings > Secrets and variables > Actions:
 | `DEPLOY_USER` | secret | ubuntu |
 | `DEPLOY_SSH_KEY` | secret | private half of the deploy key (`github-actions-deploy@tara-v2`); the public half is in the machine's `~/.ssh/authorized_keys` |
 | `DEPLOY_KNOWN_HOSTS` | secret | the machine's host key, so the job refuses a different machine |
-| `SITE_URL` | variable | https://v2-beta.taraspace.space |
+| `SITE_URL` | variable | https://taraspace.space |
 
 And an environment, `beta`, that the deploy job uses: add required reviewers there to make deploys wait for a yes.
 The deploy key exists only in GitHub and the machine; to replace it, make a new one, update the secret and
@@ -138,10 +140,10 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
 - Backups reach R2 only once `BACKUP_R2_ACCESS_KEY_ID` and `BACKUP_R2_SECRET_ACCESS_KEY` are set (an R2 key for
   `tara-v2-backups` only); until then they stay on the machine. Dumps are not encrypted beyond R2's own (vault
   values inside are sealed). Nothing alerts anyone when a backup fails: read `backups/backup.log`.
-- Google sign-in needs `https://v2-beta.taraspace.space/api/auth/callback/google` added as a redirect address on the
-  Google OAuth client, or it refuses.
-- Beta shares development's provider, R2, Supabase, LiveKit and email accounts (and the R2 bucket); give beta its
-  own before real members arrive.
+- Google sign-in needs `https://taraspace.space/api/auth/callback/google` as a redirect address on the Google OAuth
+  client, or it refuses.
+- Production shares development's provider, R2, Supabase, LiveKit and email accounts (and the R2 bucket), and real
+  members are on it now: give production its own.
 - Supabase Realtime needs `docs/realtime.sql` on its project (already there if development uses the same one).
 - No contact email for Let's Encrypt, so no expiry warnings (Caddy renews on its own).
 - HQ is not deployed (`--profile hq` and its Caddy block).
