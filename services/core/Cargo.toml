@@ -17,6 +17,7 @@ tara-calendar.workspace = true
 tara-reviews.workspace = true
 tara-gather.workspace = true
 tara-streams.workspace = true
+tara-argus.workspace = true
 tara-lsi.workspace = true
 tara-crafts.workspace = true
 tara-notes.workspace = true

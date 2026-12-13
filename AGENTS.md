@@ -413,23 +413,23 @@ only been checked in a rolled-back transaction.
 
 ## ARGUS
 
-`apps/argus`: turns the videos, pictures and recordings a member uploads into data products (observations,
-alerts, evidence, exports), brought in from its own repo with its history. **It breaks the rule that features live
-in the core**, on purpose, to be quick: it is its own Next.js app (Bun runtime), served on Taraspace's address at
-`/argus` (`basePath`; the web forwards `/argus/*` to `ARGUS_URL`), and the Orbit app `argus`
-(`apps/web/components/panel/argus-app.tsx`) shows it in a frame (first-party code, not an artifact). Signed in
-only: it keeps no sign-in of its own; `src/lib/tara.ts` reads the member from the api's `get-session` with the
-forwarded cookie, keeps their row in `argus.user` (id = Tara account id) and takes their ten-minute token from
-`/api/auth/token`. Every model call (Muse Spark chat, SAM through `/v1/images/segment`, Muse Voice through
-`/v1/audio/transcriptions`) goes to Tara Gateway with that token, so Tara bills the member (`muse-spark-1.3` is a
-`meta` chat route; its price is a placeholder). Files go to the Spaces R2 bucket under `argus/`. Its tables are the
-`argus` schema (`apps/argus/drizzle`, row level security on), applied by `bun run db:migrate` and `migrate-argus` on
-deploy; it never touches `core.*`. Image `deploy/argus.Dockerfile`, service `argus` in `deploy/app.yml`. Gaps: the
-logic is TypeScript, not a core crate (the direction is `crates/argus`); "Ask ARGUS" is its own chat and should
-become Tara with ARGUS actions in `APPS`; no app actions, so Tara, the CLI and MCP cannot use it; ARGUS's MCP server
-and API keys were removed; whole-clip SAM tracking is off (the gateway has no `/files`); jobs run inside requests
-and fail once a member's token has expired; `sharp` is not in the image (pictures are sent unshrunk); its own
-tests need its old setup; no CLI or desktop screen; never run against real Meta keys or in production.
+`/v1/apps/argus` (`crates/argus`); signed in, or a Gateway key naming `orbits.apps.argus` (`PAID_APPS`). A member makes
+a project for a place they watch and adds pictures to it; the core reads each one with a model through Tara Gateway on
+their credit (`muse-spark-1.3` unless `ARGUS_MODEL` names another chat model that takes pictures), keeps what it saw as
+observations, and raises an alert for the surest defect at or above the project's `alertAt` (0 to 100, default 60),
+which the member approves or dismisses. **It has its own database**: `ARGUS_DATABASE_URL` (schema `argus`, its own
+migrations in `crates/argus/migrations`, run by `tara-core migrate` when the URL is set, or alone by
+`tara-core migrate-argus`); it never touches `core.*`. Off without it (the app is listed, calls answer 503). Pictures
+(JPEG, PNG, WebP, GIF, checked by their bytes, 8 MB, 200 a day, 50 open projects) go in through
+`POST /v1/argus/projects/{id}/pictures?name=` and out through `GET /v1/argus/pictures/{id}` (raw bodies, so not app
+actions); they are kept in the Spaces bucket at `argus/{account}/{upload}`. A worker in each core copy reads 4 at a time,
+claimed with `SKIP LOCKED`; a picture left reading 10 minutes is queued again, 3 tries at most. Changing a project and
+reviewing an alert ask first. Someone else's project, picture or alert is a 404. The screen is the Orbit app `argus`
+(`apps/web/components/panel/argus-app.tsx`, client `lib/argus/client.ts`). Pictures and what was seen are never logged.
+The old Next.js ARGUS (`apps/argus`, served at `/argus` with its `argus` and `migrate-argus` services) is still in the
+repo and deployed but no longer shown; it is to be removed. Gaps: pictures only (no video, recordings, SAM, live
+sources, exports or evidence packs yet); no CLI or desktop screen beyond the actions; the model's price is a
+placeholder and it has never run against a real Meta key; the DB tests are not written (only who is refused).
 
 ## Crafts archive
 

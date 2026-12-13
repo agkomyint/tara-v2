@@ -52,6 +52,9 @@ fn app_on(db: PgPool) -> Router {
         Default::default(),
     ));
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
+    // ARGUS's own database is not connected here; refusals come before it is needed.
+    let argus = tara_argus::Argus::new(None, Storage::Off, gateway.clone(), None).with_auth(auth.clone());
+    let pictures = tara_argus::router(argus.clone());
     apps::router(
         app,
         auth.clone(),
@@ -85,6 +88,7 @@ fn app_on(db: PgPool) -> Router {
             tarafold: tara_tarafold::Tarafold::new(db.clone(), None),
             design: tara_design::Design::new(db.clone(), None),
             lsi: tara_lsi::Lsi::new(None),
+            argus,
             crafts: tara_crafts::Crafts::open(),
             distributors: tara_distributors::Distributors::new(db.clone()),
             platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
@@ -92,6 +96,7 @@ fn app_on(db: PgPool) -> Router {
             live: Realtime::off(),
         },
     )
+    .merge(pictures)
 }
 
 async fn call(app: &Router, token: Option<&str>, method: &str, path: &str, headers: &[(&str, &str)], body: Option<Value>) -> (StatusCode, Value) {
@@ -159,6 +164,11 @@ async fn nobody_and_bad_tokens_are_refused() {
         ("POST", "/v1/apps/gather/meet"),
         ("POST", "/v1/apps/crafts/search"),
         ("POST", "/v1/apps/crafts/read"),
+        ("POST", "/v1/apps/argus/projects"),
+        ("POST", "/v1/apps/argus/create"),
+        ("POST", "/v1/apps/argus/review"),
+        ("POST", "/v1/argus/projects/00000000-0000-0000-0000-000000000000/pictures?name=a.png"),
+        ("GET", "/v1/argus/pictures/00000000-0000-0000-0000-000000000000"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(

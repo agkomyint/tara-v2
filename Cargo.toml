@@ -24,6 +24,7 @@ tokio-tungstenite = { version = "0.26", default-features = false, features = ["c
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde"] }
 
+tara-argus = { path = "crates/argus" }
 tara-artifacts = { path = "crates/artifacts" }
 tara-auth = { path = "crates/auth" }
 tara-calendar = { path = "crates/calendar" }

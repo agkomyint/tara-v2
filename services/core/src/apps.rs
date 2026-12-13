@@ -166,6 +166,12 @@ const APPS: &[Manifest] = &[
         ],
     },
     Manifest {
+        app: "argus",
+        name: "ARGUS",
+        description: "Watch places with pictures: a model reads each one on your credit, notes what it sees and raises alerts for you to approve or dismiss",
+        keywords: &["monitor", "inspect", "camera", "picture", "defect", "alert", "vision", "watch"],
+    },
+    Manifest {
         app: "lsi",
         name: "LSI",
         description: "A public research library: 1,600+ findings that answer open questions. Search it, check an idea is new, read a finding, add a question or publish one",
@@ -288,6 +294,7 @@ pub(crate) enum Kind {
     Tarafold,
     Design,
     Lsi,
+    Argus,
     Crafts,
     Markets,
     Projects,
@@ -459,6 +466,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "submit_project" | "update_project" => ("projects", Some("")),
         "feature_project" => ("projects", result["projectId"].as_str()),
         "write_note" => ("notes", result["noteId"].as_str()),
+        "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
+        "argus_review_alert" => ("argus", result["projectId"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),
         "update_note" => ("notes", result["noteId"].as_str()),
         "sale_record" => ("erp", result["id"].as_str()),
@@ -502,6 +511,8 @@ pub struct Services {
     pub design: Design,
     /// The research library, in its own database.
     pub lsi: Lsi,
+    /// Pictures read by a model into observations and alerts, in its own database.
+    pub argus: tara_argus::Argus,
     /// The ASEAN crafts archive, a read-only SQLite file inside the binary.
     pub crafts: Crafts,
     pub markets: Markets,
@@ -592,6 +603,7 @@ impl Apps {
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
             "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
+            "argus" => (Kind::Argus, actions!(services.argus.specs())),
             "crafts" => (Kind::Crafts, actions!(services.crafts.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
@@ -641,6 +653,7 @@ impl Apps {
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
             Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
+            Kind::Argus => services.argus.run(user, tool, arguments, once).await,
             Kind::Crafts => services.crafts.run(user, tool, arguments).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
@@ -715,6 +728,7 @@ mod tests {
                 "projects",
                 "notes",
                 "crafts",
+                "argus",
                 "lsi",
                 "design",
                 "tarafold",

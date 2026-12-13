@@ -75,6 +75,7 @@ pub fn full_router(
     let meet = meet::router(account.auth.clone(), services.gather.clone());
     let public_reviews = public_reviews::router(services.reviews.clone());
     let public_crafts = public_crafts::router(services.crafts.clone());
+    let argus = tara_argus::router(services.argus.clone());
     let live = stream_routes::router(account.auth.clone(), services.streams.clone());
     let orbit = tara_orbit::Orbit::new(
         account.db.clone(),
@@ -94,6 +95,7 @@ pub fn full_router(
             .merge(meet)
             .merge(public_reviews)
             .merge(public_crafts)
+            .merge(argus)
             .merge(live)
             .merge(agents)
             .merge(services.platform.router())

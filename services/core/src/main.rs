@@ -37,9 +37,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let database_url = var("DATABASE_URL").ok_or("set DATABASE_URL")?;
     let connections = var("CORE_DB_CONNECTIONS").and_then(|value| value.parse().ok()).unwrap_or(20);
     let db = tara_db::connect(&database_url, connections).await?;
+    // Only ARGUS's own database, leaving Tara's alone.
+    if env::args().nth(1).as_deref() == Some("migrate-argus") {
+        let url = var("ARGUS_DATABASE_URL").ok_or("set ARGUS_DATABASE_URL")?;
+        tara_argus::migrate(&tara_db::connect(&url, 2).await?).await?;
+        println!("argus migrations applied");
+        return Ok(());
+    }
     if env::args().nth(1).as_deref() == Some("migrate") {
         tara_db::migrate(&db).await?;
         println!("core migrations applied");
+        // ARGUS has its own database, migrated here only when it is set.
+        if let Some(url) = var("ARGUS_DATABASE_URL") {
+            tara_argus::migrate(&tara_db::connect(&url, 2).await?).await?;
+            println!("argus migrations applied");
+        }
         return Ok(());
     }
     // `tara-core profile [turn, chat or parent id] [--last N]`: how long each part of recent replies took.
@@ -238,6 +250,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let lsi = tara_lsi::Lsi::new(lsi);
+    // ARGUS has its own database too (`ARGUS_DATABASE_URL`), migrated by `tara-core migrate`. Without it the app is listed, and off.
+    let argus_db = match var("ARGUS_DATABASE_URL") {
+        Some(url) => Some(
+            tara_db::connect(&url, 5)
+                .await
+                .map_err(|error| format!("cannot reach the ARGUS database: {error}"))?,
+        ),
+        None => {
+            tracing::warn!("ARGUS is off: set ARGUS_DATABASE_URL");
+            None
+        }
+    };
+    let argus = tara_argus::Argus::new(argus_db, storage.clone(), gateway.clone(), var("ARGUS_MODEL")).with_auth(auth.clone());
+    tokio::spawn(argus.clone().work());
     let crafts = tara_crafts::Crafts::open();
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
@@ -272,6 +298,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             markets: markets.clone(),
             projects: projects.clone(),
             notes: notes.clone(),
+            argus: argus.clone(),
             crafts: crafts.clone(),
             code: code.clone(),
             erp: erp.clone(),
@@ -312,6 +339,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 tarafold,
                 design,
                 lsi,
+                argus,
                 crafts,
                 code,
                 erp,
