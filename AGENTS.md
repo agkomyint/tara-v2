@@ -16,12 +16,12 @@ checked that way, treat everything under `/docs` as a placeholder.
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `packages/ui` (`@tara/ui`: tokens, primitives, brand and the chat's drawing, shared by web and desktop), `apps/desktop` (Tauri, see Desktop; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
-`packages/sdk` (the client every app uses), `pentool/`, `tarafold/` and `taraference/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
-`tarafold` at `4939fc6` and `taraference` at `b110b0c`: each its own Cargo workspace with its own CI, `pentool.yml`,
-`tarafold.yml` and `taraference.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
+`packages/sdk` (the client every app uses), `pentool/`, `tarafold/`, `taraference/` and `ringos/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
+`tarafold` at `4939fc6`, `taraference` at `b110b0c` and `ringos` at `fd86aad`: each its own Cargo workspace with its own CI, `pentool.yml`,
+`tarafold.yml`, `taraference.yml` and `ringos.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
 `ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
 and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
-runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`; RingOS's kernel builds only for UEFI, so its CI lints and tests the rest), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
@@ -431,11 +431,11 @@ the actions.
 
 The Orbit app `arcade` (`apps/web/components/panel/arcade-app.tsx`, `lib/arcade/ring.ts`) plays the RingOS games free,
 signed out too, in the browser: nothing is sent to a server and best scores stay in localStorage. The engine is
-`apps/web/public/arcade/ringweb.wasm` (about 90 KB, the games built in), a **prebuilt file** from the RingOS repo
-(`D:\ring_os`, `web` crate): `cargo build -p ringweb --release --target wasm32-unknown-unknown`, then copy
-`target/wasm32-unknown-unknown/release/ringweb.wasm` here. Never build it in CI. The VM stops after each frame
+`apps/web/public/arcade/ringweb.wasm` (about 90 KB, the games built in), a **prebuilt file** built from `ringos/` (`web` crate):
+`cargo build -p ringweb --release --target wasm32-unknown-unknown` there, then copy
+`ringos/target/wasm32-unknown-unknown/release/ringweb.wasm` here. Never build it in CI. The VM stops after each frame
 (`Host::yields`, `Exit::Frame`) and the page calls `tick` 60 times a second; keys are RingOS's (arrows, A/Z/Space,
-S/X/Shift, Enter, Esc pauses) and touch screens get buttons. RingOS is PolyForm Noncommercial: free play only, never
+S/X/Shift, Enter, Esc pauses) and touch screens get buttons. RingOS is PolyForm Noncommercial (`ringos/LICENSE`), the only engine here under that licence: free play only, never
 sold or behind credit. Gaps: the canvas code is a copy of the kernel's `gfx.rs` (keep them in step), no public page,
 no CLI or desktop screen, players cannot load their own `.ring` games, beeps are one square wave at a time.
 

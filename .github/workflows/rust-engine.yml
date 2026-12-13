@@ -1,6 +1,6 @@
 name: Rust engine
 
-# Shared by the engines kept in their own Cargo workspace inside this repo (pentool.yml, tarafold.yml, taraference.yml). Each caller
+# Shared by the engines kept in their own Cargo workspace inside this repo (pentool.yml, tarafold.yml, taraference.yml, ringos.yml). Each caller
 # decides when it runs (only when its folder changes). Same rule as CI: every job finishes within 2 minutes.
 # The engines' long integration suites do not fit and are not run here.
 on:
@@ -15,6 +15,10 @@ on:
           A JSON array of `cargo test` arguments, one job each, so a slow crate gets a job of its own.
         type: string
         required: true
+      lint:
+        description: What clippy checks; ringos leaves out its kernel, which builds only for UEFI.
+        type: string
+        default: --workspace --all-targets
 
 permissions:
   contents: read
@@ -23,6 +27,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_INCREMENTAL: "0"
   DIR: ${{ inputs.dir }}
+  LINT: ${{ inputs.lint }}
 
 jobs:
   lint:
@@ -65,7 +70,8 @@ jobs:
       - run: cargo fmt --all --check
         working-directory: ${{ inputs.dir }}
       # A cold cache cannot build in time; stopping early leaves time to save, so the next run starts further on.
-      - run: timeout 75 cargo clippy --workspace --all-targets --locked -- -D warnings
+      # shellcheck disable=SC2086 # LINT is a list of cargo arguments
+      - run: timeout 75 cargo clippy $LINT --locked -- -D warnings
         working-directory: ${{ inputs.dir }}
       - if: always() && github.event_name != 'pull_request'
         run: mkdir -p "$DIR/target" && git rev-parse HEAD > "$DIR/target/.commit"
