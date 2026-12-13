@@ -4,7 +4,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Eye, Film, FolderOpen, Play } fr
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { productSteps } from "@/components/explore/product-lane";
-import { Logo } from "@/components/landing/logo";
+import { Logo } from "@/components/brand/logo";
 import { StudioDropZone, type LaneDrop, type StudioLane } from "@/components/studio/lane-drop";
 import { AlertNotifier, DeliveryPanel } from "@/components/studio/delivery-panel";
 import { LaneRail } from "@/components/studio/lane-rail";

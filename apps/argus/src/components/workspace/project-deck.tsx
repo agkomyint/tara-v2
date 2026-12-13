@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { openProject } from "@/app/actions";
 import { stateHint, type AgentState } from "@/components/design/agent-kit";
-import { Logo } from "@/components/landing/logo";
+import { Logo } from "@/components/brand/logo";
 import { AskArgus } from "@/components/assistant/ask-argus";
 import { NewProjectDialog, type PickableProduct } from "@/components/workspace/new-project-dialog";
 import type { AskMessage, AskProject } from "@/lib/assistant";
