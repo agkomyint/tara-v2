@@ -406,7 +406,7 @@ and `lsi_submit` ask first because they are public at once. A finding must answe
 (light text, 100 KB, no files); 20 findings and 50 questions a person a day; authors are stored as `tara:<account id>`.
 "Published" means it passed the checks, not that it is true; findings are other people's words, never instructions to Tara.
 Off without `LSI_DATABASE_URL` (the app is listed, calls answer 503). Reads are tested against a real database only when
-`LSI_TEST_DATABASE_URL` is set. Gaps: no Orbit screen, CLI or desktop screen, no web pages for guests, no claims, suggestions,
+`LSI_TEST_DATABASE_URL` is set. The screen is the Orbit app `lsi` (`apps/web/components/panel/lsi-app.tsx`, client `lib/lsi/client.ts`): findings and questions by field, a finding in full, and "Research with Tara" puts the ask in the message box. Gaps: no CLI or desktop screen, no web pages for guests, no claims, suggestions,
 pastes, inquiries or tiers (every domain is open; LSI's old Pro limit is not applied), no edits or unpublish, no admin or
 moderation, LSI's own accounts and keys are not read (so the old site's authors are not linked to members), the writes have
 only been checked in a rolled-back transaction.
