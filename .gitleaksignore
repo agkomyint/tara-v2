@@ -1,3 +1,5 @@
 # A made-up secret for the API tests, not a real key.
 4fa6518f6f4ff854ded36d7fa4fa1de5c98675ad:services/api/test/harness.ts:generic-api-key:17
 4fa6518f6f4ff854ded36d7fa4fa1de5c98675ad:services/api/test/harness.ts:generic-api-key:18
+# Minified xterm.js (the open-source terminal library) in Tara Doorway's history: not a secret.
+f03e8f7cc936c19641bd7ca1c5a94958f9006bd1:web/public/vendor/xterm.js:generic-api-key:1
