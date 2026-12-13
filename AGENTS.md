@@ -90,7 +90,8 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
 
 **Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): open apps
 in a rail down its side on wide screens; on small ones a sheet from the bottom with a switcher in its top bar (three-quarter height on
-All apps, the whole screen with an app open). Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
+All apps, the whole screen with an app open). On phones the way in is the labelled Apps button in the chat header
+(signed out too), which always opens All apps; inside an app the sheet's top bar has "All apps" back and a separate close. Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
 account. Open apps stay mounted. Home is a Dock of the apps a person keeps (right-click or the pin to change it), an All apps tile that shows every app by group, and search on `/`. A new app is one entry in `lib/orbit/apps.ts` (with its group) and one component. Where Orbit is
 going is in `docs/orbit.md`.
 

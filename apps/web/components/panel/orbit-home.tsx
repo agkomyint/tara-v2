@@ -58,7 +58,9 @@ function ForYou({ unseen, tabs, onLaunch, onText }: { guest: boolean; unseen: bo
  * grouped, and search on one key. Nothing is folded away and nothing is a wall of icons.
  */
 export function OrbitHome({ guest, unseen, tabs, onLaunch, onText, bar }: HomeProps) {
-  const [view, setView] = useState<"dock" | "all">("dock");
+  // Opened from the phone's Apps button: start on All apps, and only this once.
+  const [view, setView] = useState<"dock" | "all">(() => (usePanelStore.getState().startAll ? "all" : "dock"));
+  useEffect(() => { if (usePanelStore.getState().startAll) usePanelStore.setState({ startAll: false }); }, []);
   const [editing, setEditing] = useState(false);
   const [searching, setSearching] = useState(false);
   // A long press on a phone starts editing the Dock, as on an iPhone home screen; the tap that ends it opens nothing.

@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, FileText, Play, Square, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUp, FileText, Orbit, Play, Square, X } from "lucide-react";
 import { isOpen, liveParts, replyParts, type ThreadStyle } from "@tara/sdk";
 
 import { GoogleButton } from "@/components/account/google-button";
@@ -18,7 +18,7 @@ import { ModelPicker } from "@/components/chat/model-picker";
 import { SignInCard } from "@/components/chat/sign-in-card";
 import { Bubble, LiveReply, THREAD_CONTINUES, THREAD_SPACING, THREAD_WIDTH, ThreadMessage } from "@tara/ui/chat/thread-message";
 import { addPictureFiles } from "@/components/panel/add-pictures";
-import { OrbitToggle } from "@/components/panel/orbit-toggle";
+import { AppsButton } from "@/components/panel/orbit-toggle";
 import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { SidebarMark } from "@tara/ui/brand/sidebar-mark";
 import { TaraLogo } from "@tara/ui/brand/tara-logo";
@@ -27,7 +27,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tara/ui/ui/di
 import { useSidebar } from "@tara/ui/ui/sidebar";
 import { useChatStyle } from "@/hooks/use-chat-style";
 import { orbitSync } from "@/lib/orbit/sync";
-import { isWide, usePanelStore } from "@/stores/panel-store";
+import { isWide, SEEN_KEY, usePanelStore } from "@/stores/panel-store";
 import { isBusy, useWorkspaceStore } from "@/stores/workspace-store";
 
 // A little narrower than the thread, so the box lines up with the words above it.
@@ -54,6 +54,9 @@ function MessageSkeleton() {
 }
 
 /** The chat while the account is being read, with Orbit's place held beside it. */
+/** Whether Orbit was opened is read once; nothing else changes it while this screen is up. */
+const noSubscribe = () => () => {};
+
 export function ConversationSkeleton() {
   return <div className="min-h-0 min-w-0 flex-1"><MessageSkeleton /></div>;
 }
@@ -98,7 +101,12 @@ ${said.text}` : said.text));
   // What a guest tried to send: it is shown with the way to sign in under it.
   const [held, setHeld] = useState<string | null>(null);
   const setPanelOpen = usePanelStore((state) => state.setOpen);
-  const panelActive = usePanelStore((state) => state.active);
+  const browse = usePanelStore((state) => state.browse);
+  // Phones only, until Orbit has been opened once: a line under the empty box says where the apps are.
+  const unseenOrbit = useSyncExternalStore(noSubscribe, () => { try { return localStorage.getItem(SEEN_KEY) !== "yes"; } catch { return false; } }, () => false);
+  const [dismissed, setDismissed] = useState(false);
+  const hint = unseenOrbit && !dismissed;
+  const openApps = () => { setDismissed(true); browse(); };
   const showArtifact = usePanelStore((state) => state.showArtifact);
   const attached = usePanelStore((state) => state.attached);
   const detach = usePanelStore((state) => state.detach);
@@ -173,13 +181,14 @@ ${said.text}` : said.text));
     </Button>}
     {guest ? null : chat ? <h1 className="flex h-5 min-w-0 flex-1 items-center truncate text-sm leading-5 font-medium">{chat.title}</h1> : <h1 className="flex h-5 min-w-0 flex-1 items-center truncate text-sm leading-5 font-medium text-muted-foreground">New chat</h1>}
     {/* An open Orbit has its own hide button. In a narrow column the names give way to the icons. */}
-    {guest ? <div className="flex shrink-0 items-center gap-2">
+    {guest ? <div className="ml-auto flex shrink-0 items-center gap-2">
+      <span className="lg:hidden"><AppsButton onOpen={openApps} /></span>
       <Button type="button" variant="outline" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign in</Button>
       <Button type="button" variant="accent" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign up</Button>
     </div> : <div className="ml-auto flex shrink-0 items-center gap-0.5">
       {chat ? <ChatHeaderActions title={chat.title} messages={chat.messages} /> : null}
       {/* Desktop opens Orbit from the always-present rail; small screens have no rail, so the planet lives here. */}
-      <span className="lg:hidden"><OrbitToggle expanded={false} active={panelActive} onToggle={() => setPanelOpen(true, isWide())} /></span>
+      <span className="lg:hidden"><AppsButton onOpen={openApps} /></span>
     </div>}
   </header>;
 
@@ -270,6 +279,10 @@ ${said.text}` : said.text));
           <h1 className="mb-6 text-center font-sans text-2xl leading-snug font-normal tracking-normal text-foreground sm:text-3xl">Where should we start?</h1>
           <div className="mb-3 empty:hidden">{noticeBox}</div>
           {composerInput}
+          {hint ? <button type="button" onClick={openApps} className="mx-auto mt-3 flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground lg:hidden">
+            <Orbit className="size-4" strokeWidth={2} aria-hidden="true" />
+            <span>Paint, Notes, Calendar and more are in <span className="font-medium text-foreground">Apps</span></span>
+          </button> : null}
         </div>
       </div>
       <div className="w-full shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
