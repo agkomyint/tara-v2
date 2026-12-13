@@ -19,10 +19,16 @@ async fn reads_find_published_research_and_nothing_else() {
     let one = lsi.run(me, "lsi_read", json!({"id": first}), "c").await.unwrap();
     assert_eq!(one["id"], first.as_str());
     assert!(one["findings"].is_array());
-    assert_eq!(lsi.run(me, "lsi_read", json!({"id": "LSI-R-999999"}), "d").await.unwrap_err().0, tara_db::StatusCode::NOT_FOUND);
+    assert_eq!(
+        lsi.run(me, "lsi_read", json!({"id": "LSI-R-999999"}), "d").await.unwrap_err().0,
+        tara_db::StatusCode::NOT_FOUND
+    );
     let open = lsi.run(me, "lsi_questions", json!({"status": "open", "limit": 2}), "e").await.unwrap();
     assert_eq!(open["questions"].as_array().unwrap().len(), 2);
-    let similar = lsi.run(me, "lsi_novelty", json!({"text": "language model benchmark evaluation"}), "f").await.unwrap();
+    let similar = lsi
+        .run(me, "lsi_novelty", json!({"text": "language model benchmark evaluation"}), "f")
+        .await
+        .unwrap();
     assert!(!similar["similar"].as_array().unwrap().is_empty());
 }
 
