@@ -81,7 +81,7 @@ export async function continueFile(lane: { id: string }, f: { id: string; filena
   const stop = (stops[lane.id] = new AbortController());
   set(lane.id, { name: f.filename, pct: 0, left: 0, stage: "sampling" });
   try {
-    await continueSampling(f.id, `/api/studio/${projectId}/media/${f.id}`, f.filename, ({ pct, step, stage, n, total }) => set(lane.id, { name: f.filename, pct, step, stage, n, total, left: 0 }), stop.signal, file);
+    await continueSampling(f.id, `/argus/api/studio/${projectId}/media/${f.id}`, f.filename, ({ pct, step, stage, n, total }) => set(lane.id, { name: f.filename, pct, step, stage, n, total, left: 0 }), stop.signal, file);
     set(lane.id, null);
   } catch (e) {
     if (stop.signal.aborted) set(lane.id, null);

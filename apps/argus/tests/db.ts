@@ -16,7 +16,7 @@ let n = 0;
 /** A user and one project they own. */
 export async function seedProject(over: Partial<typeof projects.$inferInsert> = {}) {
   n++;
-  const [u] = await db.insert(user).values({ id: `user-${n}`, name: `Test User ${n}`, email: `user${n}@test.dev`, emailVerified: true }).returning();
+  const [u] = await db.insert(user).values({ id: `user-${n}`, name: `Test User ${n}`, email: `user${n}@test.dev` }).returning();
   const [p] = await db.insert(projects).values({ userId: u.id, name: `Project ${n}`, kind: "bridge", ...over }).returning();
   return { user: u, project: p };
 }

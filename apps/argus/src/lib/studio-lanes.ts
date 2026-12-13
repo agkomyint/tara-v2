@@ -36,7 +36,7 @@ export async function studioLanes(projectId: string): Promise<StudioLane[]> {
       live: src ? { ready: liveReady(src), last: src.lastSeenAt?.toISOString().slice(11, 16) } : undefined,
       files: files.find((f) => f.laneId === l.id)?.n ?? 0,
       reading: reading.find((r) => r.laneId === l.id)?.n ?? 0,
-      thumb: thumb ? `/api/studio/${projectId}/media/${thumb.id}` : undefined,
+      thumb: thumb ? `/argus/api/studio/${projectId}/media/${thumb.id}` : undefined,
     };
   });
 }

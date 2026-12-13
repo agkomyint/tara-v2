@@ -93,7 +93,7 @@ function LiveChat({ id, initial, projects, current, draft, failure }: { id: stri
 function askTransport(id: string | null, home?: string) {
   let chatId = id;
   return new DefaultChatTransport<AskMessage>({
-    api: "/api/chat",
+    api: "/argus/api/chat",
     prepareSendMessagesRequest: ({ messages, body }) => {
       chatId ??= crypto.randomUUID();
       return { body: { ...body, messages, id: chatId, home } };

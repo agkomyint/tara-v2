@@ -1,9 +1,9 @@
 import { asc, eq } from "drizzle-orm";
 import { cache } from "react";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { db } from "@/db";
 import { projects } from "@/db/schema";
-import { auth } from "@/lib/auth";
+import { taraMember } from "@/lib/tara";
 
 import { PROJECT_COOKIE } from "@/lib/project-cookie";
 
@@ -11,10 +11,10 @@ export { PROJECT_COOKIE };
 
 // The signed-in user and all their projects. Null when signed out. Cached per request.
 export const getAccount = cache(async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) return null;
-  const list = await db.select().from(projects).where(eq(projects.userId, session.user.id)).orderBy(asc(projects.createdAt));
-  return { user: session.user, projects: list };
+  const member = await taraMember();
+  if (!member) return null;
+  const list = await db.select().from(projects).where(eq(projects.userId, member.id)).orderBy(asc(projects.createdAt));
+  return { user: member, projects: list };
 });
 
 // The account plus the project the user chose to open (cookie). Null when signed out OR when no project

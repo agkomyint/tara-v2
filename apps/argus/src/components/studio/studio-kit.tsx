@@ -9,7 +9,6 @@ import { PublicStudio } from "@/components/explore/public-studio";
 import { OwnerBar } from "./owner-bar";
 import { ProductPicker, type ProductChoice } from "./product-picker";
 import { StudioSkeleton, WindowLoading } from "./studio-skeleton";
-import { AgentConnect } from "./agent-connect";
 import { Observatory, type TraceStep } from "./observatory";
 import { sampleVideo, type SampleReport } from "@/sources/browser-video";
 import { StudioWindow, type StudioWindowId } from "./studio-window";
@@ -46,21 +45,7 @@ export function ProductsWindowPreview({ state = "some" }: { state?: "some" | "no
 }
 
 const SAMPLE_DAY = new Date("2026-10-20T09:00:00Z");
-const noop = async () => {};
 
-/** The Agents window with sample agents and keys. Making a key here returns a fake one; nothing is saved. */
-export function AgentsWindowPreview({ empty = false }: { empty?: boolean }) {
-  return (
-    <AgentConnect
-      mcpUrl="https://argus.example/api/mcp"
-      agents={empty ? [] : [{ clientId: "c1", name: "Claude Code", canWrite: true, since: SAMPLE_DAY }, { clientId: "c2", name: "Muse notebook", canWrite: false, since: SAMPLE_DAY }]}
-      keys={empty ? [] : [{ id: "k1", name: "Muse on my laptop", prefix: "argus_sk_3fQa", createdAt: SAMPLE_DAY, lastUsedAt: null }]}
-      onDisconnect={noop}
-      onRevoke={noop}
-      makeKey={async () => "argus_sk_sample-key-not-real"}
-    />
-  );
-}
 // One sampled video frame going through the pipeline, then an Ask ARGUS lookup. Sample data, nothing ran.
 const at = (s: number) => new Date(Date.UTC(2026, 9, 20, 9, 14, s));
 const SAMPLE_STEPS: TraceStep[] = [
@@ -113,7 +98,7 @@ function VideoSamplerDemo() {
   );
 }
 
-const previewWindows = { lanes: <LanesWindowPreview />, products: <ProductsWindowPreview />, observatory: <ObservatoryPreview />, agents: <AgentsWindowPreview /> };
+const previewWindows = { lanes: <LanesWindowPreview />, products: <ProductsWindowPreview />, observatory: <ObservatoryPreview /> };
 
 const frame = "h-[760px] overflow-hidden border";
 const note = "mt-2 font-mono text-[11px] text-muted-foreground";
@@ -123,7 +108,7 @@ const bar = (empty = false) => (
 
 /** The studio surfaces on /design: the owner's studio with data, empty and loading, then its windows. */
 export function StudioKit() {
-  const [win, setWin] = useState<StudioWindowId | "agents-empty" | "products-none" | "products-error" | null>(null);
+  const [win, setWin] = useState<StudioWindowId | "products-none" | "products-error" | null>(null);
 
   return (
     <>
@@ -149,7 +134,7 @@ export function StudioKit() {
       <Surface code="STU-03" name="Setup windows" used="/studio/[id]: Lanes, Products, Observatory and Agents in the menu bar, and the + buttons in the Sources dock and scene bar">
         <p className="mb-3 max-w-2xl text-sm text-muted-foreground">Setup never leaves the studio. It opens in a window over it, like OBS settings, and the stream keeps running behind. On /studio/[id] Lanes holds every input: file lanes with their files, live lanes with their capture, feed or webhook setup; Products adds or removes data products, with how many records each already has; Agents connects Claude Code or any MCP client and holds API keys.</p>
         <div className="flex flex-wrap gap-2">
-          {([["lanes", "Open the Lanes window"], ["products", "Products"], ["products-none", "Products, none added"], ["products-error", "Products, save fails"], ["agents", "Open the Agents window"], ["agents-empty", "Agents, nothing connected"]] as const).map(([id, text]) => (
+          {([["lanes", "Open the Lanes window"], ["products", "Products"], ["products-none", "Products, none added"], ["products-error", "Products, save fails"]] as const).map(([id, text]) => (
             <button key={id} type="button" onClick={() => setWin(id)} className="border px-3 py-1.5 text-sm hover:border-electric hover:text-electric">{text}</button>
           ))}
         </div>
@@ -157,8 +142,6 @@ export function StudioKit() {
         <StudioWindow id="products" open={win === "products"} onOpenChange={(o) => setWin(o ? "products" : null)}><ProductsWindowPreview /></StudioWindow>
         <StudioWindow id="products" open={win === "products-none"} onOpenChange={(o) => setWin(o ? "products-none" : null)}><ProductsWindowPreview state="none" /></StudioWindow>
         <StudioWindow id="products" open={win === "products-error"} onOpenChange={(o) => setWin(o ? "products-error" : null)}><ProductsWindowPreview state="error" /></StudioWindow>
-        <StudioWindow id="agents" open={win === "agents"} onOpenChange={(o) => setWin(o ? "agents" : null)}><AgentsWindowPreview /></StudioWindow>
-        <StudioWindow id="agents" open={win === "agents-empty"} onOpenChange={(o) => setWin(o ? "agents-empty" : null)}><AgentsWindowPreview empty /></StudioWindow>
       </Surface>
 
       <Surface code="STU-06" name="Lanes window" used="/studio/[id]: Lanes in the menu bar, the Sources dock's + Lane, and on arrival in a project with nothing connected">

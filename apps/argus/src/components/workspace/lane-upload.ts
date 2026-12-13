@@ -32,7 +32,7 @@ function putFile(url: string, file: File, onProgress: (pct: number) => void, sig
 
 /** Sample a confirmed video right here in the browser and send each frame; the report goes to the observatory. */
 async function sendFrames(id: string, file: File, onProgress: (done: number, total: number) => void, signal?: AbortSignal, have?: ReadonlySet<number>) {
-  const url = `/api/uploads/${id}/frames`;
+  const url = `/argus/api/uploads/${id}/frames`;
   const report = (body: object) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   try {
     const r = await sampleVideo(file, async ({ atMs, jpeg, total }) => {
@@ -60,7 +60,7 @@ export async function uploadToLane(file: File, { laneId, takenOn, speech, signal
     audioReport = { ms: Math.round(performance.now() - start), bytes: file.size };
   }
   onProgress({ pct: 0, stage: "uploading" });
-  const create = await fetch("/api/uploads", {
+  const create = await fetch("/argus/api/uploads", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream", size: file.size, laneId, ...(takenOn ? { takenOn } : {}) }),
@@ -70,7 +70,7 @@ export async function uploadToLane(file: File, { laneId, takenOn, speech, signal
 
   await putFile(url, file, (pct) => onProgress({ pct, stage: "uploading" }), signal);
 
-  const done = await fetch(`/api/uploads/${upload.id}/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audioReport }) });
+  const done = await fetch(`/argus/api/uploads/${upload.id}/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ audioReport }) });
   if (!done.ok) throw new Error(await errorOf(done, "Upload could not be confirmed"));
   onStored?.();
   if (isVideoFile(file.name)) {
@@ -84,7 +84,7 @@ export async function uploadToLane(file: File, { laneId, takenOn, speech, signal
  * otherwise the stored copy is read back from storage.
  */
 export async function continueSampling(id: string, mediaUrl: string, name: string, onProgress: (s: UploadStep) => void, signal?: AbortSignal, file?: File) {
-  const got = await fetch(`/api/uploads/${id}/frames`, { signal });
+  const got = await fetch(`/argus/api/uploads/${id}/frames`, { signal });
   if (!got.ok) throw new Error(await errorOf(got, "Could not tell which frames are already stored"));
   const { have } = (await got.json()) as { have: number[] };
   if (!file) {

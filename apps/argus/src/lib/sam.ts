@@ -4,6 +4,7 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { drainJobs, enqueue } from "@/lib/jobs";
 import { s3 } from "@/lib/s3";
+import { GATEWAY, gatewayKey } from "@/lib/meta";
 import { tlKey } from "@/lib/source-key";
 import { getProduct } from "@/products";
 import { modelFor } from "@/lib/models";
@@ -36,15 +37,16 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** A SAM answer takes a few seconds. One that takes this long is stuck, and fails so its worker moves on. */
 const CALL_LIMIT_MS = 60_000;
 
+/** SAM through Tara Gateway (`/v1/images/segment`), as the member, who is billed for each call. */
 async function call(body: string): Promise<Response> {
-  const url = `${process.env.META_BASE_URL ?? "https://api.meta.ai/v1"}/responses`;
-  const init = () => ({ method: "POST", headers: { Authorization: `Bearer ${process.env.META_API_KEY}`, "Content-Type": "application/json", "User-Agent": "argus-demo/0.1" }, body, signal: AbortSignal.timeout(CALL_LIMIT_MS) });
-  const r = await fetch(url, init());
+  const url = `${GATEWAY}/images/segment`;
+  const init = async () => ({ method: "POST", headers: { authorization: `Bearer ${await gatewayKey()}`, "content-type": "application/json" }, body, signal: AbortSignal.timeout(CALL_LIMIT_MS) });
+  const r = await fetch(url, await init());
   if (r.status !== 429) return r;
   // Busy: wait as long as asked (within reason) and try once more.
   const retry = Number(r.headers.get("retry-after"));
   await wait(Math.min(Number.isFinite(retry) && retry > 0 ? retry * 1000 : 1500, 5000));
-  return fetch(url, init());
+  return fetch(url, await init());
 }
 
 /**
@@ -57,14 +59,10 @@ export async function segment(image: Uint8Array, concept: string): Promise<SamRe
   const text = await traced(
     { kind: "model", name: "sam.segment", model, input: { concept, image: sent.bytes }, output: (t: string) => ({ found: (t.match(/<\|mask;/g) ?? []).length, chars: t.length, images_processed: 1 }) },
     async () => {
-      const r = await call(JSON.stringify({
-        model,
-        input: [{ type: "message", role: "user", content: [{ type: "input_text", text: concept }, { type: "input_image", image_url: `data:${sent.mediaType};base64,${Buffer.from(sent.bytes).toString("base64")}` }] }],
-        metadata: { include_confidence: "true" },
-      }));
+      const r = await call(JSON.stringify({ model, concept, image: `data:${sent.mediaType};base64,${Buffer.from(sent.bytes).toString("base64")}`, include_confidence: true }));
       if (!r.ok) throw new Error(`SAM answered ${r.status}${r.status === 429 ? " (busy)" : ""}`);
-      const j = (await r.json()) as { output?: { content?: { text?: string }[] }[] };
-      return j.output?.[0]?.content?.[0]?.text ?? "";
+      const j = (await r.json()) as { output?: string };
+      return j.output ?? "";
     },
   );
   return traced(
@@ -76,18 +74,12 @@ export async function segment(image: Uint8Array, concept: string): Promise<SamRe
 /** The longest clip sent to SAM as video, so one lane never runs up an open-ended bill. */
 export const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
 
-/** Put a clip with Meta once, so it can be segmented for several concepts. A 200 means it is ready. */
-async function uploadClip(clip: Uint8Array, name: string): Promise<string> {
-  const form = new FormData();
-  form.set("purpose", "user_data");
-  form.set("file", new Blob([clip as BlobPart], { type: "video/mp4" }), name);
-  const r = await fetch(`${process.env.META_BASE_URL ?? "https://api.meta.ai/v1"}/files`, {
-    method: "POST", headers: { Authorization: `Bearer ${process.env.META_API_KEY}`, "User-Agent": "argus-demo/0.1" }, body: form, signal: AbortSignal.timeout(CALL_LIMIT_MS * 3),
-  });
-  if (!r.ok) throw new Error(`Meta files answered ${r.status}`);
-  const j = (await r.json()) as { id?: string };
-  if (!j.id) throw new Error("Meta files gave no file id");
-  return j.id;
+/**
+ * Putting a clip with Meta (`/files`) is not in Tara Gateway yet, so whole-clip tracking is off inside Taraspace:
+ * lanes set to read the whole clip fail with this, and sampled frames (segment) still work.
+ */
+async function uploadClip(): Promise<string> {
+  throw new Error("Following objects through a whole clip is not available in Taraspace yet; ARGUS reads sampled frames instead");
 }
 
 /**
@@ -102,7 +94,7 @@ export async function segmentVideo(clip: Uint8Array, concept: string, name = "cl
   const { text, frames } = await traced(
     { kind: "model", name: "sam.segment_video", model, input: { concept, bytes: clip.byteLength, name }, output: (t: { text: string; frames: number }) => ({ chars: t.text.length, video_frames_processed: t.frames }) },
     async () => {
-      const fileId = await uploadClip(clip, name);
+      const fileId = await uploadClip();
       const r = await call(JSON.stringify({
         model,
         input: [{ type: "message", role: "user", content: [{ type: "input_text", text: concept }, { type: "input_video", file_id: fileId }] }],
@@ -158,7 +150,6 @@ type Base = Omit<NewObservation, "type" | "payload" | "confidence">;
  * cannot place is skipped, and one failed call never loses the rest: the step is still in the Observatory.
  */
 export async function locate(image: Uint8Array, findings: { label: string; confidence: number }[], base: Base, extra: Record<string, unknown>): Promise<string[]> {
-  if (!process.env.META_API_KEY) return [];
   const found: Located[] = [];
   for (const concept of conceptsOf(findings)) {
     try {

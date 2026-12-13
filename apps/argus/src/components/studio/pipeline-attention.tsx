@@ -38,7 +38,7 @@ export function PipelineAttention({ projectId, items, total = 0, preview, demo }
       else if (f.action === "retry") await retryUpload(f.id);
       else if (f.action === "resume" && f.source) await setSourcePaused(f.source, false);
       else if (f.action === "finish") {
-        const res = await fetch(`/api/uploads/${f.id}/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        const res = await fetch(`/argus/api/uploads/${f.id}/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
         if (!res.ok) throw new Error(res.status === 409 ? "The file never finished uploading. Add it to the lane again." : await errorOf(res, "Could not finish this upload"));
       }
       refresh();

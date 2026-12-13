@@ -211,7 +211,7 @@ export function PublicStudio({ project, replay, products, view, timeline, apps, 
   const laneOwner = useMemo(() => owner && { lanes: owner.lanes ?? [], setup: owner.laneSetup, preview: owner.preview }, [owner]);
   const pickProduct = useCallback((id: string) => { setActive(id); setTab("products"); }, []);
   const name = useCallback((id: string) => lanes.find((l) => l.id === id)?.name ?? data.nodes.find((n) => n.id === id)?.label ?? (id === "files" ? "Files" : id), [lanes, data.nodes]);
-  const exportBase = owner?.exportBase ?? `/api/explore/${project.slug}/export`;
+  const exportBase = owner?.exportBase ?? `/argus/api/explore/${project.slug}/export`;
 
   return (
     <MediaProvider media={view.media}>

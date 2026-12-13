@@ -112,7 +112,7 @@ export async function addSource(userId: string, projectId: string, kind: SourceK
     kind === "screen" ? "Screen capture runs in the browser: open the lane in the Studio's Lanes window and press Start capture."
     : kind === "webhook" ? "POST JSON events to ingest.url with the header x-ingest-key."
     : ready ? "Polling started." : kind === "weather" ? "Configure it with lat and lng to start." : "Configure it with an asset name to start.";
-  return { key: kind === "screen" ? "screen" : srcKey(s.id), id: s.id, kind, name, next, ...(kind === "webhook" ? { ingest: { path: `/api/ingest/${s.id}`, key: s.ingestKey } } : {}) };
+  return { key: kind === "screen" ? "screen" : srcKey(s.id), id: s.id, kind, name, next, ...(kind === "webhook" ? { ingest: { path: `/argus/api/ingest/${s.id}`, key: s.ingestKey } } : {}) };
 }
 
 /** Set or change a weather or sensor source's settings, then poll it once. */

@@ -1,17 +1,17 @@
 export * from "./auth-schema";
-import { bigint, boolean, date, doublePrecision, index, integer, jsonb, pgTable, primaryKey, serial, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
-import { user } from "./auth-schema";
+import { bigint, boolean, date, doublePrecision, index, integer, jsonb, primaryKey, serial, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { argus, user } from "./auth-schema";
 import type { AppKindId } from "../lib/app-contract";
 import type { AppRule } from "../lib/app-run";
 import type { LaneAnalyzer, LaneInput, LaneTrack, VideoRead } from "../lib/lane-kinds";
 
-export const examples = pgTable("examples", {
+export const examples = argus.table("examples", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const projects = pgTable("projects", {
+export const projects = argus.table("projects", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: text("user_id")
     .notNull()
@@ -38,7 +38,7 @@ export const projects = pgTable("projects", {
 }, (t) => [index("projects_user_idx").on(t.userId)]);
 
 /** A named pipe of files (a study, a site, a campaign). Products and flows can read from one timeline. */
-export const timelines = pgTable("timelines", {
+export const timelines = argus.table("timelines", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -50,7 +50,7 @@ export const timelines = pgTable("timelines", {
 }, (t) => [index("timelines_project_idx").on(t.projectId)]);
 
 /** A lane: one stream of input the person names ("Front photo", "Pier A sensor"). Every file and every live input goes through one. */
-export const sourceLanes = pgTable("source_lanes", {
+export const sourceLanes = argus.table("source_lanes", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -75,7 +75,7 @@ export const sourceLanes = pgTable("source_lanes", {
 }, (t) => [index("source_lanes_project_idx").on(t.projectId)]);
 
 /** Which data product a lane feeds. Proposed by the AI at setup, checked by code, kept so the engine and the person can see it. */
-export const laneProducts = pgTable(
+export const laneProducts = argus.table(
   "lane_products",
   {
     laneId: uuid("lane_id")
@@ -90,7 +90,7 @@ export const laneProducts = pgTable(
   (t) => [primaryKey({ columns: [t.laneId, t.productId] }), index("lane_products_project_idx").on(t.projectId)],
 );
 
-export const uploads = pgTable("uploads", {
+export const uploads = argus.table("uploads", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -111,7 +111,7 @@ export const uploads = pgTable("uploads", {
 }, (t) => [index("uploads_project_idx").on(t.projectId, t.createdAt.desc())]);
 
 /** A consumer app: reads some data products, applies a rule in plain code, and delivers alerts inside ARGUS. Its alerts are worked out from the data when shown, so none are stored. */
-export const consumerApps = pgTable("consumer_apps", {
+export const consumerApps = argus.table("consumer_apps", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -127,7 +127,7 @@ export const consumerApps = pgTable("consumer_apps", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("consumer_apps_project_idx").on(t.projectId)]);
 
-export const projectProducts = pgTable(
+export const projectProducts = argus.table(
   "project_products",
   {
     projectId: uuid("project_id")
@@ -139,7 +139,7 @@ export const projectProducts = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.productId] })],
 );
 
-export const sources = pgTable("sources", {
+export const sources = argus.table("sources", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -153,7 +153,7 @@ export const sources = pgTable("sources", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("sources_project_idx").on(t.projectId)]);
 
-export const assets = pgTable(
+export const assets = argus.table(
   "assets",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -169,7 +169,7 @@ export const assets = pgTable(
   (t) => [unique().on(t.projectId, t.name)],
 );
 
-export const assetAliases = pgTable(
+export const assetAliases = argus.table(
   "asset_aliases",
   {
     projectId: uuid("project_id")
@@ -183,7 +183,7 @@ export const assetAliases = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.alias] })],
 );
 
-export const observations = pgTable("observations", {
+export const observations = argus.table("observations", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -204,7 +204,7 @@ export const observations = pgTable("observations", {
   index("obs_upload_idx").on(t.uploadId),
 ]);
 
-export const alerts = pgTable("alerts", {
+export const alerts = argus.table("alerts", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -220,7 +220,7 @@ export const alerts = pgTable("alerts", {
   reviewedAt: timestamp("reviewed_at"),
 }, (t) => [index("alerts_project_idx").on(t.projectId, t.createdAt.desc())]);
 
-export const evidence = pgTable(
+export const evidence = argus.table(
   "evidence",
   {
     alertId: uuid("alert_id")
@@ -234,7 +234,7 @@ export const evidence = pgTable(
   (t) => [primaryKey({ columns: [t.alertId, t.observationId] })],
 );
 
-export const jobs = pgTable("jobs", {
+export const jobs = argus.table("jobs", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
     .notNull()
@@ -256,7 +256,7 @@ export const jobs = pgTable("jobs", {
  * The observatory: one row for every model call, code step and chat tool call ARGUS makes, with what it was
  * given, what it returned, how long it took and what it cost. Nothing the AI does is hidden from the owner.
  */
-export const traces = pgTable("traces", {
+export const traces = argus.table("traces", {
   id: uuid("id").defaultRandom().primaryKey(),
   /** Null only for calls that span projects, such as Ask ARGUS over all of them. */
   projectId: uuid("project_id").references(() => projects.id, { onDelete: "cascade" }),
@@ -280,7 +280,7 @@ export const traces = pgTable("traces", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (t) => [index("traces_project_time_idx").on(t.projectId, t.createdAt.desc()), index("traces_upload_idx").on(t.uploadId)]);
 
-export const chats = pgTable(
+export const chats = argus.table(
   "chats",
   {
     id: uuid("id").primaryKey(),
@@ -299,7 +299,7 @@ export const chats = pgTable(
 );
 
 /** A saved node graph (src/lib/flow). Humans and AI agents both edit the same JSON. */
-export const flows = pgTable(
+export const flows = argus.table(
   "flows",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -315,7 +315,7 @@ export const flows = pgTable(
 );
 
 /** One execution of a flow: per-node trace plus the output the flow ended with. */
-export const flowRuns = pgTable(
+export const flowRuns = argus.table(
   "flow_runs",
   {
     id: uuid("id").defaultRandom().primaryKey(),
@@ -332,7 +332,7 @@ export const flowRuns = pgTable(
 );
 
 /** Personal keys for coding agents (Claude Code, Muse) and scripts. Only the SHA-256 hash is stored. */
-export const apiKeys = pgTable("api_keys", {
+export const apiKeys = argus.table("api_keys", {
   id: uuid("id").defaultRandom().primaryKey(),
   userId: text("user_id")
     .notNull()

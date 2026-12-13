@@ -37,7 +37,7 @@ export function CameraLane({ laneId, preview = false, previewState = "idle" }: {
     try {
       const put = await fetch(session.current.url, { method: "PUT", headers: { "content-type": file.type }, body: file });
       if (!put.ok) throw new Error("Could not save the recording. Retry while this window is open.");
-      const done = await fetch(`/api/uploads/${session.current.id}/complete`, { method: "POST" });
+      const done = await fetch(`/argus/api/uploads/${session.current.id}/complete`, { method: "POST" });
       if (!done.ok) throw new Error(await errorOf(done, "Could not confirm recording"));
       setRecording(null); setDownload(""); setState("idle"); router.refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Recording could not be saved"); setState("error"); }
@@ -56,7 +56,7 @@ export function CameraLane({ laneId, preview = false, previewState = "idle" }: {
       if (!mime) throw new Error("This browser cannot record a supported video format.");
       const type = mime.split(";")[0];
       const filename = `camera-${Date.now()}.${type === "video/mp4" ? "mp4" : "webm"}`;
-      const create = await fetch("/api/uploads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename, contentType: type, size: 1, laneId }) });
+      const create = await fetch("/argus/api/uploads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename, contentType: type, size: 1, laneId }) });
       if (!create.ok) throw new Error(await errorOf(create, "Could not start camera session"));
       const data = await create.json() as { upload: { id: string }; url: string };
       session.current = { id: data.upload.id, url: data.url };
@@ -69,7 +69,7 @@ export function CameraLane({ laneId, preview = false, previewState = "idle" }: {
       recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       recorder.onstop = () => {
         clearInterval(r.timer); clearTimeout(r.deadline);
-        void fetch(`/api/uploads/${data.upload.id}/frames`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ frames: count, error: sampleError, durationMs: Math.round(performance.now() - started), everyMs: 5000, decoder: "getUserMedia + canvas + MediaRecorder" }) }).catch(() => {});
+        void fetch(`/argus/api/uploads/${data.upload.id}/frames`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ frames: count, error: sampleError, durationMs: Math.round(performance.now() - started), everyMs: 5000, decoder: "getUserMedia + canvas + MediaRecorder" }) }).catch(() => {});
         stream.getTracks().forEach((t) => t.stop());
         if (!r.cancelled) void save(new File(chunks, filename, { type }));
       };
@@ -83,7 +83,7 @@ export function CameraLane({ laneId, preview = false, previewState = "idle" }: {
           canvas.getContext("2d")!.drawImage(video.current, 0, 0, canvas.width, canvas.height);
           const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
           if (!jpeg) throw new Error("Could not sample the camera");
-          const res = await fetch(`/api/uploads/${data.upload.id}/frames`, { method: "POST", headers: { "content-type": "image/jpeg", "x-at-ms": String(Math.round(performance.now() - started)) }, body: jpeg });
+          const res = await fetch(`/argus/api/uploads/${data.upload.id}/frames`, { method: "POST", headers: { "content-type": "image/jpeg", "x-at-ms": String(Math.round(performance.now() - started)) }, body: jpeg });
           if (!res.ok) throw new Error(await errorOf(res, "Camera frame could not be sent"));
           count++; setFrames(count); router.refresh();
         } catch (e) {

@@ -80,7 +80,7 @@ export async function listShared(limit = 48): Promise<SharedProject[]> {
       sharedAt: r.sharedAt!,
       products: (prods.get(r.id) ?? []).map((p) => p.name),
       rows: counts.find((c) => c.id === r.id)?.n ?? 0,
-      posters: pics.filter((m) => m.pid === r.id).slice(0, 4).map((m) => `/api/explore/${r.slug}/media/${m.id}`),
+      posters: pics.filter((m) => m.pid === r.id).slice(0, 4).map((m) => `/argus/api/explore/${r.slug}/media/${m.id}`),
       activity: mine.length ? hist.map((n) => n / top) : [],
       spanMs: mine[0]?.span ?? 0,
     };
@@ -121,12 +121,12 @@ export function placeOf(payload: Record<string, unknown>): { place?: SharePlace 
  * and (only when the owner agreed) its photos, videos and kept screen frames with what the models found in each.
  */
 export async function loadShareView(projectId: string, slug: string, withMedia: boolean): Promise<ShareView> {
-  return loadProjectView(projectId, withMedia ? (id) => `/api/explore/${slug}/media/${id}` : null, true);
+  return loadProjectView(projectId, withMedia ? (id) => `/argus/api/explore/${slug}/media/${id}` : null, true);
 }
 
 /** The same view for the owner in their studio: always with media, served by the owner-only route. */
 export function loadOwnerView(projectId: string): Promise<ShareView> {
-  return loadProjectView(projectId, (id) => `/api/studio/${projectId}/media/${id}`);
+  return loadProjectView(projectId, (id) => `/argus/api/studio/${projectId}/media/${id}`);
 }
 
 // Body check-ins are private by design: their photos and the ids that point at them never reach a public replay.

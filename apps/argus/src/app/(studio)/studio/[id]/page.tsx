@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AskArgus } from "@/components/assistant/ask-argus";
 import { PublicStudio } from "@/components/explore/public-studio";
-import { AgentConnectWindow } from "@/components/studio/agent-connect-window";
 import { ObservatoryWindow } from "@/components/studio/observatory-window";
 import { OwnerBar } from "@/components/studio/owner-bar";
 import { PipelineAttention } from "@/components/studio/pipeline-attention";
@@ -77,7 +76,7 @@ async function ProjectStudio({ params, searchParams }: { params: Promise<{ id: s
         timeline={timeline}
         apps={apps}
         owner={{
-          exportBase: `/api/studio/${project.id}/export`,
+          exportBase: `/argus/api/studio/${project.id}/export`,
           lanes,
           attention: demo ? <PipelineAttention key="attention" projectId={project.id} items={DEMO_STUCK} total={DEMO_STUCK.length + 4} demo /> : <PipelineAttention key="attention" projectId={project.id} items={stuck.items} total={stuck.total} />,
           laneSetup: setup,
@@ -93,7 +92,6 @@ async function ProjectStudio({ params, searchParams }: { params: Promise<{ id: s
                 products: <Suspense fallback={<WindowLoading label="products" />}><ProductManager projectId={project.id} /></Suspense>,
                 apps: <Suspense fallback={<WindowLoading label="apps" />}><AppsManager projectId={project.id} /></Suspense>,
                 observatory: <Suspense fallback={<WindowLoading label="the Observatory" />}><ObservatoryWindow projectId={project.id} /></Suspense>,
-                agents: <Suspense fallback={<WindowLoading label="agents" />}><AgentConnectWindow userId={account.user.id} /></Suspense>,
               }}
             />
           ),

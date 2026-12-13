@@ -13,7 +13,7 @@ import { parseKey, srcKey, tlKey } from "@/lib/source-key";
 import { DEFAULT_FREQUENCY, FREQUENCIES, estimate, frequencyIndex } from "@/lib/tune";
 import { MAX_UPLOAD_BYTES, extensionOf, isAllowedFile, safeName } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
-import { META_CONFIGURED, chatModel } from "@/lib/meta";
+import { chatModel } from "@/lib/meta";
 
 const UUID = "123e4567-e89b-12d3-a456-426614174000";
 
@@ -124,7 +124,6 @@ describe("small helpers", () => {
     expect(MAX_UPLOAD_BYTES).toBe(500 * 1024 * 1024);
   });
   test("meta model is built from env", () => {
-    expect(typeof META_CONFIGURED).toBe("boolean");
     expect(chatModel().modelId).toBe("test-model");
   });
 });

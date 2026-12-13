@@ -1,23 +1,13 @@
-"use client";
+import { ArrowLeft } from "lucide-react";
 
-import { LogOut } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
-
+// ARGUS lives inside Taraspace: signing in and out happens there, so this leads back to Tara.
 export function SignOutButton() {
-  const router = useRouter();
   return (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-      onClick={async () => {
-        await authClient.signOut();
-        router.push("/");
-        router.refresh();
-      }}
-    >
-      <LogOut className="size-4" />
-      Sign out
-    </button>
+    // Outside ARGUS (its base path is /argus), so a plain link, not next/link.
+    // eslint-disable-next-line @next/next/no-html-link-for-pages
+    <a href="/" target="_top" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+      <ArrowLeft className="size-4" />
+      Taraspace
+    </a>
   );
 }

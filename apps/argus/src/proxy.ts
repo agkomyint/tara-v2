@@ -1,4 +1,3 @@
-import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { PROJECT_COOKIE, PROJECT_COOKIE_OPTIONS } from "@/lib/project-cookie";
 
@@ -8,10 +7,14 @@ const STUDIO = /^\/studio\/([0-9a-f-]{36})(?:\/|$)/i;
 export function proxy(request: NextRequest) {
   // The old dashboard is gone; its links land in the studio.
   if (request.nextUrl.pathname.startsWith("/dashboard")) {
-    return NextResponse.redirect(new URL("/studio", request.url));
+    return NextResponse.redirect(new URL("/argus/studio", request.url));
   }
-  if (!getSessionCookie(request)) {
-    return NextResponse.redirect(new URL("/login", request.url));
+  // Tara's sign-in cookie (Better Auth's default name, "__Secure-" on https). Without it, Tara's sign-in page,
+  // which sends the person back here after.
+  const signedIn = request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token");
+  if (!signedIn) {
+    const back = `/argus${request.nextUrl.pathname}${request.nextUrl.search}`;
+    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(back)}`, request.url));
   }
   // /studio/[id] opens that project: the server actions all act on the project cookie, so the URL sets it.
   // The page itself still checks the project belongs to the signed-in user.

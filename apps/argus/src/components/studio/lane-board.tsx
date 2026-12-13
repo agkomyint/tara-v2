@@ -248,7 +248,7 @@ export function Sampling({ f, busy, preview, onContinue }: { f: LaneFile; busy: 
   );
 }
 
-const media = (projectId: string, f: LaneFile) => `/api/studio/${projectId}/media/${f.id}`;
+const media = (projectId: string, f: LaneFile) => `/argus/api/studio/${projectId}/media/${f.id}`;
 
 function Thumb({ projectId, f, preview, className }: { projectId: string; f: LaneFile; preview?: boolean; className?: string }) {
   const img = IMAGE.test(f.filename) && f.status === "ready" && !preview;
@@ -335,7 +335,7 @@ function LaneDetail({ projectId, lane, products, actions, setup, preview, onBack
   }
   const removeFile = async (id: string) => {
     if (preview) return;
-    await fetch(`/api/uploads/${id}`, { method: "DELETE" });
+    await fetch(`/argus/api/uploads/${id}`, { method: "DELETE" });
     router.refresh();
   };
 

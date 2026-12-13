@@ -4,7 +4,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { alerts, chats, observations, projectProducts, uploads } from "@/db/schema";
 import { describeDataset, scopeOf, type AskMessage } from "@/lib/assistant";
-import { chatModel, META_CONFIGURED } from "@/lib/meta";
+import { chatModel } from "@/lib/meta";
 import { loadProductData } from "@/lib/product-data";
 import { kindLabel } from "@/lib/projects";
 import { getAccount } from "@/lib/session";
@@ -18,7 +18,6 @@ import { getProduct } from "@/products";
 export async function POST(req: Request) {
   const account = await getAccount();
   if (!account) return Response.json({ error: "Not signed in" }, { status: 401 });
-  if (!META_CONFIGURED) return Response.json({ error: "META_API_KEY is not set on the server" }, { status: 503 });
 
   const { messages, id, home }: { messages: AskMessage[]; id: string; home?: string } = await req.json();
   if (!z.uuid().safeParse(id).success) return Response.json({ error: "Bad chat id" }, { status: 400 });

@@ -1,21 +1,14 @@
 import { eq } from "drizzle-orm";
-import { betterAuth } from "better-auth";
-import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "../src/db";
 import * as schema from "../src/db/schema";
-import { DEMO_PASSWORD, DEMO_USERS } from "../src/demo-users";
+import { DEMO_USERS } from "../src/demo-users";
 
-// Same config as src/lib/auth.ts minus nextCookies, which needs a request context.
-const auth = betterAuth({
-  database: drizzleAdapter(db, { provider: "pg", schema }),
-  emailAndPassword: { enabled: true },
-});
-
+// Local sample data only. Inside Taraspace a member's row is made on their first visit (src/lib/tara.ts), with their
+// Tara account id; these stand-ins use made-up ids.
 for (const u of DEMO_USERS) {
   let [row] = await db.select().from(schema.user).where(eq(schema.user.email, u.email));
   if (!row) {
-    await auth.api.signUpEmail({ body: { email: u.email, name: u.name, password: DEMO_PASSWORD } });
-    [row] = await db.select().from(schema.user).where(eq(schema.user.email, u.email));
+    [row] = await db.insert(schema.user).values({ id: `demo-${u.email.split("@")[0]}`, name: u.name, email: u.email }).returning();
     console.log("created", u.email);
   }
   const existing = await db.select().from(schema.projects).where(eq(schema.projects.userId, row.id));

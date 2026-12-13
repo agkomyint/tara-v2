@@ -1,12 +1,11 @@
-import { config } from "dotenv";
 import { defineConfig } from "drizzle-kit";
 
-config({ path: ".env.local" });
-
+// ARGUS's tables live in the `argus` schema of Tara's database. `bun run db:migrate` (repo root) applies them.
 export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dialect: "postgresql",
-  schemaFilter: ["public"],
-  dbCredentials: { url: process.env.DATABASE_URL! },
+  schemaFilter: ["argus"],
+  migrations: { schema: "argus", table: "__drizzle_migrations" },
+  dbCredentials: { url: process.env.DATABASE_URL ?? "" },
 });

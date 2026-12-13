@@ -222,7 +222,7 @@ function ProjectSlide({ s, showSample }: { s: Slide; showSample: boolean }) {
           </span>
         </button>
       ) : (
-        <MediaProvider base={`/api/studio/${s.id}/media/`}>
+        <MediaProvider base={`/argus/api/studio/${s.id}/media/`}>
           <ul
             style={layout(focus ? 1 : tiles)}
             className="grid min-h-0 flex-1 auto-rows-[18rem] grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-2 lg:grid-cols-(--cols) lg:grid-rows-(--rows) lg:auto-rows-(--auto) lg:gap-3 lg:overflow-y-auto"

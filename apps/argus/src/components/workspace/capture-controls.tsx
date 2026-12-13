@@ -34,7 +34,7 @@ export function CaptureControls({ queued, perFrame, every = 10 }: { queued: numb
     video.current = null;
     set("idle");
     if (discard && session.current) {
-      const r = await fetch("/api/capture/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: session.current }) })
+      const r = await fetch("/argus/api/capture/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session: session.current }) })
         .then((x) => x.json())
         .catch(() => null);
       setNote(r ? `Stopped. ${r.discarded} waiting frame${r.discarded === 1 ? "" : "s"} discarded.` : "Stopped.");
@@ -53,7 +53,7 @@ export function CaptureControls({ queued, perFrame, every = 10 }: { queued: numb
     canvas.getContext("2d")!.drawImage(v, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.7));
     if (!blob) return;
-    const res = await fetch("/api/capture/frame", {
+    const res = await fetch("/argus/api/capture/frame", {
       method: "POST",
       headers: { "content-type": "image/jpeg", "x-session": session.current, "x-captured-at": String(Date.now()) },
       body: blob,

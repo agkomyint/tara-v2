@@ -39,7 +39,7 @@ export function UploadPanel({ uploads, laneId: fixed, lanes, daily, speech, list
   }
 
   async function remove(id: string) {
-    await fetch(`/api/uploads/${id}`, { method: "DELETE" });
+    await fetch(`/argus/api/uploads/${id}`, { method: "DELETE" });
     router.refresh();
   }
 
@@ -128,7 +128,7 @@ export function UploadPanel({ uploads, laneId: fixed, lanes, daily, speech, list
               <tr key={u.id} className="border-b">
                 <td className="max-w-0 truncate py-3 pr-4">
                   {u.status === "ready" ? (
-                    <a href={`/api/uploads/${u.id}`} className="hover:underline" title={u.filename}>{shortName(u.filename, 40)}</a>
+                    <a href={`/argus/api/uploads/${u.id}`} className="hover:underline" title={u.filename}>{shortName(u.filename, 40)}</a>
                   ) : (
                     <span className="text-muted-foreground" title={u.filename}>{shortName(u.filename, 40)}</span>
                   )}

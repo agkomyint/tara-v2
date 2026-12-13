@@ -7,6 +7,7 @@ import { s3 } from "@/lib/s3";
 import { recordObservation } from "@/lib/observations";
 import { traced } from "@/lib/trace";
 import { clock } from "./video-plan";
+import { GATEWAY, gatewayKey } from "@/lib/meta";
 import { wavDuration } from "./audio-plan";
 import { queueClaims } from "./claims";
 
@@ -20,13 +21,16 @@ export async function transcribeUpload(up: typeof uploads.$inferSelect) {
   const done = await db.select({ id: observations.id }).from(observations).where(and(eq(observations.uploadId, up.id), eq(observations.type, "audio_transcribed"))).limit(1);
   if (done.length) return { skipped: "Already transcribed" };
   const result = await traced({ kind: "model", name: "speech.transcribe", model, input: { audio: bytes, durationMs: duration, mode: "DIARIZATION" }, output: (r) => ({ turns: r.turns, durationMs: r.audioDurationMs }) }, async () => {
-    if (!process.env.META_API_KEY) throw new Error("Meta API key is not configured");
-    const form = new FormData();
-    form.append("request", new Blob([JSON.stringify({ model, mode: "DIARIZATION", audioEncoding: "WAV" })], { type: "application/json" }));
-    form.append("audio", new Blob([bytes.buffer as ArrayBuffer], { type: "audio/wav" }), "recording.wav");
-    const res = await fetch(`${(process.env.META_BASE_URL ?? "https://api.meta.ai/v1").replace(/\/$/, "")}/asr/transcribe`, { method: "POST", headers: { Authorization: `Bearer ${process.env.META_API_KEY}` }, body: form, signal: AbortSignal.timeout(180_000) });
+    // Through Tara Gateway as the member, who is billed for it.
+    const res = await fetch(`${GATEWAY}/audio/transcriptions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${await gatewayKey()}`, "content-type": "application/json" },
+      body: JSON.stringify({ model, audio: Buffer.from(bytes).toString("base64"), diarize: true }),
+      signal: AbortSignal.timeout(180_000),
+    });
     if (!res.ok) throw new Error(`Muse Voice returned ${res.status}`);
-    return reply.parse(await res.json());
+    const j = (await res.json()) as { text?: string; duration_ms?: number; turns?: unknown };
+    return reply.parse({ transcript: j.text ?? "", audioDurationMs: j.duration_ms ?? duration, turns: j.turns ?? [] });
   });
   const ids = await traced({ kind: "code", name: "speech.write_turns", input: { upload: up.id, turns: result.turns.length }, observations: (r) => r, output: (r) => ({ written: r.length }) }, async () => {
     // Clean up an interrupted attempt before writing this run.
