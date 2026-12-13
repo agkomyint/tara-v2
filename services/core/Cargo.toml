@@ -44,7 +44,7 @@ tara-erp.workspace = true
 tara-orbit.workspace = true
 tara-wallet.workspace = true
 tokio.workspace = true
-tower-http = { version = "0.6", features = ["request-id", "trace"] }
+tower-http = { version = "0.7", features = ["request-id", "trace"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
