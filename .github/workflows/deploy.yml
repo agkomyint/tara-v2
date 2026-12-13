@@ -45,7 +45,7 @@ jobs:
       hq: ${{ steps.diff.outputs.hq }}
       deploy: ${{ steps.diff.outputs.deploy }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0, ref: "${{ env.SHA }}" }
       - id: diff
         env:
@@ -102,7 +102,7 @@ jobs:
         if: needs.changes.outputs[matrix.name] != 'true'
         continue-on-error: true
         run: docker buildx imagetools create -t "$REGISTRY/${{ matrix.name }}:$SHA" "$REGISTRY/${{ matrix.name }}:beta"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: needs.changes.outputs[matrix.name] == 'true' || steps.reuse.outcome == 'failure'
         with: { ref: "${{ env.SHA }}" }
       - uses: docker/build-push-action@v6
@@ -128,7 +128,7 @@ jobs:
     timeout-minutes: 15
     environment: beta
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { ref: "${{ env.SHA }}" }
       - name: SSH key
         run: |
