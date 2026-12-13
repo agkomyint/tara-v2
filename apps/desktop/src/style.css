@@ -1,13 +1,17 @@
-/* System colours follow the computer's light or dark mode. */
-:root { color-scheme: light dark; font: 14px/1.5 system-ui, sans-serif; }
-body { margin: 0; background: Canvas; color: CanvasText; }
-main { max-width: 640px; margin: 0 auto; padding: 24px; }
-h1 { font-size: 22px; font-weight: 500; }
-h2 { font-size: 15px; font-weight: 600; margin-top: 28px; }
-ul { list-style: none; padding: 0; }
-li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 15%, transparent); }
-input, button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; }
-button { cursor: pointer; }
-.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.code { font: 24px ui-monospace, monospace; letter-spacing: 0.2em; }
-.error { color: #c0392b; }
+/* The same look as the website: its tokens and motion come from @tara/ui. Only what is the app's own is here. */
+@import "tailwindcss";
+@import "streamdown/styles.css";
+@import "@tara/ui/tokens.css";
+@import "@tara/ui/motion.css";
+
+@source "../../../packages/ui/src";
+@source "../node_modules/streamdown/dist/*.js";
+
+@font-face { font-family: "Geist"; font-weight: 100 900; font-display: swap; src: url("fonts/geist.woff2") format("woff2"); }
+@font-face { font-family: "Geist Mono"; font-weight: 100 900; font-display: swap; src: url("fonts/geist-mono.woff2") format("woff2"); }
+:root { --font-geist-sans: "Geist", system-ui, sans-serif; --font-geist-mono: "Geist Mono", ui-monospace, monospace; }
+
+html, body, #root { height: 100%; overflow: hidden; }
+body { -webkit-font-smoothing: antialiased; user-select: none; }
+/* A page, not a document: words are for reading and copying only where someone reads them. */
+textarea, input, .select-text, [data-streamdown] { user-select: text; }

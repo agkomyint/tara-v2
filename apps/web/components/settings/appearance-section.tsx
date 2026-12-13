@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import {
   ACCENT_PRESETS,
   DEFAULT_APPEARANCE,

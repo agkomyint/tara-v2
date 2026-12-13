@@ -8,7 +8,7 @@ import { FeatureVisual } from "@/components/marketing/landing/feature-visual";
 import { LandingInteractions } from "@/components/marketing/landing/landing-interactions";
 import { explore, orbitApps, partners, providers } from "@/components/marketing/landing/platform-data";
 import { AwsLogo, NirvanaLogo, NvidiaLogo } from "@/components/marketing/landing/partner-logos";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { cn } from "@/lib/utils";
 
 const newsreader = Newsreader({ subsets: ["latin"], style: ["normal", "italic"], variable: "--font-landing-serif" });

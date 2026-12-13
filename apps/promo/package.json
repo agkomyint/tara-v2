@@ -1,0 +1,27 @@
+{
+  "name": "@tara/promo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "audio": "bun scripts/music.ts && bun scripts/voice.ts",
+    "music": "bun scripts/music.ts",
+    "voice": "bun scripts/voice.ts",
+    "studio": "remotion studio",
+    "render": "remotion render Launch out/taraspace-reviews-launch.mp4 --codec h264 --crf 18 --color-space bt709",
+    "render:vertical": "remotion render LaunchVertical out/taraspace-reviews-launch-vertical.mp4 --codec h264 --crf 18 --color-space bt709"
+  },
+  "dependencies": {
+    "@remotion/cli": "4",
+    "@remotion/google-fonts": "4",
+    "@remotion/media-utils": "4",
+    "@remotion/transitions": "4",
+    "lucide-react": "^1.91.0",
+    "react": "19",
+    "react-dom": "19",
+    "remotion": "4"
+  },
+  "devDependencies": {
+    "@types/react": "19",
+    "typescript": "^7.0.2"
+  }
+}

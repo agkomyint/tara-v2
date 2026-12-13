@@ -10,9 +10,9 @@ import { AppearanceSection } from "@/components/settings/appearance-section";
 import { ChatStyleSection } from "@/components/settings/chat-style-section";
 import { McpSection } from "@/components/settings/mcp-section";
 import { UsageSection } from "@/components/settings/usage-section";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@tara/ui/ui/dialog";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { useViewer } from "@/hooks/use-viewer";
 
 export type SettingsSectionId =

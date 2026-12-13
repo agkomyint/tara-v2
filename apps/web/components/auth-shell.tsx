@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { TaraLogo } from "@/components/brand/tara-logo";
+import { TaraLogo } from "@tara/ui/brand/tara-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 type AuthShellProps = {

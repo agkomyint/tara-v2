@@ -5,10 +5,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { AppAction, TaraApp } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { appsClient } from "@/lib/orbit/apps-client";
 

@@ -6,7 +6,7 @@ import type { ModelCard } from "@tara/sdk";
 
 import { ModelTry } from "@/components/settings/model-try";
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { errorText } from "@/lib/api";
 import { effortNames } from "@/lib/chat/efforts";
 import { example, KINDS, modelsClient, priceLine } from "@/lib/models";

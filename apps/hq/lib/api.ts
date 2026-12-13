@@ -31,7 +31,25 @@ export async function hq<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce" | "content.moderate" | "distributors.manage";
+export type Permission = "accounts.see" | "accounts.disable" | "credit.add" | "traffic.see" | "audit.money" | "audit.all" | "staff.manage" | "announce" | "content.moderate" | "distributors.manage" | "promotions.manage";
+
+export type Promotion = {
+  id: string;
+  name: string;
+  message: string;
+  amount: number;
+  max_claims: number;
+  claims: number;
+  claims_today: number;
+  paused: boolean;
+  state: "open" | "paused" | "scheduled" | "spent" | "ended";
+  starts_at: string;
+  ends_at: string;
+  credit_ends_at: string | null;
+  ended_at: string | null;
+  created_at: string;
+  taken_back: number;
+};
 
 export type Me = { id: string; email: string; owner: boolean; title: string; permissions: Permission[]; fresh: boolean };
 

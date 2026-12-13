@@ -6,10 +6,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createTaraSecrets, type Secret, type SecretEvent, type SecretKind } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Textarea } from "@tara/ui/ui/textarea";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { authorization } from "@/lib/core";
 import { usePanelStore } from "@/stores/panel-store";

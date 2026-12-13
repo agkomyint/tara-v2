@@ -4,9 +4,9 @@
  * The core keeps the tokens; this screen only lists, starts a sign-in, takes a token and disconnects. Raw for now. */
 import { useCallback, useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { authorization, failure } from "@/lib/core";
 
 type Connector = {

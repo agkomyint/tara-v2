@@ -1,4 +1,7 @@
 /** The signed-in person's calls to the core, on the website's own address. */
+import type { Promotion } from "@tara/sdk";
+
+export type { Promotion };
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 export type Balance = { paid: number; free: number; free_limit: number; free_resets_in: number | null };
@@ -29,6 +32,9 @@ export function coreApi(fetcher: Fetch = browserFetch) {
   };
   return {
     wallet: async () => (await (await send("/v1/wallet")).json()) as Balance,
+    promotions: async () => ((await (await send("/v1/promotions")).json()) as { promotions: Promotion[] }).promotions,
+    /** Once per member; a second claim adds nothing. */
+    claim: async (id: string) => (await (await send(`/v1/promotions/${encodeURIComponent(id)}/claim`, { method: "POST" })).json()) as { claimed: boolean; amount: number },
     keys: async () => ((await (await send("/v1/keys")).json()) as { keys: ApiKey[] }).keys,
     /** The returned `key` is shown once and never again. `kind` is `gateway` or `taraspace`. */
     addKey: async (name: string, kind: "gateway" | "taraspace" = "gateway", scopes: string[] = []) =>

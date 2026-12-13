@@ -12,6 +12,7 @@ import { CalendarApp } from "@/components/panel/calendar-app";
 import { CodeApp } from "@/components/panel/code-app";
 import { SecretsApp } from "@/components/panel/secrets-app";
 import { GatherApp } from "@/components/panel/gather-app";
+import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { MarketsApp } from "@/components/panel/markets-app";
@@ -237,6 +238,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
               : app === "noise" ? <NoiseApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "bag" ? <BagApp />
               : app === "gather" ? <GatherApp />
+              : app === "live" ? <LiveApp bar={active === app ? bar : null} />
               : app === "shop" ? <NotMovedApp path="/bag/store" />
               : app === "messages" ? <MessagesApp bar={active === app ? bar : null} />
               : app === "calendar" ? <CalendarApp bar={active === app ? bar : null} />

@@ -3,7 +3,7 @@
 import { LoaderCircle } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { errorText } from "@/lib/api";
 import { gatherClient, MAX_LANGUAGES, type Profile } from "@/lib/gather/client";
 import { cellKey, cellsFromSlots, DAY_PARTS, describeCells, slotsFromCells, type Cell } from "@/lib/gather/week-grid";

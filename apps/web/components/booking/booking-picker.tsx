@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { SignedIn } from "@/components/account/signed-in";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Label } from "@tara/ui/ui/label";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { api, errorText } from "@/lib/api";
 import { byDay, dayLabel, localZone, timeLabel } from "@/lib/booking-time";
 

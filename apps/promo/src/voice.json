@@ -1,0 +1,407 @@
+{
+  "hook": {
+    "seconds": 2.368,
+    "words": [
+      {
+        "text": "Most",
+        "start": 0,
+        "end": 0.29
+      },
+      {
+        "text": "star",
+        "start": 0.372,
+        "end": 0.627
+      },
+      {
+        "text": "ratings",
+        "start": 0.697,
+        "end": 1.057
+      },
+      {
+        "text": "are",
+        "start": 1.091,
+        "end": 1.207
+      },
+      {
+        "text": "just",
+        "start": 1.242,
+        "end": 1.44
+      },
+      {
+        "text": "noise.",
+        "start": 1.521,
+        "end": 2.368
+      }
+    ]
+  },
+  "real": {
+    "seconds": 3.158,
+    "words": [
+      {
+        "text": "On",
+        "start": 0,
+        "end": 0.163
+      },
+      {
+        "text": "Taraspace,",
+        "start": 0.209,
+        "end": 0.859
+      },
+      {
+        "text": "every",
+        "start": 0.894,
+        "end": 1.161
+      },
+      {
+        "text": "review",
+        "start": 1.231,
+        "end": 1.533
+      },
+      {
+        "text": "comes",
+        "start": 1.614,
+        "end": 1.823
+      },
+      {
+        "text": "from",
+        "start": 1.858,
+        "end": 1.997
+      },
+      {
+        "text": "a",
+        "start": 2.055,
+        "end": 2.078
+      },
+      {
+        "text": "real",
+        "start": 2.148,
+        "end": 2.334
+      },
+      {
+        "text": "member.",
+        "start": 2.392,
+        "end": 3.158
+      }
+    ]
+  },
+  "signin": {
+    "seconds": 2.833,
+    "words": [
+      {
+        "text": "Sign",
+        "start": 0,
+        "end": 0.29
+      },
+      {
+        "text": "in",
+        "start": 0.337,
+        "end": 0.395
+      },
+      {
+        "text": "with",
+        "start": 0.441,
+        "end": 0.557
+      },
+      {
+        "text": "Google.",
+        "start": 0.604,
+        "end": 1.068
+      },
+      {
+        "text": "One",
+        "start": 1.196,
+        "end": 1.44
+      },
+      {
+        "text": "tap,",
+        "start": 1.474,
+        "end": 1.823
+      },
+      {
+        "text": "and",
+        "start": 1.858,
+        "end": 2.043
+      },
+      {
+        "text": "you're",
+        "start": 2.113,
+        "end": 2.299
+      },
+      {
+        "text": "in.",
+        "start": 2.357,
+        "end": 2.833
+      }
+    ]
+  },
+  "write": {
+    "seconds": 3.855,
+    "words": [
+      {
+        "text": "Pick",
+        "start": 0,
+        "end": 0.209
+      },
+      {
+        "text": "a",
+        "start": 0.244,
+        "end": 0.267
+      },
+      {
+        "text": "place,",
+        "start": 0.313,
+        "end": 0.766
+      },
+      {
+        "text": "give",
+        "start": 0.836,
+        "end": 1.022
+      },
+      {
+        "text": "it",
+        "start": 1.057,
+        "end": 1.126
+      },
+      {
+        "text": "stars,",
+        "start": 1.173,
+        "end": 1.602
+      },
+      {
+        "text": "and",
+        "start": 1.625,
+        "end": 1.788
+      },
+      {
+        "text": "say",
+        "start": 1.858,
+        "end": 2.055
+      },
+      {
+        "text": "what",
+        "start": 2.09,
+        "end": 2.218
+      },
+      {
+        "text": "you",
+        "start": 2.264,
+        "end": 2.357
+      },
+      {
+        "text": "honestly",
+        "start": 2.473,
+        "end": 2.984
+      },
+      {
+        "text": "think.",
+        "start": 3.042,
+        "end": 3.855
+      }
+    ]
+  },
+  "ask": {
+    "seconds": 2.694,
+    "words": [
+      {
+        "text": "Tara",
+        "start": 0,
+        "end": 0.372
+      },
+      {
+        "text": "asks",
+        "start": 0.43,
+        "end": 0.813
+      },
+      {
+        "text": "before",
+        "start": 0.882,
+        "end": 1.196
+      },
+      {
+        "text": "anything",
+        "start": 1.265,
+        "end": 1.625
+      },
+      {
+        "text": "goes",
+        "start": 1.683,
+        "end": 1.869
+      },
+      {
+        "text": "public.",
+        "start": 1.927,
+        "end": 2.694
+      }
+    ]
+  },
+  "share": {
+    "seconds": 2.461,
+    "words": [
+      {
+        "text": "Every",
+        "start": 0,
+        "end": 0.302
+      },
+      {
+        "text": "review",
+        "start": 0.372,
+        "end": 0.662
+      },
+      {
+        "text": "gets",
+        "start": 0.731,
+        "end": 0.906
+      },
+      {
+        "text": "its",
+        "start": 0.94,
+        "end": 1.045
+      },
+      {
+        "text": "own",
+        "start": 1.091,
+        "end": 1.219
+      },
+      {
+        "text": "link",
+        "start": 1.265,
+        "end": 1.451
+      },
+      {
+        "text": "to",
+        "start": 1.498,
+        "end": 1.556
+      },
+      {
+        "text": "share.",
+        "start": 1.614,
+        "end": 2.461
+      }
+    ]
+  },
+  "offer": {
+    "seconds": 6.78,
+    "words": [
+      {
+        "text": "Reviews",
+        "start": 0,
+        "end": 0.36
+      },
+      {
+        "text": "launch",
+        "start": 0.418,
+        "end": 0.697
+      },
+      {
+        "text": "today.",
+        "start": 0.743,
+        "end": 1.312
+      },
+      {
+        "text": "And",
+        "start": 1.521,
+        "end": 1.741
+      },
+      {
+        "text": "every",
+        "start": 1.834,
+        "end": 2.101
+      },
+      {
+        "text": "member",
+        "start": 2.159,
+        "end": 2.403
+      },
+      {
+        "text": "gets",
+        "start": 2.473,
+        "end": 2.67
+      },
+      {
+        "text": "fifteen",
+        "start": 2.717,
+        "end": 3.123
+      },
+      {
+        "text": "dollars",
+        "start": 3.17,
+        "end": 3.506
+      },
+      {
+        "text": "of",
+        "start": 3.553,
+        "end": 3.599
+      },
+      {
+        "text": "credit",
+        "start": 3.657,
+        "end": 3.971
+      },
+      {
+        "text": "to",
+        "start": 4.017,
+        "end": 4.087
+      },
+      {
+        "text": "try",
+        "start": 4.145,
+        "end": 4.377
+      },
+      {
+        "text": "everything,",
+        "start": 4.47,
+        "end": 5.108
+      },
+      {
+        "text": "until",
+        "start": 5.143,
+        "end": 5.387
+      },
+      {
+        "text": "January",
+        "start": 5.457,
+        "end": 5.921
+      },
+      {
+        "text": "first.",
+        "start": 5.991,
+        "end": 6.78
+      }
+    ]
+  },
+  "cta": {
+    "seconds": 2.694,
+    "words": [
+      {
+        "text": "Taraspace",
+        "start": 0,
+        "end": 0.697
+      },
+      {
+        "text": "dot",
+        "start": 0.755,
+        "end": 1.022
+      },
+      {
+        "text": "space.",
+        "start": 1.08,
+        "end": 1.649
+      },
+      {
+        "text": "See",
+        "start": 1.8,
+        "end": 1.974
+      },
+      {
+        "text": "you",
+        "start": 2.009,
+        "end": 2.09
+      },
+      {
+        "text": "there.",
+        "start": 2.136,
+        "end": 2.694
+      }
+    ]
+  }
+}

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import { WebChatHost } from "@/components/chat-host";
+import { TooltipProvider } from "@tara/ui/ui/tooltip";
 import { serializeJsonLd, siteConfig, siteJsonLd } from "@/lib/seo";
 import { appearanceBootScript } from "@/lib/appearance";
 import { orbitBootScript } from "@/lib/orbit/boot";
@@ -75,7 +76,7 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          <TooltipProvider>{children}</TooltipProvider>
+          <TooltipProvider><WebChatHost>{children}</WebChatHost></TooltipProvider>
         </ThemeProvider>
         <div id="portal" />
       </body>

@@ -36,6 +36,9 @@ const MAX_REASON: usize = 500;
 const MAX_PRICE: f64 = 1e9;
 const MAX_SEARCH_WORDS: usize = 8;
 const PAGE: i64 = 60;
+/// What a signed-out visitor is shown of the newest reviews, and of the same thing beside a shared one.
+const PUBLIC_LATEST: i64 = 5;
+const PUBLIC_MORE: usize = 3;
 
 #[derive(Clone)]
 pub struct Reviews {
@@ -433,6 +436,13 @@ const REVIEW: &str = "r.id, r.entity_id, r.kind, r.item_name, r.place, r.item, r
      JOIN core.account a ON a.id = r.author_id AND a.active
      LEFT JOIN public.\"user\" u ON u.id = r.author_id";
 
+/// Nothing that identifies a person to the public: no picture, and nothing of whose it is.
+fn public(review: &mut Review) {
+    review.author.image = None;
+    review.mine = false;
+    review.entity_id = None;
+}
+
 fn review(row: &PgRow) -> Review {
     let anonymous: bool = row.get("anonymous");
     let name: Option<String> = row.get("name");
@@ -653,6 +663,31 @@ impl Reviews {
             count: totals.get("count"),
         };
         Ok((about, found))
+    }
+
+    /// For people who are not signed in: the newest few live reviews. Names only, never a picture or an id of a person.
+    pub async fn public_latest(&self) -> Result<Vec<Review>> {
+        let mut found = self.search(Uuid::nil(), "", None, Some(PUBLIC_LATEST)).await?;
+        found.iter_mut().for_each(public);
+        Ok(found)
+    }
+
+    /// For a shared link: one live review, the rating of the thing it is about, and a few other reviews of it. A review
+    /// that is hidden or taken down does not exist here (404). Nobody is told who the writer is beyond what the review shows.
+    pub async fn public_one(&self, id: Uuid) -> Result<(Review, Item, Vec<Review>)> {
+        let sql = format!("SELECT {REVIEW} WHERE r.id = $2 AND r.status = 'live'");
+        let row = sqlx::query(&sql)
+            .bind(Uuid::nil())
+            .bind(id)
+            .fetch_optional(&self.db)
+            .await?
+            .ok_or_else(|| Error(StatusCode::NOT_FOUND, "Nothing is reviewed there".into()))?;
+        let mut one = review(&row);
+        let (about, others) = self.item(Uuid::nil(), &one.item).await?;
+        let mut more: Vec<Review> = others.into_iter().filter(|other| other.id != one.id).take(PUBLIC_MORE).collect();
+        public(&mut one);
+        more.iter_mut().for_each(public);
+        Ok((one, about, more))
     }
 
     /// Everything the writer posted, taken-down and hidden ones included.

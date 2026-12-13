@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { TaraLogo } from "@/components/brand/tara-logo";
+import { TaraLogo } from "@tara/ui/brand/tara-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 export function MarketingNav() {
   return <header className="border-b border-border bg-background">

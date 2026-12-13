@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
 import { fetchPhoto, searchPhotos, type FoundPhoto, type PhotoCredit } from "@/lib/orbit/openverse";
 import { shrink } from "@/lib/pictures";
 

@@ -1,12 +1,33 @@
 {
   "identifier": "default",
-  "description": "The app may open Tara's device approval page in the browser, and nothing else.",
-  "windows": ["main"],
+  "description": "Tara's calls go through the shell (no browser rules), only to Tara's own address; links people click open in their browser; a reply being ready can be announced.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
+    "notification:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        {
+          "url": "https://taraspace.space/*"
+        },
+        {
+          "url": "http://localhost:3000/*"
+        }
+      ]
+    },
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "http://localhost:3000/device*" }, { "url": "https://www.taraspace.space/device*" }]
+      "allow": [
+        {
+          "url": "http://localhost:3000/device*"
+        },
+        {
+          "url": "https://taraspace.space/device*"
+        }
+      ]
     }
   ]
 }

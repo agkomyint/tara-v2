@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 type Connection = { client_id: string; name: string; created_at: string };
 

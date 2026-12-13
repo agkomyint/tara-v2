@@ -4,9 +4,9 @@
  * BYOD Postgres via {{secret.ERP_DB}} or local sqlite file. Scoped gateway keys per business. */
 import { useCallback, useState } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { appsClient } from "@/lib/orbit/apps-client";
 import { useAct } from "@/components/panel/use-act";

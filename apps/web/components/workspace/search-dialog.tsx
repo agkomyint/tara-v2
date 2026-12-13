@@ -5,11 +5,11 @@ import { useEffect, useState } from "react";
 import type { ChatSummary } from "@tara/sdk";
 import { MessageSquare, Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Button } from "@tara/ui/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@tara/ui/ui/dialog";
+import { Input } from "@tara/ui/ui/input";
 import { chatClient } from "@/lib/chat/client";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 
 export function SearchDialog({ onNavigate }: { onNavigate: () => void }) {
   const [open, setOpen] = useState(false);

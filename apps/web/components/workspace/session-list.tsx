@@ -5,10 +5,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import type { ChatSummary } from "@tara/sdk";
 import { EllipsisVertical, LoaderCircle } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { Button } from "@tara/ui/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tara/ui/ui/dialog";
+import { Input } from "@tara/ui/ui/input";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@tara/ui/ui/sidebar";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 /** The sessions, newest first, with rename and delete. */

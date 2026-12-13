@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { ImagePlus, Paperclip, Plug, Plus } from "lucide-react";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tara/ui/ui/dropdown-menu";
 import { FILE_TYPES } from "@/lib/chat/files";
 import { PICTURE_TYPES } from "@/lib/pictures";
 import { isWide, usePanelStore } from "@/stores/panel-store";

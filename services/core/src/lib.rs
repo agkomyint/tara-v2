@@ -9,6 +9,8 @@ pub mod chat_tools;
 pub mod mcp;
 pub mod meet;
 pub mod observe;
+pub mod public_reviews;
+pub mod stream_routes;
 pub mod tools;
 
 use std::{
@@ -63,9 +65,15 @@ pub fn full_router(
     web_origin: String,
 ) -> Router {
     let artifacts = tara_artifacts::router(account.db.clone(), account.auth.clone());
+    let promotions = tara_promotions::router(tara_promotions::Promotions {
+        db: account.db.clone(),
+        auth: account.auth.clone(),
+    });
     let actions = apps::router(app.clone(), account.auth.clone(), services.clone());
     let agents = mcp::router(app.clone(), account.auth.clone(), services.clone(), web_origin);
     let meet = meet::router(account.auth.clone(), services.gather.clone());
+    let public_reviews = public_reviews::router(services.reviews.clone());
+    let live = stream_routes::router(account.auth.clone(), services.streams.clone());
     let orbit = tara_orbit::Orbit::new(
         account.db.clone(),
         account.auth.clone(),
@@ -82,12 +90,15 @@ pub fn full_router(
         tool_routes(app)
             .merge(actions)
             .merge(meet)
+            .merge(public_reviews)
+            .merge(live)
             .merge(agents)
             .merge(services.platform.router())
             .merge(tara_connectors::router(services.connectors.clone()))
             .merge(tara_secrets::router(services.secrets.clone()))
             .merge(tara_markets::router(services.markets.clone(), account.auth.clone()))
             .merge(artifacts)
+            .merge(promotions)
             .merge(tara_sandboxes::router(sandboxes))
             .merge(tara_spaces::router(services.spaces))
             .merge(tara_realtime::router(account.auth.clone(), services.live))

@@ -21,6 +21,7 @@ use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
 use tara_leaderboard::Leaderboard;
+use tara_lsi::Lsi;
 use tara_markets::Markets;
 use tara_messages::Messages;
 use tara_notes::Notes;
@@ -30,6 +31,7 @@ use tara_projects::Projects;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_spaces::Spaces;
+use tara_streams::Streams;
 use tara_tarafold::Tarafold;
 use uuid::Uuid;
 
@@ -146,6 +148,24 @@ const APPS: &[Manifest] = &[
         keywords: &["note", "write", "report", "research", "document", "save"],
     },
     Manifest {
+        app: "lsi",
+        name: "LSI",
+        description: "A public research library: 1,600+ findings that answer open questions. Search it, check an idea is new, read a finding, add a question or publish one",
+        keywords: &[
+            "research",
+            "paper",
+            "study",
+            "science",
+            "finding",
+            "literature",
+            "novelty",
+            "question",
+            "hypothesis",
+            "publish",
+            "scholar",
+        ],
+    },
+    Manifest {
         app: "design",
         name: "Design",
         description: "Vector artwork, posters and logos you can ask Tara to draw and change",
@@ -162,6 +182,12 @@ const APPS: &[Manifest] = &[
         name: "Gather",
         description: "Video calls and meeting people: now, planned meetings, drop-ins and your circle",
         keywords: &["meet", "call", "video", "room", "gather", "talk"],
+    },
+    Manifest {
+        app: "live",
+        name: "Live",
+        description: "Stream live from your phone or screen, watch members live, and replay the recordings",
+        keywords: &["live", "stream", "broadcast", "video", "record", "replay", "camera", "screen"],
     },
     Manifest {
         app: "support",
@@ -238,10 +264,12 @@ pub(crate) enum Kind {
     Calendar,
     Reviews,
     Gather,
+    Live,
     Leaderboard,
     Notes,
     Tarafold,
     Design,
+    Lsi,
     Markets,
     Projects,
     Code,
@@ -273,7 +301,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 31] = [
+pub const SCREENS: [&str; 32] = [
     "models",
     "markets",
     "projects",
@@ -288,6 +316,7 @@ pub const SCREENS: [&str; 31] = [
     "spaces",
     "notes",
     "gather",
+    "live",
     "bag",
     "shop",
     "pictures",
@@ -385,6 +414,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "update_review" => ("reviews", Some("")),
         "set_leaderboard_name" => ("leaderboard", Some("")),
         "start_call" => ("gather", result["code"].as_str()),
+        "start_stream" => ("live", result["stream"]["id"].as_str()),
+        "end_stream" | "archive_stream" => ("live", Some("")),
         // The queue is watched on Gather's screen; a match both took up has a call to name.
         "meet_someone" | "accept_match" => ("gather", Some(result["code"].as_str().unwrap_or(""))),
         "save_meeting_profile" | "answer_meeting" | "host_open_meeting" | "change_open_meeting" => ("gather", Some("")),
@@ -440,10 +471,14 @@ pub struct Services {
     pub calendar: Calendar,
     pub reviews: Reviews,
     pub gather: Gather,
+    /// Live streams from a phone or screen, recorded to the files bucket.
+    pub streams: Streams,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
     pub tarafold: Tarafold,
     pub design: Design,
+    /// The research library, in its own database.
+    pub lsi: Lsi,
     pub markets: Markets,
     pub projects: Projects,
     pub code: tara_code::Code,
@@ -526,10 +561,12 @@ impl Apps {
             "calendar" => (Kind::Calendar, actions!(services.calendar.specs())),
             "reviews" => (Kind::Reviews, actions!(services.reviews.specs())),
             "gather" => (Kind::Gather, actions!(services.gather.specs())),
+            "live" => (Kind::Live, actions!(services.streams.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
+            "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
@@ -572,10 +609,12 @@ impl Apps {
             Kind::Calendar => services.calendar.run(user, tool, arguments, once).await,
             Kind::Reviews => services.reviews.run(user, tool, arguments, once).await,
             Kind::Gather => services.gather.run(user, tool, arguments, once).await,
+            Kind::Live => services.streams.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
+            Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
@@ -648,9 +687,11 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "lsi",
                 "design",
                 "tarafold",
                 "gather",
+                "live",
                 "support",
                 "announcements",
                 "storage",
@@ -684,7 +725,7 @@ mod tests {
         assert_eq!(call("open_app", json!({"app": "bank"})), None);
         assert!(screen_run(&json!({"app": "bank"})).is_err());
         // Every app with a screen of its own can be opened; these have none yet.
-        for app in APPS.iter().filter(|app| !["people", "tarafold", "design"].contains(&app.app)) {
+        for app in APPS.iter().filter(|app| !["people", "tarafold", "design", "lsi"].contains(&app.app)) {
             assert!(SCREENS.contains(&app.app), "{}", app.app);
         }
         assert_eq!(show("write_note", &json!({}), &json!({"noteId": "n2"})).unwrap().id, "n2");

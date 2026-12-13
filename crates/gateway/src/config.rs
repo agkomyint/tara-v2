@@ -20,7 +20,7 @@ pub struct Route {
     pub kind: String,
 }
 
-pub const KINDS: [&str; 6] = ["chat", "embedding", "rerank", "image", "speech", "search"];
+pub const KINDS: [&str; 8] = ["chat", "embedding", "rerank", "image", "speech", "search", "segment", "transcribe"];
 
 fn enabled() -> bool {
     true
@@ -118,6 +118,8 @@ pub enum Api {
     Aws,
     Searxng,
     Exa,
+    /// Meta's hosted models (api.meta.ai): images, segmentation (SAM) and transcription.
+    Meta,
 }
 
 impl Api {
@@ -128,6 +130,7 @@ impl Api {
             Api::Google => kind == "image",
             Api::Aws => kind == "speech",
             Api::Searxng | Api::Exa => kind == "search",
+            Api::Meta => matches!(kind, "image" | "segment" | "transcribe"),
         }
     }
 
@@ -158,6 +161,7 @@ fn api(id: &str, said: &str) -> Result<Api, String> {
         "aws" => Api::Aws,
         "searxng" => Api::Searxng,
         "exa" => Api::Exa,
+        "meta" => Api::Meta,
         other => return Err(format!("Unknown api `{other}` for provider `{id}`")),
     })
 }

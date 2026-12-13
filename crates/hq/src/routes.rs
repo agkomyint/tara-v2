@@ -26,6 +26,7 @@ mod distributors;
 mod gather;
 mod models;
 mod moderation;
+mod promotions;
 mod traffic;
 mod usage;
 
@@ -83,6 +84,10 @@ pub const ROUTES: &[Access] = &[
     change("/hq/distributors/applications/{id}", Permission::Distributors),
     change("/hq/distributors/purchases/{id}", Permission::Distributors),
     change("/hq/distributors/{id}", Permission::Distributors),
+    see("/hq/promotions", Permission::Promotions),
+    // Making credit for every member, so owners only; raising a budget is checked for an owner too.
+    change("/hq/promotions", Permission::Owner),
+    change("/hq/promotions/{id}", Permission::Promotions),
     see("/hq/staff", Permission::ManageStaff),
     change("/hq/staff", Permission::ManageStaff),
     change("/hq/staff/remove", Permission::ManageStaff),
@@ -116,6 +121,9 @@ fn handler(access: &Access) -> MethodRouter<Hq> {
         ("POST", "/hq/distributors/applications/{id}") => post(distributors::application),
         ("POST", "/hq/distributors/purchases/{id}") => post(distributors::purchase),
         ("POST", "/hq/distributors/{id}") => post(distributors::set),
+        ("GET", "/hq/promotions") => get(promotions::list),
+        ("POST", "/hq/promotions") => post(promotions::create),
+        ("POST", "/hq/promotions/{id}") => post(promotions::change),
         ("GET", "/hq/staff") => get(staff_list),
         ("POST", "/hq/staff") => post(staff_save),
         ("POST", "/hq/staff/remove") => post(staff_remove),

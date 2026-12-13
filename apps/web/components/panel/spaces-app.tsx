@@ -8,10 +8,10 @@ import { Archive, Plus, Sparkles } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
 import { SpaceView } from "@/components/panel/space-view";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@tara/ui/ui/badge";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { DOORS, spacesClient } from "@/lib/spaces/client";
 import { usePanelStore } from "@/stores/panel-store";

@@ -2,7 +2,7 @@
 
 import { Orbit } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
 
 /**

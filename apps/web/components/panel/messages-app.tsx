@@ -6,11 +6,11 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Archive, ArchiveRestore, ArrowLeft, Ban, Bell, BellOff, Flag, PenLine, RefreshCw, UserRound, X } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Label } from "@tara/ui/ui/label";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { usePings } from "@/lib/live";
 import { messagesClient, when, type Act, type Conversation, type Folder, type Listed, type Message, type Profile, type Thread } from "@/lib/messages/client";

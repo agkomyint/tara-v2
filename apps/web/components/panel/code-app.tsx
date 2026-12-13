@@ -5,9 +5,9 @@
  * machine; "Work on it" puts the ask in the message box. Every rule is the core's (`crates/code`). */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { appsClient } from "@/lib/orbit/apps-client";
 import { usePanelStore } from "@/stores/panel-store";

@@ -47,6 +47,7 @@ fn app_on(db: PgPool) -> Router {
         calendar: tara_calendar::Calendar::new(db.clone()),
         reviews: tara_reviews::Reviews::new(db.clone()),
         gather: tara_gather::Gather::new(db.clone()),
+        streams: tara_streams::Streams::new(db.clone(), tara_spaces::Storage::Off),
         leaderboard: tara_leaderboard::Leaderboard::new(db.clone()),
         notes: tara_notes::Notes::new(db.clone()),
         // Off: no keys, so none of these reach an outside service here.
@@ -67,6 +68,7 @@ fn app_on(db: PgPool) -> Router {
         projects: tara_projects::Projects::without_looking(db.clone()),
         tarafold: tara_tarafold::Tarafold::new(db.clone(), None),
         design: tara_design::Design::new(db.clone(), None),
+        lsi: tara_lsi::Lsi::new(None),
         distributors: tara_distributors::Distributors::new(db.clone()),
         platform: Platform::new(db, client, auth.clone(), gateway),
         erp: tara_erp::Erp::new(),

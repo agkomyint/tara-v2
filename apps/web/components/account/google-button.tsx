@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { api, errorText } from "@/lib/api";
 
 /** `compact` is a small pill that sits inside a card. */

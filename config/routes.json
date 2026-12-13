@@ -23,12 +23,31 @@
     "openrouter": {
       "base_url": "https://openrouter.ai/api/v1"
     },
+    "meta": {
+      "api": "meta",
+      "base_url": "https://api.meta.ai/v1"
+    },
     "google": {
       "api": "google",
       "base_url": "https://generativelanguage.googleapis.com/v1beta"
     }
   },
   "prices": {
+    "sam-3.1": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 20
+    },
+    "muse-voice-transcribe-1.0": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 50
+    },
+    "muse-image-1.0": {
+      "input_usd_per_million": null,
+      "output_usd_per_million": null,
+      "request_millicredits": 100
+    },
     "polly-standard": {
       "input_usd_per_million": "4.60",
       "output_usd_per_million": "0",
@@ -202,6 +221,45 @@
     }
   },
   "routes": [
+    {
+      "alias": "sam-3.1",
+      "provider": "meta",
+      "upstream_model": "sam-3.1",
+      "kind": "segment",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Meta api.meta.ai; PLACEHOLDER price, not yet measured against a real key"
+        }
+      ]
+    },
+    {
+      "alias": "muse-voice-transcribe-1.0",
+      "provider": "meta",
+      "upstream_model": "muse-voice-transcribe-1.0",
+      "kind": "transcribe",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Meta api.meta.ai; PLACEHOLDER price, not yet measured against a real key"
+        }
+      ]
+    },
+    {
+      "alias": "muse-image-1.0",
+      "provider": "meta",
+      "upstream_model": "muse-image-1.0",
+      "kind": "image",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Meta api.meta.ai; PLACEHOLDER price, not yet measured against a real key"
+        }
+      ]
+    },
     {
       "alias": "polly-standard",
       "provider": "polly",

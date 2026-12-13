@@ -7,11 +7,11 @@ import { Archive, ArchiveRestore, Search, Sparkles } from "lucide-react";
 import { SignedIn } from "@/components/account/signed-in";
 import { AppBar } from "@/components/panel/app-bar";
 import { ArtifactFrame } from "@/components/panel/artifact-frame";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { artifactsClient, cachedArtifact, listed, prefetchArtifact, readArtifact } from "@/lib/artifacts/client";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@tara/ui/ui/skeleton";
 import { usePanelStore } from "@/stores/panel-store";
 
 const IDEA = "Make me an artifact: ";

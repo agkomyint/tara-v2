@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { SignedIn } from "@/components/account/signed-in";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Label } from "@tara/ui/ui/label";
 import { api, errorText } from "@/lib/api";
 import { dayLabel, localZone, timeLabel } from "@/lib/booking-time";
 

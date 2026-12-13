@@ -6,9 +6,9 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as Reac
 import { createPortal } from "react-dom";
 import { ChevronLeft, Orbit, Lock, Pin, PinOff, Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { APP_GROUPS, APP_IDS, DOCK_MAX, ORBIT_APPS, searchApps, type AppId } from "@/lib/orbit/apps";
 import { setOrbitPrefs, useOrbitPrefs } from "@/lib/orbit/prefs";
 import { usePanelStore } from "@/stores/panel-store";

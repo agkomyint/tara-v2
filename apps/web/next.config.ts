@@ -87,6 +87,7 @@ const nextConfig: NextConfig = {
       { source: "/v1/spaces", destination: `${core}/v1/spaces` },
       { source: "/v1/spaces/:path*", destination: `${core}/v1/spaces/:path*` },
       { source: "/v1/meet/:path*", destination: `${core}/v1/meet/:path*` },
+      { source: "/v1/live/:path*", destination: `${core}/v1/live/:path*` },
       { source: "/v1/gather/:path*", destination: `${core}/v1/gather/:path*` },
       { source: "/v1/orbits", destination: `${core}/v1/orbits` },
       { source: "/v1/orbits/:path*", destination: `${core}/v1/orbits/:path*` },
@@ -117,7 +118,7 @@ const nextConfig: NextConfig = {
     ];
   },
   // The SDK is shipped as TypeScript source.
-  transpilePackages: ["@tara/sdk"],
+  transpilePackages: ["@tara/sdk", "@tara/ui"],
 };
 
 const withMDX = createMDX();

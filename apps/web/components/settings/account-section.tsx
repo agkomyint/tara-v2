@@ -5,8 +5,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { Camera, Trash2 } from "lucide-react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
-import { UserAvatar } from "@/components/ui/user-avatar";
+import { Button } from "@tara/ui/ui/button";
+import { UserAvatar } from "@tara/ui/ui/user-avatar";
 import { PICTURE_TYPES, squareAvatar } from "@/lib/pictures";
 import { api, errorText } from "@/lib/api";
 import { useWorkspaceStore } from "@/stores/workspace-store";

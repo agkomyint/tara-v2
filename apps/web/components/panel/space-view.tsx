@@ -4,13 +4,13 @@ import type { Space, SpaceFile } from "@tara/sdk";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, Download, FileText, Settings, Upload } from "lucide-react";
 
-import { MessageResponse } from "@/components/ai-elements/message";
+import { MessageResponse } from "@tara/ui/chat/message";
 import { AppBar } from "@/components/panel/app-bar";
 import { SpaceSettings } from "@/components/panel/space-settings";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@tara/ui/ui/badge";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { ACCEPTED, buttonLabel, DOORS, fileSize, sniff, spacesClient } from "@/lib/spaces/client";
 import { usePanelStore } from "@/stores/panel-store";

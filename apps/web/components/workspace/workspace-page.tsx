@@ -5,10 +5,10 @@ import { usePathname } from "next/navigation";
 import { ShoppingBag, Sparkles } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { SidebarMark } from "@/components/brand/sidebar-mark";
-import { Button } from "@/components/ui/button";
-import { useSidebar } from "@/components/ui/sidebar";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { SidebarMark } from "@tara/ui/brand/sidebar-mark";
+import { Button } from "@tara/ui/ui/button";
+import { useSidebar } from "@tara/ui/ui/sidebar";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 /**

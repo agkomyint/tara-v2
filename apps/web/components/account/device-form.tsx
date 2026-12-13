@@ -2,9 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Label } from "@tara/ui/ui/label";
 import { api, errorText } from "@/lib/api";
 
 /** Approve a sign-in that a terminal or desktop app started. The person types or checks the code, then decides. */

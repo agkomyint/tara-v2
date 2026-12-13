@@ -3,7 +3,7 @@
 import { LoaderCircle, Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { errorText } from "@/lib/api";
 import { gatherClient, languagesFrom, MAX_TOPIC, type Check, type Queue } from "@/lib/gather/client";
 import { usePanelStore } from "@/stores/panel-store";

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, Copy, SquarePen } from "lucide-react";
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { toMarkdown, type ExportMessage } from "@/lib/chat/conversation-io";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 

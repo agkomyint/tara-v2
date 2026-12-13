@@ -5,10 +5,10 @@ import { Boxes, Clock, Gift, Percent, Ticket } from "lucide-react";
 
 import { SignedIn } from "@/components/account/signed-in";
 import { AppBar } from "@/components/panel/app-bar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { appsClient } from "@/lib/orbit/apps-client";
 
