@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 
 import { AnnouncementBar } from "@/components/chat/announcement-bar";
 import { OrbitPlaceholder } from "@/components/panel/orbit-placeholder";
@@ -16,11 +16,15 @@ export function ChatFrame({ children }: { children: ReactNode }) {
   const ready = usePanelStore((state) => state.ready);
   const init = usePanelStore((state) => state.init);
   const say = usePanelStore((state) => state.say);
+  // Chat hidden so an app (a game) has the whole width. Kept mounted: a reply goes on while it is out of sight.
+  const [focus, setFocus] = useState(false);
+  const open = usePanelStore((state) => state.open);
+  const focused = focus && open;
   useLayoutEffect(() => init(isWide()), [init]);
   // After first paint so the boot gate above only stills the reload frame.
   useEffect(() => { document.documentElement.setAttribute("data-booted", ""); }, []);
   return <div className="relative flex min-h-0 flex-1 overflow-hidden">
-    <div className="flex min-w-0 flex-1 flex-col overflow-hidden"><AnnouncementBar />{children}</div>
-    {ready ? <RightPanel onText={say} /> : <OrbitPlaceholder />}
+    <div className={`min-w-0 flex-1 flex-col overflow-hidden ${focused ? "hidden lg:hidden" : "flex"}`}><AnnouncementBar />{children}</div>
+    {ready ? <RightPanel onText={say} focus={focused} onFocus={setFocus} /> : <OrbitPlaceholder />}
   </div>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, ChevronsDown, Orbit as OrbitIcon, X, XCircle } from "lucide-react";
+import { ChevronLeft, ChevronsDown, ChevronsLeft, ChevronsRight, Orbit as OrbitIcon, X, XCircle } from "lucide-react";
 
 import { Button } from "@tara/ui/ui/button";
 import { MoreMenu, OrbitMenu, type AppAction } from "@/components/panel/app-bar";
@@ -64,7 +64,7 @@ function savedLayout(): Layout {
 }
 
 /** Orbit, the panel beside the chat: apps with a rail, and what they make goes into the message. */
-export function RightPanel({ onText }: { onText: (text: string) => void }) {
+export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: string) => void; focus?: boolean; onFocus?: (focus: boolean) => void }) {
   const tabs = usePanelStore((state) => state.tabs);
   const active = usePanelStore((state) => state.active);
   const launch = usePanelStore((state) => state.launch);
@@ -193,8 +193,17 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
 
   return <OrbitMenu.Provider value={orbitMenu}>
   <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
-  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0 lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
+  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto ${focus ? "lg:w-full lg:flex-1" : "lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0"} lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
     <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
+    {onFocus ? <button
+      type="button"
+      onClick={() => onFocus(!focus)}
+      aria-label={focus ? "Show chat" : "Hide chat"}
+      title={focus ? "Show chat" : "Hide chat to focus on this app"}
+      className={`absolute top-1/2 z-20 hidden h-12 w-4 -translate-y-1/2 items-center justify-center border border-foreground/15 bg-background text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring lg:flex ${layout.side === "right" ? "left-0 rounded-r-md border-l-0" : "right-0 rounded-l-md border-r-0"}`}
+    >
+      {(layout.side === "right") === focus ? <ChevronsRight className="size-3.5" aria-hidden="true" /> : <ChevronsLeft className="size-3.5" aria-hidden="true" />}
+    </button> : null}
     <div
       role="separator"
       aria-orientation="vertical"
@@ -207,7 +216,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
       onPointerDown={startDrag}
       onDoubleClick={() => setLayout({ ...layout, width: NORMAL })}
       onKeyDown={nudge}
-      className={`group absolute inset-y-0 z-10 hidden w-2 cursor-col-resize touch-none lg:block focus-visible:outline-none ${layout.side === "right" ? "left-0" : "right-0"}`}
+      className={`group absolute inset-y-0 z-10 hidden w-2 cursor-col-resize touch-none ${focus ? "" : "lg:block"} focus-visible:outline-none ${layout.side === "right" ? "left-0" : "right-0"}`}
     >
       <span className={`absolute inset-y-0 w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? "bg-ring" : "bg-transparent"} ${layout.side === "right" ? "left-0" : "right-0"}`} />
     </div>
