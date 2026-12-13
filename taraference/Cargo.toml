@@ -8,6 +8,7 @@ members = [
     "crates/imagegen",
     "crates/tts",
     "crates/wgpu",
+    "crates/web",
 ]
 exclude = ["vendor"]
 

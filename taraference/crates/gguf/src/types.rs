@@ -175,7 +175,7 @@ impl GgmlType {
             n_elements * ts
         } else {
             // ceil(n / block) * type_size
-            ((n_elements + bs - 1) / bs) * ts
+            n_elements.div_ceil(bs) * ts
         }
     }
 }

@@ -1,4 +1,4 @@
-//! Memory-mapped GGUF file reader.
+//! GGUF file reader: memory-mapped from disk, or held in memory (a browser has no disk).
 
 use crate::error::{GgufError, Result};
 use crate::types::{GgmlType, GgufTensorInfo};
@@ -13,7 +13,23 @@ use std::path::{Path, PathBuf};
 /// GGUF magic: "GGUF" little-endian = 0x46554747
 const GGUF_MAGIC: u32 = 0x4655_4747;
 
-/// Opened GGUF model file (header parsed, weights mmap'd).
+/// Where the file's bytes are.
+enum Data {
+    Mapped(Mmap),
+    Owned(Vec<u8>),
+}
+
+impl std::ops::Deref for Data {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        match self {
+            Data::Mapped(map) => map,
+            Data::Owned(bytes) => bytes,
+        }
+    }
+}
+
+/// Opened GGUF model file (header parsed, weights mmap'd or in memory).
 pub struct GgufFile {
     pub path: PathBuf,
     pub version: u32,
@@ -22,7 +38,7 @@ pub struct GgufFile {
     pub tensor_index: HashMap<String, usize>,
     /// Absolute file offset where the tensor data section begins (aligned).
     pub data_offset: u64,
-    mmap: Mmap,
+    mmap: Data,
 }
 
 impl GgufFile {
@@ -37,7 +53,15 @@ impl GgufFile {
             path: path.clone(),
             source,
         })?;
+        Self::parse(path, Data::Mapped(mmap))
+    }
 
+    /// A GGUF already in memory, such as a file a browser page was given. `path` stays empty.
+    pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
+        Self::parse(PathBuf::new(), Data::Owned(bytes))
+    }
+
+    fn parse(path: PathBuf, mmap: Data) -> Result<Self> {
         let mut cursor = Cursor::new(&mmap[..]);
 
         let magic = cursor
@@ -226,5 +250,55 @@ fn align_up(value: u64, alignment: u64) -> u64 {
     if alignment == 0 {
         return value;
     }
-    (value + alignment - 1) / alignment * alignment
+    value.div_ceil(alignment) * alignment
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A GGUF v3 with one string key and one F32 tensor of four values.
+    fn tiny() -> Vec<u8> {
+        let mut b = Vec::new();
+        let string = |b: &mut Vec<u8>, s: &str| {
+            b.extend((s.len() as u64).to_le_bytes());
+            b.extend(s.as_bytes());
+        };
+        b.extend(GGUF_MAGIC.to_le_bytes());
+        b.extend(3u32.to_le_bytes());
+        b.extend(1u64.to_le_bytes()); // tensors
+        b.extend(1u64.to_le_bytes()); // metadata
+        string(&mut b, "general.architecture");
+        b.extend(8u32.to_le_bytes()); // string
+        string(&mut b, "qwen2");
+        string(&mut b, "w");
+        b.extend(1u32.to_le_bytes()); // dims
+        b.extend(4u64.to_le_bytes());
+        b.extend(0u32.to_le_bytes()); // F32
+        b.extend(0u64.to_le_bytes()); // offset
+        b.resize(align_up(b.len() as u64, 32) as usize, 0);
+        for v in [1f32, 2., 3., 4.] {
+            b.extend(v.to_le_bytes());
+        }
+        b
+    }
+
+    #[test]
+    fn reads_a_file_held_in_memory() {
+        let file = GgufFile::from_bytes(tiny()).unwrap();
+        assert_eq!(file.version, 3);
+        assert_eq!(file.architecture(), Some("qwen2"));
+        let w = file.tensor("w").unwrap();
+        let data = file.tensor_data(w);
+        assert_eq!(f32::from_le_bytes(data[12..16].try_into().unwrap()), 4.);
+        assert_eq!(file.total_tensor_bytes(), 16);
+    }
+
+    #[test]
+    fn refuses_bytes_that_are_not_gguf() {
+        assert!(GgufFile::from_bytes(b"not a model file".to_vec()).is_err());
+        let mut cut = tiny();
+        cut.truncate(cut.len() - 1);
+        assert!(GgufFile::from_bytes(cut).is_err());
+    }
 }

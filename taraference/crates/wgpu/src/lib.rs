@@ -1,11 +1,19 @@
 //! Native packed-GGUF Qwen2/Qwen2.5 inference through wgpu compute shaders.
 //! No CUDA, ONNX, Python or CPU neural-network fallback in the default build.
+//!
+//! Everything that waits on the GPU is `async`, so the same engine runs in a browser on WebGPU
+//! (`wasm32`, where nothing may block). Native builds also get blocking wrappers of the same name.
 use anyhow::{bail, ensure, Context, Result};
-use std::{collections::HashMap, sync::mpsc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+    task::{Poll, Waker},
+};
 use taraference_core::ModelConfig;
 use taraference_gguf::{GgmlType, GgufFile};
 use wgpu::util::DeviceExt;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod runner;
 
 struct Matrix {
@@ -32,6 +40,8 @@ struct Layer {
 struct Op {
     entry: &'static str,
     rows: u32,
+    // Read only by the native profiler.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     cols: u32,
     pipeline: usize,
     bindings: wgpu::BindGroup,
@@ -53,8 +63,48 @@ struct Gpu {
     expand_q6: bool,
 }
 
+/// What a buffer mapping reported, and who waits for it.
+#[derive(Default)]
+struct Mapping {
+    result: Option<Result<(), wgpu::BufferAsyncError>>,
+    waker: Option<Waker>,
+}
+
+/// Waits for `staging` to be mapped for reading. Native builds drive the GPU here; a browser
+/// does so itself and wakes this when the page's event loop runs.
+async fn map_read(device: &wgpu::Device, staging: &wgpu::Buffer) -> Result<()> {
+    let slot = Arc::new(Mutex::new(Mapping::default()));
+    let done = slot.clone();
+    staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
+        let mut m = done.lock().unwrap();
+        m.result = Some(r);
+        if let Some(w) = m.waker.take() {
+            w.wake();
+        }
+    });
+    device
+        .poll(wgpu::PollType::Wait)
+        .context("wgpu GPU synchronization")?;
+    std::future::poll_fn(|cx| {
+        let mut m = slot.lock().unwrap();
+        match m.result.take() {
+            Some(r) => Poll::Ready(r),
+            None => {
+                m.waker = Some(cx.waker().clone());
+                Poll::Pending
+            }
+        }
+    })
+    .await?;
+    Ok(())
+}
+
 impl Gpu {
+    #[cfg(test)]
     fn new() -> Result<Self> {
+        pollster::block_on(Self::new_async())
+    }
+    async fn new_async() -> Result<Self> {
         let gemm_tile_k = std::env::var("TARAFER_WGPU_GEMM_TILE_K")
             .ok()
             .map(|s| s.parse::<u32>())
@@ -74,12 +124,14 @@ impl Gpu {
             backends: wgpu::Backends::PRIMARY,
             ..Default::default()
         });
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: None,
-        }))
-        .context("no native wgpu adapter available (Vulkan/Metal/DX12)")?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                force_fallback_adapter: false,
+                compatible_surface: None,
+            })
+            .await
+            .context("no wgpu adapter available (Vulkan/Metal/DX12, or WebGPU in a browser)")?;
         let info = adapter.get_info();
         ensure!(
             info.device_type != wgpu::DeviceType::Cpu,
@@ -102,14 +154,16 @@ impl Gpu {
         } else {
             wgpu::Features::empty()
         };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("taraference native text"),
-            required_features,
-            required_limits: limits,
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
-            trace: wgpu::Trace::Off,
-        }))
-        .context("request wgpu device")?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("taraference native text"),
+                required_features,
+                required_limits: limits,
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
+                trace: wgpu::Trace::Off,
+            })
+            .await
+            .context("request wgpu device")?;
         let mut entries = Vec::new();
         for binding in 0..8 {
             let ty = if binding == 5 || binding == 6 {
@@ -197,7 +251,7 @@ impl Gpu {
             map.insert(entry, pipelines.len());
             pipelines.push(pipeline);
         }
-        if let Some(error) = pollster::block_on(device.pop_error_scope()) {
+        if let Some(error) = device.pop_error_scope().await {
             bail!("wgpu shader validation: {error}");
         }
         let dummy = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -250,7 +304,7 @@ impl Gpu {
             self.max_binding / 1048576
         );
         let mut padding = Vec::new();
-        let data = if bytes.len() % 4 == 0 {
+        let data = if bytes.len().is_multiple_of(4) {
             bytes
         } else {
             padding.extend_from_slice(bytes);
@@ -328,7 +382,7 @@ impl Gpu {
             })
             .collect();
         Op {
-            entry: *self.entries.get_key_value(entry).unwrap().0,
+            entry: self.entries.get_key_value(entry).unwrap().0,
             rows: params[1],
             cols: params[0],
             pipeline: self.entries[entry],
@@ -374,7 +428,11 @@ impl Gpu {
             pass.dispatch_workgroups(grid[0], grid[1], grid[2]);
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
     fn read(&self, buffer: &wgpu::Buffer, count: usize) -> Result<Vec<u32>> {
+        pollster::block_on(self.read_async(buffer, count))
+    }
+    async fn read_async(&self, buffer: &wgpu::Buffer, count: usize) -> Result<Vec<u32>> {
         let size = (count * 4) as u64;
         let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
@@ -385,22 +443,12 @@ impl Gpu {
         let mut encoder = self.device.create_command_encoder(&Default::default());
         encoder.copy_buffer_to_buffer(buffer, 0, &staging, 0, size);
         self.queue.submit([encoder.finish()]);
-        self.read_mapped(&staging)
+        self.read_mapped(&staging).await
     }
-    fn read_mapped(&self, staging: &wgpu::Buffer) -> Result<Vec<u32>> {
-        let (tx, rx) = mpsc::channel();
-        staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        self.device
-            .poll(wgpu::PollType::Wait)
-            .context("wgpu GPU synchronization")?;
-        rx.recv()??;
+    async fn read_mapped(&self, staging: &wgpu::Buffer) -> Result<Vec<u32>> {
+        map_read(&self.device, staging).await?;
         let view = staging.slice(..).get_mapped_range();
-        let result = view
-            .chunks_exact(4)
-            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
-            .collect();
+        let result = view.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
         drop(view);
         staging.unmap();
         Ok(result)
@@ -408,12 +456,12 @@ impl Gpu {
 }
 
 fn repack_q6_scales(raw: &[u8]) -> Result<Vec<u8>> {
-    ensure!(raw.len() % 210 == 0, "incomplete Q6_K block");
+    ensure!(raw.len().is_multiple_of(210), "incomplete Q6_K block");
     let bytes = (raw.len() / 210)
         .checked_mul(256)
         .context("Q6_K repack size overflow")?;
     let mut out = vec![0u8; bytes];
-    for (src, dst) in raw.chunks_exact(210).zip(out.chunks_exact_mut(256)) {
+    for (src, dst) in raw.as_chunks::<210>().0.iter().zip(out.as_chunks_mut::<256>().0) {
         dst[..192].copy_from_slice(&src[..192]);
         let d = taraference_core::quant::f16_to_f32(u16::from_le_bytes([src[208], src[209]]));
         ensure!(d.is_finite(), "non-finite Q6_K scale");
@@ -453,7 +501,7 @@ fn load_matrix(gpu: &Gpu, file: &GgufFile, name: &str, shape: &[usize]) -> Resul
         tensor.ggml_type.name()
     );
     ensure!(
-        shape[0] % tensor.ggml_type.block_size() == 0,
+        shape[0].is_multiple_of(tensor.ggml_type.block_size()),
         "{name}: row is not quant block aligned"
     );
     if shape.len() == 1 {
@@ -503,7 +551,11 @@ pub struct WgpuModel {
 }
 
 impl WgpuModel {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn load(file: &GgufFile, max_seq: usize) -> Result<Self> {
+        pollster::block_on(Self::load_async(file, max_seq))
+    }
+    pub async fn load_async(file: &GgufFile, max_seq: usize) -> Result<Self> {
         let cfg = ModelConfig::from_gguf(file)?;
         ensure!(cfg.architecture == "qwen2" && !cfg.is_moe(), "native wgpu text currently supports dense Qwen2/Qwen2.5 GGUF only (got {}); Qwen3.5/DeltaNet is not implemented", cfg.architecture);
         ensure!(
@@ -521,7 +573,7 @@ impl WgpuModel {
                 && (cfg.rope_dim == 0 || cfg.rope_dim == cfg.attention_head_dim),
             "unsupported Qwen2 attention geometry"
         );
-        let gpu = Gpu::new()?;
+        let gpu = Gpu::new_async().await?;
         let fuse_gate_up = match std::env::var("TARAFER_WGPU_FUSE_GATE_UP").as_deref() {
             Ok("0") => false,
             Ok("1") | Err(_) => true,
@@ -829,7 +881,11 @@ impl WgpuModel {
         Ok(())
     }
     /// Cache all input tokens; only the final token runs the full output head.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn forward_greedy(&mut self, tokens: &[u32]) -> Result<u32> {
+        pollster::block_on(self.forward_greedy_async(tokens))
+    }
+    pub async fn forward_greedy_async(&mut self, tokens: &[u32]) -> Result<u32> {
         ensure!(!tokens.is_empty(), "empty prompt");
         ensure!(
             tokens.len() <= self.max_seq.saturating_sub(self.len),
@@ -871,18 +927,23 @@ impl WgpuModel {
             self.gpu.queue.submit([encoder.finish()]);
             self.len += batch.len();
         }
-        let token = self.gpu.read_mapped(&self.readback)?[0];
+        let token = self.gpu.read_mapped(&self.readback).await?[0];
         ensure!(
             (token as usize) < self.cfg.n_vocab,
             "invalid GPU argmax output {token}"
         );
         Ok(token)
     }
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn current_logits(&self) -> Result<Vec<f32>> {
+        pollster::block_on(self.current_logits_async())
+    }
+    pub async fn current_logits_async(&self) -> Result<Vec<f32>> {
         ensure!(self.len > 0, "no current logits");
         let out: Vec<f32> = self
             .gpu
-            .read(&self.logits, self.cfg.n_vocab)?
+            .read_async(&self.logits, self.cfg.n_vocab)
+            .await?
             .into_iter()
             .map(f32::from_bits)
             .collect();
@@ -892,6 +953,7 @@ impl WgpuModel {
 
     /// Diagnostic only: GPU timestamps around each dispatch, after caller warmup.
     /// Never enabled during throughput measurements.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn profile_decode(&mut self, token: u32) -> Result<serde_json::Value> {
         ensure!(
             self.gpu
@@ -940,7 +1002,9 @@ impl WgpuModel {
         self.len += 1;
         let words = self.gpu.read(&resolved, count as usize * 2)?;
         let times: Vec<u64> = words
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|w| w[0] as u64 | ((w[1] as u64) << 32))
             .collect();
         let mut totals = std::collections::BTreeMap::<String, (usize, f64)>::new();

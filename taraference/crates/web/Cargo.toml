@@ -1,0 +1,21 @@
+[package]
+name = "taraference-web"
+version.workspace = true
+edition.workspace = true
+description = "taraference in a browser: GGUF, tokenizer and chat template anywhere; Qwen2/Qwen2.5 text on WebGPU"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+taraference-core = { path = "../core", default-features = false }
+taraference-gguf = { path = "../gguf" }
+taraference-wgpu = { path = "../wgpu" }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+# The page loads models of hundreds of MB; size matters less than not shipping a second optimiser.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

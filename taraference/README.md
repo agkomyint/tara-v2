@@ -269,6 +269,8 @@ normal inference is unchanged when the flag is absent.
 | **Driver & Runtime** | NVIDIA Display Driver + **CUDA 13.x Toolkit** (with NVRTC support) |
 | **Storage** | ~10 MB binary + model file space (~0.4 GB to 9 GB depending on model) |
 
+**In a browser:** `crates/web` builds to WebAssembly. Any GGUF's header and tokenizer work with no GPU, and Qwen2/Qwen2.5 dense text runs on WebGPU. See [web/wasm/README.md](web/wasm/README.md).
+
 ---
 
 ## 🔄 Self-Updating

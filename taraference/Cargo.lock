@@ -3947,6 +3947,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "taraference-web"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "serde_json",
+ "taraference-core",
+ "taraference-gguf",
+ "taraference-wgpu",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "taraference-wgpu"
 version = "0.10.0"
 dependencies = [

@@ -11,8 +11,10 @@ serde_json.workspace = true
 taraference-core = { path = "../core", default-features = false }
 taraference-gguf = { path = "../gguf" }
 wgpu = "25.0.2"
-pollster = "0.4"
 bytemuck = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+pollster = "0.4"
 
 [features]
 cuda-compare = ["taraference-core/cuda"]

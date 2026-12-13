@@ -21,7 +21,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 `tarafold.yml` and `taraference.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
 `ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
 and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
-runs only the GGUF reader's tests, since the engines need a GPU), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),

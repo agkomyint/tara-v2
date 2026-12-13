@@ -54,10 +54,3 @@ pub fn bpe_chars_to_bytes(s: &str, out: &mut Vec<u8>) {
         }
     }
 }
-
-/// BPE unicode string → UTF-8 text.
-pub fn bpe_chars_to_text(s: &str) -> String {
-    let mut bytes = Vec::with_capacity(s.len());
-    bpe_chars_to_bytes(s, &mut bytes);
-    String::from_utf8_lossy(&bytes).into_owned()
-}
