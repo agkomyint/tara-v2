@@ -400,7 +400,7 @@ no desktop screen.
 
 `/v1/apps/lsi` (`crates/lsi`); signed in, or a Gateway key naming `orbits.apps.lsi`. A public research library (the LSI project, rebuilt in Rust):
 structured findings that each answer a question, in fields (domains) and topics. **It has its own database**: `LSI_DATABASE_URL`
-(a separate Neon project, 1,600+ findings and 21,000+ questions); the crate never touches `core.*` and runs no migrations, the tables are
+(1,600+ findings and 21,000+ questions; in production the `lsi` database of `appdb`, a second Postgres (19) beside Tara's, copied from its old Neon project on 2026-12-14); the crate never touches `core.*` and runs no migrations, the tables are
 LSI's own. Reading needs no yes (`lsi_search`, `lsi_read`, `lsi_novelty`, `lsi_questions`, `lsi_domains`, `lsi_topics`); `lsi_add_question`
 and `lsi_submit` ask first because they are public at once. A finding must answer an existing question; rules are in `rules.rs`
 (light text, 100 KB, no files); 20 findings and 50 questions a person a day; authors are stored as `tara:<account id>`.
@@ -417,7 +417,7 @@ only been checked in a rolled-back transaction.
 a project for a place they watch and adds pictures to it; the core reads each one with a model through Tara Gateway on
 their credit (`muse-spark-1.3` unless `ARGUS_MODEL` names another chat model that takes pictures), keeps what it saw as
 observations, and raises an alert for the surest defect at or above the project's `alertAt` (0 to 100, default 60),
-which the member approves or dismisses. **It has its own database**: `ARGUS_DATABASE_URL` (schema `argus`, its own
+which the member approves or dismisses. **It has its own database**: `ARGUS_DATABASE_URL` (in production the `argus` database of `appdb`; schema `argus`, its own
 migrations in `crates/argus/migrations`, run by `tara-core migrate` when the URL is set, or alone by
 `tara-core migrate-argus`); it never touches `core.*`. Off without it (the app is listed, calls answer 503). Pictures
 (JPEG, PNG, WebP, GIF, checked by their bytes, 8 MB, 200 a day, 50 open projects) go in through
