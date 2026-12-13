@@ -38,6 +38,21 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-U", "tara"], interval: 5s, retries: 20 }
     networks: [data]
 
+  # A second Postgres, version 19, for the apps that keep their own database (LSI, ARGUS), apart from Tara's.
+  # Each app is its own database here (lsi, argus; switch.sh makes any that is missing), named by its own
+  # *_DATABASE_URL in core.env as postgres://tara:<APPS_DB_PASSWORD>@appdb:5432/<name>.
+  appdb:
+    profiles: [db]
+    image: postgres:19-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tara
+      POSTGRES_PASSWORD: ${APPS_DB_PASSWORD:-}
+      POSTGRES_DB: lsi
+    volumes: ["appdb-data:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "tara"], interval: 5s, retries: 20 }
+    networks: [data]
+
 # Caddy reaches each colour's web on edge; the app reaches Postgres and Valkey on data.
 networks:
   edge: { name: tara-edge }
@@ -47,3 +62,4 @@ volumes:
   caddy-data:
   caddy-config:
   db-data:
+  appdb-data:

@@ -93,6 +93,8 @@ services:
     image: ${REGISTRY:-tara}/core:${TAG:-latest}
     profiles: [migrate]
     entrypoint: ["tara-core", "migrate"]
+    # ARGUS_DATABASE_URL is in core.env, and `migrate` applies ARGUS's migrations when it is set.
+    env_file: [core.env]
     environment: *core-env
     networks: [data]
 

@@ -14,7 +14,9 @@ cd "$(dirname "$0")"
 
 KEEP=7
 mkdir -p backups
-db() { docker compose -f compose.yml --env-file .env --profile db exec -T db "$@"; }
+pg() { local svc=$1; shift; docker compose -f compose.yml --env-file .env --profile db exec -T "$svc" "$@"; }
+db() { pg db "$@"; }
+db_up() { [ -n "$(docker compose -f compose.yml --env-file .env --profile db ps -q "$1" 2>/dev/null)" ]; }
 log() { echo "$(date -u +%FT%TZ) $*" | tee -a backups/backup.log; }
 newest() { ls -1t backups/tara-*.dump 2>/dev/null | head -1; }
 
@@ -30,20 +32,27 @@ r2() {
 
 case "${1:-dump}" in
   dump)
-    file="backups/tara-$(date -u +%Y%m%d-%H%M).dump"
-    # Custom format: compressed, and pg_restore can check it and restore one table if needed.
-    # < /dev/null: exec reads stdin, and run from a script piped in (the deploy) it would eat the rest of it.
-    db pg_dump -U tara -Fc tara < /dev/null > "$file.part"
-    db pg_restore --list < "$file.part" > /dev/null # a dump that cannot be read is not a backup
-    mv "$file.part" "$file"
-    chmod 600 "$file"
-    log "dumped $(basename "$file") ($(du -h "$file" | cut -f1))"
-    if r2 s3 cp "/backups/$(basename "$file")" "s3://${BACKUP_R2_BUCKET:-tara-v2-backups}/${BACKUP_R2_PREFIX:-beta}/$(basename "$file")"; then
-      log "copied to R2"
-    else
-      log "NOT copied to R2 (no backup.env, or the copy failed): this dump is only on this machine"
-    fi
-    ls -1t backups/tara-*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f
+    # Tara's database, then each app's own database in the second Postgres (appdb), each as its own file.
+    for target in db:tara appdb:lsi appdb:argus; do
+      svc=${target%%:*} name=${target#*:}
+      [ "$svc" = db ] || db_up appdb || continue
+      file="backups/$name-$(date -u +%Y%m%d-%H%M).dump"
+      # Custom format: compressed, and pg_restore can check it and restore one table if needed.
+      # < /dev/null: exec reads stdin, and run from a script piped in (the deploy) it would eat the rest of it.
+      if ! pg "$svc" pg_dump -U tara -Fc "$name" < /dev/null > "$file.part"; then
+        rm -f "$file.part"; log "NOT dumped $name"; [ "$name" = tara ] && exit 1; continue
+      fi
+      pg "$svc" pg_restore --list < "$file.part" > /dev/null # a dump that cannot be read is not a backup
+      mv "$file.part" "$file"
+      chmod 600 "$file"
+      log "dumped $(basename "$file") ($(du -h "$file" | cut -f1))"
+      if r2 s3 cp "/backups/$(basename "$file")" "s3://${BACKUP_R2_BUCKET:-tara-v2-backups}/${BACKUP_R2_PREFIX:-beta}/$(basename "$file")"; then
+        log "copied to R2"
+      else
+        log "NOT copied to R2 (no backup.env, or the copy failed): this dump is only on this machine"
+      fi
+      ls -1t backups/"$name"-*.dump | tail -n +$((KEEP + 1)) | xargs -r rm -f
+    done
     ;;
   verify)
     file=$(newest); [ -n "$file" ] || { echo "no dump yet"; exit 1; }

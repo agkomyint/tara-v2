@@ -68,7 +68,13 @@ next=$( [ "$live" = blue ] && echo green || echo blue )
 echo "live: $live, starting $next at $TAG"
 
 # The shared part: networks, Valkey and Postgres (Caddy too, once there is a colour to point at).
-base up -d --wait redis $( [ -n "$PROFILES" ] && echo db )
+base up -d --wait redis $( [ -n "$PROFILES" ] && echo db appdb )
+if [ -n "$PROFILES" ]; then # the apps' own databases, made once
+  for name in lsi argus; do
+    base exec -T appdb psql -U tara -d postgres -Atc "select 1 from pg_database where datname = '$name'" < /dev/null | grep -q 1 \
+      || base exec -T appdb createdb -U tara "$name" < /dev/null
+  done
+fi
 # Makes the edge network too, without touching a Caddy that is already serving.
 base create --no-recreate caddy
 
