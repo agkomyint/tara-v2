@@ -26,6 +26,8 @@ export const SRI: Record<string, string> = {
   tone: "sha384-95mmEsk1KEfrCbMjbIKZoTZGUnLGqAHjAcKKceYQa5Nr6JYEV7XtmTvx0O0xml1n",
 };
 const TAILWIND = "https://cdn.tailwindcss.com/3.4.17";
+/** The same Tailwind 3.4.17 Play script, served from our own site (`public/runner`), so a blocked or slow CDN cannot leave an artifact unstyled. */
+export const TAILWIND_PATH = "/runner/tailwind-3.4.17.js";
 let warmed = false;
 /**
  * Pulls the pinned runner scripts into the browser's cache before any artifact opens, so the sandboxed
@@ -89,6 +91,12 @@ function scriptJson(value: unknown): string {
     .replace(lineSeparator(0x2029), escapeSequence(0x2029));
 }
 
+/** Tailwind from our own site first; if that fails to load, the CDN. Without a site address, the CDN alone. */
+function tailwindTag(own: string): string {
+  if (!own) return `<script src="${TAILWIND}"></script>`;
+  const fallback = `var s=document.createElement('script');s.src='${TAILWIND}';document.head.appendChild(s)`;
+  return `<script src="${own}${TAILWIND_PATH}" onerror="${fallback}"></script>`;
+}
 /**
  * A complete HTML page that runs one artifact. Load it in an iframe with `sandbox="allow-scripts"` and never
  * `allow-same-origin`, so the code gets an opaque origin: it cannot read Tara's cookies or call its APIs.
@@ -97,7 +105,9 @@ function scriptJson(value: unknown): string {
  * as a global stylesheet. Imports of `three` resolve through the import map, `tone` and `recharts` load as scripts and
  * `tara/beat` (the Beat Studio, built on Tone) is inlined, all before the code runs; nothing else can be imported.
  */
-export function buildRunnerHtml(files: ArtifactFiles): string {
+export function buildRunnerHtml(files: ArtifactFiles, siteOrigin = ""): string {
+  // Only a plain origin is trusted into the page and its CSP; anything else falls back to the CDN alone.
+  const own = /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(siteOrigin) ? siteOrigin : "";
   const paths = Object.keys(files);
   const cssFiles = paths.filter((path) => path.endsWith(".css"));
   const sources = Object.fromEntries(paths.filter((path) => !path.endsWith(".css")).map((path) => [path, files[path]]));
@@ -113,7 +123,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
   const usesTailwind = usesBeat || paths.some((path) => !path.endsWith(".css") && /class(Name)?\s*=/.test(files[path]));
   const csp = [
     "default-src 'none'",
-    `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com ${THREE_ROOT}`,
+    `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com${own ? ` ${own}` : ""} ${THREE_ROOT}`,
     "style-src 'unsafe-inline'",
     "img-src data: blob:",
     "media-src data: blob:",
@@ -128,7 +138,7 @@ export function buildRunnerHtml(files: ArtifactFiles): string {
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <script type="importmap">${scriptJson(IMPORT_MAP)}</script>
-${usesTailwind ? `<script src="${TAILWIND}"></script>` : ""}${styles}
+${usesTailwind ? tailwindTag(own) : ""}${styles}
 <style>html,body,#root{height:100%;margin:0}body{font-family:system-ui,sans-serif}</style>
 </head><body><div id="root"></div>
 <script src="${REACT}" integrity="${SRI.react}" crossorigin="anonymous"></script><script src="${REACT_DOM}" integrity="${SRI.reactDom}" crossorigin="anonymous"></script><script src="${BABEL}" integrity="${SRI.babel}" crossorigin="anonymous"></script>

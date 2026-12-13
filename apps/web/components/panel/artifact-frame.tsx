@@ -34,7 +34,7 @@ type MicSession = { ctx: AudioContext; stream: MediaStream };
  */
 export function ArtifactFrame({ files, onError }: { files: ArtifactFiles; onError: (message: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const html = useMemo(() => buildRunnerHtml(files), [files]);
+  const html = useMemo(() => buildRunnerHtml(files, typeof window === "undefined" ? "" : window.location.origin), [files]);
   const mic = useRef<MicSession | null>(null);
   // The frame fetches React and Babel and compiles the files before anything shows: until it says it is up
   // (or broke), a spinner covers the blank page.

@@ -174,6 +174,15 @@ describe("Orbit", () => {
     expect(buildRunnerHtml({ "App.jsx": 'export default () => <div className="p-4" />' })).toContain('<script src="https://cdn.tailwindcss.com');
   });
 
+  test("Tailwind comes from our own site first, the CDN only if that fails", () => {
+    const html = buildRunnerHtml({ "App.jsx": 'export default () => <div className="p-4" />' }, "https://taraspace.space");
+    expect(html).toContain('<script src="https://taraspace.space/runner/tailwind-3.4.17.js" onerror=');
+    expect(html).toContain("s.src='https://cdn.tailwindcss.com/3.4.17'");
+    expect(html).toContain("https://cdn.tailwindcss.com https://taraspace.space ");
+    const odd = buildRunnerHtml({ "App.jsx": 'export default () => <div className="p-4" />' }, 'https://x.test"><script>');
+    expect(odd).not.toContain("x.test");
+  });
+
   test("the mic bridge ships only to artifacts that import it", () => {
     const plain = buildRunnerHtml({ "App.jsx": "export default () => null" });
     expect(plain).not.toContain("tara-mic-data");
