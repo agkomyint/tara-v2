@@ -13,8 +13,9 @@ export function proxy(request: NextRequest) {
   // which sends the person back here after.
   const signedIn = request.cookies.has("better-auth.session_token") || request.cookies.has("__Secure-better-auth.session_token");
   if (!signedIn) {
-    const back = `/argus${request.nextUrl.pathname}${request.nextUrl.search}`;
-    return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(back)}`, request.url));
+    // Through /argus/signin, which leaves Orbit's frame: Taraspace's sign-in page will not load inside one.
+    const back = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+    return NextResponse.redirect(new URL(`/argus/signin?back=${encodeURIComponent(back)}`, request.url));
   }
   // /studio/[id] opens that project: the server actions all act on the project cookie, so the URL sets it.
   // The page itself still checks the project belongs to the signed-in user.

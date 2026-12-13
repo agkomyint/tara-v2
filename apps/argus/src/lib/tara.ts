@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { user } from "@/db/schema";
 
@@ -36,3 +37,11 @@ export const taraMember = cache(async (): Promise<TaraMember | null> => {
  * Cached per request.
  */
 export const taraToken = cache(async (): Promise<string | null> => (await ask<{ token: string }>("/api/auth/token"))?.token ?? null);
+
+/**
+ * Sends a signed-out visitor to Taraspace's own sign-in (through `/signin`, which leaves Orbit's frame), and back to
+ * `back` (an ARGUS path, without `/argus`) after.
+ */
+export function toSignIn(back = "/projects"): never {
+  redirect(`/signin?back=${encodeURIComponent(back)}`);
+}

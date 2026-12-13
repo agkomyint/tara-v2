@@ -1,3 +1,4 @@
+import { toSignIn } from "@/lib/tara";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -53,7 +54,7 @@ async function ProjectStudio({ params, searchParams }: { params: Promise<{ id: s
   const reads = loadStudio(id);
   reads.catch(() => {});
   const account = await getAccount();
-  if (!account) redirect("/login");
+  if (!account) return toSignIn();
   const project = account.projects.find((p) => p.id === id);
   if (!project) redirect("/projects");
 

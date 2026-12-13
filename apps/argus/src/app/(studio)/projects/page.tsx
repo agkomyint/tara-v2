@@ -1,3 +1,4 @@
+import { toSignIn } from "@/lib/tara";
 import { inArray } from "drizzle-orm";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
@@ -34,7 +35,7 @@ export default function ProjectsPage() {
 
 async function Body() {
   const account = await getAccount();
-  if (!account) redirect("/login");
+  if (!account) return toSignIn();
 
   const ids = account.projects.map((p) => p.id);
   const [enabled, jar, ask] = await Promise.all([

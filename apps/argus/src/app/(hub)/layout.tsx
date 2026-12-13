@@ -1,3 +1,4 @@
+import { toSignIn } from "@/lib/tara";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -22,7 +23,7 @@ export default function HubLayout({ children }: { children: React.ReactNode }) {
 
 async function Header() {
   const account = await getAccount();
-  if (!account) redirect("/login");
+  if (!account) return toSignIn();
   return (
     <header className="flex h-14 items-center justify-between border-b px-4 sm:px-8">
       <div className="flex items-center gap-4">
