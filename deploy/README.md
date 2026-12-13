@@ -1,7 +1,7 @@
 # Deploying on one server
 
 The whole of TaraSpace on one Linux machine with Docker: Caddy (HTTPS), web, API, core, Valkey, and optionally
-Postgres and HQ. Stage 0 of `docs/deploy.md`. Only ports 80 and 443 face the internet. The beta is deployed this
+Postgres and HQ. Stage 0 of `docs/deploy.md`. Only ports 80 and 443 face the internet. Production (taraspace.space) is deployed this
 way by GitHub Actions (`docs/deployment-notes.md`); this page is the machine's side, and doing it by hand.
 
 ## Shape: blue-green, no downtime

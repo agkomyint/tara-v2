@@ -143,7 +143,7 @@ Request events move from memory into Postgres, so numbers survive a restart and 
 | 5 | Distributors, the Distributor app on the main site | **done**: a test shows stock moves once and strangers see nothing |
 | 6 | Models and routes, support, announcements, Shop | When those features move |
 
-Online at `hq.taraspace.space` (beta server): `HQ_ORIGIN` in the GitHub `beta` environment turns it on, the
+Online at `hq.taraspace.space` (the production server): `HQ_ORIGIN` in the GitHub `beta` environment turns it on, the
 deploy builds the `hq` image, `switch.sh` runs it in each colour and writes its Caddy site (`caddy/hq.caddy`).
 There is no private door in front for now: every page and route needs an HQ passkey session, and a main-site
 token is refused. Gap: a tested restore of the backups.
@@ -157,7 +157,7 @@ The first owner is made on the server, never in the browser:
 
 ```
 HQ_ORIGIN=<where HQ is served> cargo run -p tara-core -- hq add-owner <email>
-# on the beta server:
+# on the production server:
 cd /opt/tara && docker compose -p tara-$(cat live) -f app.yml --env-file .env exec core tara-core hq add-owner <email>
 ```
 

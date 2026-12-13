@@ -115,7 +115,9 @@ from it.
 - Backups: Neon's restore window, plus a nightly `pg_dump` to S3 that we restore into a scratch database once a
   month to prove it works.
 - Cost: roughly $60 to $100 a month before models and outside services.
-- What breaks it: the one machine. A reboot is a short outage. Acceptable for a beta, not after.
+- What breaks it: the one machine. A reboot is a short outage. Acceptable for a beta, not after,
+  and taraspace.space is past that: real members are on it since 2026-12-12, on one machine (what runs now is in
+  `docs/deployment-notes.md`, not this proposal).
 
 ### Stage 1: 1,000 to 10,000 members. No single machine.
 

@@ -42,11 +42,12 @@ workflow. GitHub never shows a value again, only lets it be replaced, and masks 
 - Variables now: `DOMAIN=taraspace.space`, `HQ_ORIGIN=https://hq.taraspace.space`, `SERVERS_ENV=beta` (a name
   in server instance names, kept so existing servers still match), `CORE_DB_CONNECTIONS=20`.
 - Secrets now: the four generated for the machine (`DATABASE_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`,
-  `CORE_API_KEY`), `SECRETS_KEY` and `CONNECTORS_KEY` (generated for beta), the providers (`PROVIDERS`, Meta, Google,
+  `CORE_API_KEY`), `SECRETS_KEY` and `CONNECTORS_KEY` (generated for this machine), the providers (`PROVIDERS`, Meta, Google,
   NVIDIA, Bedrock, Modal), E2B, Spaces R2, Supabase, search and Exa, LiveKit, email (SES), and Google sign-in; the
-  last ones copied from the development `.env.local` files, so beta and development share those accounts.
-- **Left out on purpose:** `LIGHTSAIL_*` and `NEON_CUSTOMER_*`. With them, members on beta could buy real billed
-  servers and databases; add them only when that is wanted. Also `CORE_ADMIN_KEY`.
+  last ones copied from the development `.env.local` files, so **production and development share those accounts**:
+  spending in development spends the same provider accounts real members use.
+- **Left out on purpose:** `LIGHTSAIL_*` and `NEON_CUSTOMER_*`. With them, real members could buy billed servers
+  and databases on our provider accounts; add them only when that is wanted. Also `CORE_ADMIN_KEY`.
 
 **`SECRETS_KEY` and `CONNECTORS_KEY` exist only in GitHub and on the machine, and GitHub will not show them again.**
 To keep a copy, read it on the machine (`grep SECRETS_KEY /opt/tara/core.env`) into a password manager. Losing
@@ -130,8 +131,9 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
     saved because the build never finished in 2 minutes.
 11. Backups: bucket `tara-v2-backups` (made with wrangler, 30-day expiry), `backup.sh`, nightly cron, first dump
     restored and checked.
-12. Granted the owner's beta account $100 for testing (wallet operation key `staff:2026-12-06:owner-beta-test`,
-    kind `hq_grant`), the same writes as `tara_wallet::grant_in`, since HQ is not deployed.
+12. Granted the owner's account $100 for testing (wallet operation key `staff:2026-12-06:owner-beta-test`,
+    kind `hq_grant`), the same writes as `tara_wallet::grant_in`, since HQ was not deployed then. It is in the
+    database that is now production.
 
 ## Gaps
 
@@ -146,9 +148,8 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
   members are on it now: give production its own.
 - Supabase Realtime needs `docs/realtime.sql` on its project (already there if development uses the same one).
 - No contact email for Let's Encrypt, so no expiry warnings (Caddy renews on its own).
-- HQ is not deployed (`--profile hq` and its Caddy block).
+- HQ is online at hq.taraspace.space (`HQ_ORIGIN`); `switch.sh` runs it in each colour (`docs/hq.md`).
 - A chat stream open during a switch ends when the old colour stops 20 seconds later; the page reconnects.
-- HQ is not switched by `switch.sh`.
 - No monitoring or alerts beyond the deploy's check.
 - Moving to taraspace.space: change `DOMAIN` in `.env`, the `SITE_URL` variable and DNS; the web image is rebuilt
   because its site address is read at build.

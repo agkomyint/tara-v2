@@ -1,7 +1,8 @@
 # Tara v2 plan
 
 One codebase for TaraSpace and Tara[platform], and the place your other projects plug into.
-Beta: no users or balances are carried over from v1. The old apps keep running until v2 replaces them.
+v2 is live at taraspace.space with real members since 2026-12-12, and v1 is offline. The plan carried no users or
+balances over from v1.
 
 Status: **proposal** except where a step says "done". Numbers marked (placeholder) need a decision.
 

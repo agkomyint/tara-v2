@@ -1,7 +1,8 @@
 # Secrets: what to finish before members rely on the vault
 
-Written 2026-12-12 from a read of `crates/secrets` and the deploy notes. Nothing here was run against the beta: the
-route is there (`/v1/secrets` answers 401 signed out), but that `SECRETS_KEY` is set on the beta, and that a value
+Written 2026-12-12 from a read of `crates/secrets` and the deploy notes. Nothing here was run against production
+(taraspace.space, live with real members): the route is there (`/v1/secrets` answers 401 signed out), but that
+`SECRETS_KEY` is set there, and that a value
 saves and reads back, are not checked. Decision pending: upgrade the Code system for members only once the vault is
 strong enough to hold other people's secrets.
 
@@ -35,7 +36,7 @@ strong enough to hold other people's secrets.
 
 ## Check first, before any of it
 
-- On the beta, `SECRETS_KEY` is present in the `beta` environment's secrets and on the machine (read the file, never
+- On production, `SECRETS_KEY` is present in the `beta` environment's secrets and on the machine (read the file, never
   print it into a log).
 - Make a secret in the Secrets app, ask Tara to use it as `{{secret.NAME}}`, and confirm the chat history keeps only
   the name.
