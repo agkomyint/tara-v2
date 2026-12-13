@@ -1,0 +1,157 @@
+name: Rust engine
+
+# Shared by the engines kept in their own Cargo workspace inside this repo (pentool.yml, tarafold.yml, taraference.yml). Each caller
+# decides when it runs (only when its folder changes). Same rule as CI: every job finishes within 2 minutes.
+# The engines' long integration suites do not fit and are not run here.
+on:
+  workflow_call:
+    inputs:
+      dir:
+        description: The engine's folder, holding its Cargo workspace.
+        type: string
+        required: true
+      tests:
+        description: >-
+          A JSON array of `cargo test` arguments, one job each, so a slow crate gets a job of its own.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
+  DIR: ${{ inputs.dir }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      # A key per run, restored from the newest before it; saved from main only (see ci.yml).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ inputs.dir }}/target/
+          key: ${{ inputs.dir }}-lint-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ inputs.dir }}-lint-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-
+            ${{ inputs.dir }}-lint-
+      # Only what changed since the cached build looks new, so Cargo rebuilds only that (see ci.yml).
+      - name: Date files for the cached build
+        run: |
+          find "$DIR" -path "$DIR/target" -prune -o -print0 | xargs -0 touch -h -d 2000-01-01
+          base=$(cat "$DIR/target/.commit" 2>/dev/null || true)
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$base" HEAD -- "$DIR")
+            stamp="@$(( $(stat -c %Y "$DIR/target/.commit") + 1 ))"
+          else
+            changed=$(git ls-files "$DIR")
+            stamp="@$(date +%s)"
+          fi
+          printf '%s\n' "$changed" | while IFS= read -r file; do
+            if [ -z "$file" ]; then continue; fi
+            if [ -e "$file" ]; then touch -h -d "$stamp" "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch -d "$stamp" "$(dirname "$file")"; fi
+          done
+      - run: rustup component add rustfmt clippy
+      - run: cargo fmt --all --check
+        working-directory: ${{ inputs.dir }}
+      # A cold cache cannot build in time; stopping early leaves time to save, so the next run starts further on.
+      - run: timeout 75 cargo clippy --workspace --all-targets --locked -- -D warnings
+        working-directory: ${{ inputs.dir }}
+      - if: always() && github.event_name != 'pull_request'
+        run: mkdir -p "$DIR/target" && git rev-parse HEAD > "$DIR/target/.commit"
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ inputs.dir }}/target/
+          key: ${{ inputs.dir }}-lint-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        args: ${{ fromJSON(inputs.tests) }}
+    env:
+      ARGS: ${{ matrix.args }}
+      CACHE: ${{ inputs.dir }}-test-${{ strategy.job-index }}
+    steps:
+      - run: echo "STEPS_START=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ inputs.dir }}/target/
+          key: ${{ env.CACHE }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ env.CACHE }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-
+            ${{ env.CACHE }}-
+      - name: Date files for the cached build
+        run: |
+          find "$DIR" -path "$DIR/target" -prune -o -print0 | xargs -0 touch -h -d 2000-01-01
+          base=$(cat "$DIR/target/.commit" 2>/dev/null || true)
+          if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
+            changed=$(git diff --name-only "$base" HEAD -- "$DIR")
+            stamp="@$(( $(stat -c %Y "$DIR/target/.commit") + 1 ))"
+          else
+            changed=$(git ls-files "$DIR")
+            stamp="@$(date +%s)"
+          fi
+          printf '%s\n' "$changed" | while IFS= read -r file; do
+            if [ -z "$file" ]; then continue; fi
+            if [ -e "$file" ]; then touch -h -d "$stamp" "$file"; fi
+            if [ -d "$(dirname "$file")" ]; then touch -d "$stamp" "$(dirname "$file")"; fi
+          done
+      # Built first, stopping in time to save a partial build, so the next run starts further on.
+      - id: build
+        working-directory: ${{ inputs.dir }}
+        run: |
+          left=$(( 45 - ($(date +%s) - STEPS_START) ))
+          # shellcheck disable=SC2086 # ARGS is a list of cargo arguments
+          if [ "$left" -ge 5 ] && timeout "$left" cargo test --locked $ARGS --no-run; then exit 0; fi
+          echo "partial=true" >> "$GITHUB_OUTPUT"
+          echo "::error::The tests did not finish building in time. What was built is saved: run the job again."
+          exit 1
+      # shellcheck disable=SC2086
+      - run: cargo test --locked $ARGS
+        working-directory: ${{ inputs.dir }}
+      - if: always() && github.event_name != 'pull_request' && steps.build.outputs.partial != 'true'
+        run: mkdir -p "$DIR/target" && git rev-parse HEAD > "$DIR/target/.commit"
+      - if: always() && github.event_name != 'pull_request'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ inputs.dir }}/target/
+          key: ${{ env.CACHE }}-${{ hashFiles(format('{0}/Cargo.lock', inputs.dir)) }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Secret scan
+        run: docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner

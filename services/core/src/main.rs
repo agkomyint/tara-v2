@@ -238,6 +238,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let lsi = tara_lsi::Lsi::new(lsi);
+    let crafts = tara_crafts::Crafts::open();
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
@@ -271,6 +272,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             markets: markets.clone(),
             projects: projects.clone(),
             notes: notes.clone(),
+            crafts: crafts.clone(),
             code: code.clone(),
             erp: erp.clone(),
             platform: platform.clone(),
@@ -310,6 +312,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 tarafold,
                 design,
                 lsi,
+                crafts,
                 code,
                 erp,
                 distributors,

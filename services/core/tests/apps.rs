@@ -85,6 +85,7 @@ fn app_on(db: PgPool) -> Router {
             tarafold: tara_tarafold::Tarafold::new(db.clone(), None),
             design: tara_design::Design::new(db.clone(), None),
             lsi: tara_lsi::Lsi::new(None),
+            crafts: tara_crafts::Crafts::open(),
             distributors: tara_distributors::Distributors::new(db.clone()),
             platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
             erp: tara_erp::Erp::new(),
@@ -156,6 +157,8 @@ async fn nobody_and_bad_tokens_are_refused() {
         ("POST", "/v1/apps/notes/read"),
         ("POST", "/v1/apps/gather/start"),
         ("POST", "/v1/apps/gather/meet"),
+        ("POST", "/v1/apps/crafts/search"),
+        ("POST", "/v1/apps/crafts/read"),
     ] {
         assert_eq!(call(&app, None, method, path, &[], Some(json!({}))).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(

@@ -16,7 +16,12 @@ checked that way, treat everything under `/docs` as a placeholder.
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `packages/ui` (`@tara/ui`: tokens, primitives, brand and the chat's drawing, shared by web and desktop), `apps/desktop` (Tauri, see Desktop; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
-`packages/sdk` (the client every app uses), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+`packages/sdk` (the client every app uses), `pentool/`, `tarafold/` and `taraference/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
+`tarafold` at `4939fc6` and `taraference` at `b110b0c`: each its own Cargo workspace with its own CI, `pentool.yml`,
+`tarafold.yml` and `taraference.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
+`ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
+and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
+runs only the GGUF reader's tests, since the engines need a GPU), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
@@ -404,6 +409,35 @@ Off without `LSI_DATABASE_URL` (the app is listed, calls answer 503). Reads are 
 pastes, inquiries or tiers (every domain is open; LSI's old Pro limit is not applied), no edits or unpublish, no admin or
 moderation, LSI's own accounts and keys are not read (so the old site's authors are not linked to members), the writes have
 only been checked in a rolled-back transaction.
+
+## Crafts archive
+
+`/v1/apps/crafts` (`crates/crafts`); signed in, or a Gateway key. The ASEAN crafts archive: 80 traditional crafts of
+11 countries, each with Wikimedia Commons pictures (title, author, licence, page) and ranked sources with a short
+extract. It is a **read-only SQLite file inside the core's binary** (`crates/crafts/data/crafts.sqlite`,
+`include_bytes!`), written once to the temp folder under a name that changes with its contents and opened
+read-only and immutable; nobody writes to it, so nothing asks first. Rebuild it from the archive pipeline's
+`data.json` with `bun crates/crafts/data/build.ts path/to/data.json`. Pictures are not kept: each links to its
+Commons page and a 640px file there, and wherever one is shown its author and licence are named. A craft marked
+`sensitive` may be sacred or restricted and carries a note to check with its community before publishing. Tara has
+`crafts_search`, `crafts_read`, `crafts_countries`. The screen is the Orbit app `crafts`
+(`apps/web/components/panel/crafts-app.tsx`). Anyone, signed out, reads the whole archive at `/crafts` and one craft
+at `/crafts/{id}`, from `GET /v1/public/crafts[/{id}]` (`services/core/src/public_crafts.rs`): it holds nothing about
+any member. Gaps: `open_app` cannot open one craft,
+the long extracted source texts of the pipeline are left out (other sites' words), no CLI or desktop screen beyond
+the actions.
+
+## RingOS Arcade
+
+The Orbit app `arcade` (`apps/web/components/panel/arcade-app.tsx`, `lib/arcade/ring.ts`) plays the RingOS games free,
+signed out too, in the browser: nothing is sent to a server and best scores stay in localStorage. The engine is
+`apps/web/public/arcade/ringweb.wasm` (about 90 KB, the games built in), a **prebuilt file** from the RingOS repo
+(`D:\ring_os`, `web` crate): `cargo build -p ringweb --release --target wasm32-unknown-unknown`, then copy
+`target/wasm32-unknown-unknown/release/ringweb.wasm` here. Never build it in CI. The VM stops after each frame
+(`Host::yields`, `Exit::Frame`) and the page calls `tick` 60 times a second; keys are RingOS's (arrows, A/Z/Space,
+S/X/Shift, Enter, Esc pauses) and touch screens get buttons. RingOS is PolyForm Noncommercial: free play only, never
+sold or behind credit. Gaps: the canvas code is a copy of the kernel's `gfx.rs` (keep them in step), no public page,
+no CLI or desktop screen, players cannot load their own `.ring` games, beeps are one square wave at a time.
 
 ## Leaderboard
 
