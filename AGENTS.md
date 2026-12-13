@@ -426,8 +426,8 @@ actions); they are kept in the Spaces bucket at `argus/{account}/{upload}`. A wo
 claimed with `SKIP LOCKED`; a picture left reading 10 minutes is queued again, 3 tries at most. Changing a project and
 reviewing an alert ask first. Someone else's project, picture or alert is a 404. The screen is the Orbit app `argus`
 (`apps/web/components/panel/argus-app.tsx`, client `lib/argus/client.ts`). Pictures and what was seen are never logged.
-The old Next.js ARGUS (`apps/argus`, served at `/argus` with its `argus` and `migrate-argus` services) is still in the
-repo and deployed but no longer shown; it is to be removed. Gaps: pictures only (no video, recordings, SAM, live
+The old Next.js ARGUS (`apps/argus`) is removed; its tables (schema `argus` in Tara's own database) are left in place
+and unused. Gaps: pictures only (no video, recordings, SAM, live
 sources, exports or evidence packs yet); no CLI or desktop screen beyond the actions; the model's price is a
 placeholder and it has never run against a real Meta key; the DB tests are not written (only who is refused).
 

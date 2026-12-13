@@ -5,13 +5,12 @@ ARG APP=web
 ARG CORE_URL=http://core:4870
 ARG API_URL=http://api:4871
 ARG CORE_HQ_URL=http://core:4872
-ARG ARGUS_URL=http://argus:3005
 ARG NEXT_PUBLIC_SITE_URL
 RUN npm install -g bun@1.4.4
 WORKDIR /src
 COPY . .
 RUN bun install --frozen-lockfile
-ENV NEXT_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1 CORE_URL=$CORE_URL API_URL=$API_URL CORE_HQ_URL=$CORE_HQ_URL ARGUS_URL=$ARGUS_URL NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
+ENV NEXT_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1 CORE_URL=$CORE_URL API_URL=$API_URL CORE_HQ_URL=$CORE_HQ_URL NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 RUN cd apps/$APP && bunx next build
 # Standalone output keeps the monorepo's layout; static files and public/ are copied in beside the server.
 # The build may already make public/ (files it traced), so copy its contents, never the folder into itself.

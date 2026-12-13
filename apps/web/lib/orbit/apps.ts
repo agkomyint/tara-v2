@@ -38,7 +38,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush, needsAccount: false, group: "everyday" },
   notes: { name: "Notes", note: "Jot things down, and read reports from Tara", icon: NotebookPen, needsAccount: false, group: "everyday" },
   linux: { name: "Unkernel Linux", note: "A Linux shell in your browser", icon: SquareTerminal, needsAccount: false, group: "more" },
-  argus: { name: "ARGUS", note: "Turn your videos, photos and recordings into data products", icon: Eye, needsAccount: true, group: "more" },
+  argus: { name: "ARGUS", note: "Watch places with pictures: what is seen, and alerts to review", icon: Eye, needsAccount: true, group: "more" },
   arcade: { name: "RingOS Arcade", note: "Small games to play free, in your browser", icon: Gamepad2, needsAccount: false, group: "more" },
   "local-ai": { name: "On-device AI", note: "A small AI that runs on your own graphics card, private and free", icon: Cpu, needsAccount: false, group: "more" },
   noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false, group: "more" },

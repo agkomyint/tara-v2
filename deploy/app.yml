@@ -30,28 +30,10 @@ services:
     restart: unless-stopped
     environment:
       CORE_API_KEY: ${CORE_API_KEY}
-    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy }, argus: { condition: service_healthy } }
+    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
     networks:
       default:
       edge: { aliases: ["web-${COLOR}"] }
-
-  # ARGUS, reached only through the web at /argus. It reads the member's Tara sign-in from the api and bills
-  # models through the core's gateway with the member's own token, so it holds no Tara key of its own.
-  argus:
-    image: ${REGISTRY:-tara}/argus:${TAG:-latest}
-    build: { context: .., dockerfile: deploy/argus.Dockerfile }
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: ${DATABASE_URL}
-      # By colour: on the shared data network both colours' api and core answer to their plain names.
-      TARA_API_URL: http://api-${COLOR}:4871
-      TARA_CORE_URL: http://core-${COLOR}:4870
-      SPACES_R2_ACCOUNT_ID: ${SPACES_R2_ACCOUNT_ID:-}
-      SPACES_R2_ACCESS_KEY_ID: ${SPACES_R2_ACCESS_KEY_ID:-}
-      SPACES_R2_SECRET_ACCESS_KEY: ${SPACES_R2_SECRET_ACCESS_KEY:-}
-      SPACES_R2_BUCKET: ${SPACES_R2_BUCKET:-}
-    depends_on: { core: { condition: service_healthy }, api: { condition: service_healthy } }
-    networks: [default, data]
 
   hq:
     profiles: [hq]
@@ -112,13 +94,6 @@ services:
     profiles: [migrate]
     entrypoint: ["tara-core", "migrate"]
     environment: *core-env
-    networks: [data]
-  migrate-argus:
-    image: ${REGISTRY:-tara}/argus:${TAG:-latest}
-    profiles: [migrate]
-    working_dir: /app/migrate
-    command: ["bun", "src/db/migrate.js"]
-    environment: { DATABASE_URL: "${DATABASE_URL}" }
     networks: [data]
 
 networks:
