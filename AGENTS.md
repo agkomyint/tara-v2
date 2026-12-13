@@ -439,6 +439,18 @@ S/X/Shift, Enter, Esc pauses) and touch screens get buttons. RingOS is PolyForm 
 sold or behind credit. Gaps: the canvas code is a copy of the kernel's `gfx.rs` (keep them in step), no public page,
 no CLI or desktop screen, players cannot load their own `.ring` games, beeps are one square wave at a time.
 
+## On-device AI
+
+The Orbit app `local-ai` (`apps/web/components/panel/local-ai-app.tsx`, `lib/taraference/local.ts`) chats with a small
+model on the person's own graphics card through taraference's WebGPU engine, free and signed out too: no prompt,
+reply or model byte goes to a Tara server, and nothing is charged. The browser downloads Qwen2.5 0.5B Instruct Q8_0
+(Apache 2.0, 676 MB, pinned to one Hugging Face commit) straight from Hugging Face and keeps it in Cache Storage
+(`taraference-models`); ⋯ removes it. The engine is `apps/web/public/taraference/` (`taraference_web.js` and its wasm,
+about 670 KB), a **prebuilt copy** of `taraference/web/wasm/pkg` (build it as `taraference/web/wasm/README.md` says,
+then copy those two files here); never build it in CI. Each reply feeds the conversation again from the start, the
+oldest messages left out past 2048 tokens. Gaps: Qwen2 models only and no picking another; no Markdown in replies; the
+conversation is not kept; nothing on a browser without WebGPU (most phones, Firefox); no CLI or desktop screen.
+
 ## Leaderboard
 
 `/v1/apps/leaderboard` (`crates/leaderboard`); signed in only. Scores are counted from what is stored on each read,

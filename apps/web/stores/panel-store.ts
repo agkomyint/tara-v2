@@ -257,8 +257,8 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
             const [, name, kind] = id.split(":");
             set({ secretAsk: { name, kind: kind ?? "api_key" } });
           }
-          // The calendar, the leaderboard, the crafts archive, the arcade and Gather's queue have no one thing to select; any other change that names nothing shows nothing.
-          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets" && app !== "markets" && app !== "projects" && app !== "crafts" && app !== "arcade") return;
+          // The calendar, the leaderboard, the crafts archive, the arcade, on-device AI and Gather's queue have no one thing to select; any other change that names nothing shows nothing.
+          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets" && app !== "markets" && app !== "projects" && app !== "crafts" && app !== "arcade" && app !== "local-ai") return;
         }
         get().launch(app);
         if (wide) set({ open: true });
