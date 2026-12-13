@@ -1200,8 +1200,17 @@ fn shown_ask(row: &sqlx::postgres::PgRow) -> Value {
     if let Some(text) = answer.as_ref().and_then(|a| a["text"].as_str()) {
         ask["answer"] = json!(text);
     }
+    // What the device sent back, so the screen can show it; its start only, since one may be 200,000 characters.
+    if let Some(result) = answer.as_ref().filter(|_| kind == "device").and_then(|a| a["result"].as_str()) {
+        ask["ok"] = json!(answer.as_ref().is_some_and(|a| a["ok"] == true));
+        ask["result"] = json!(result.chars().take(SHOWN_RESULT).collect::<String>());
+        ask["cut"] = json!(result.chars().count() > SHOWN_RESULT);
+    }
     ask
 }
+
+/// How much of a device's answer a chat shows.
+const SHOWN_RESULT: usize = 4_000;
 
 pub async fn rename(db: &PgPool, account: Uuid, chat: Uuid, name: &str) -> Result<()> {
     let name = name.trim();

@@ -11,6 +11,32 @@ const outcome = { answered: "You answered", allowed: "You allowed it", denied: "
 /** Calls Tara makes in the browser tab the message came from (the web runs them), and what each is called. */
 const BROWSER_TOOLS: Record<string, string | undefined> = { local_gpu: "graphics card", local_ai: "on-device AI", local_js: "JavaScript" };
 
+/** What a browser call was given, in words: its prompt or code, not its JSON. */
+function said(input: unknown): string | null {
+  if (!input || typeof input !== "object") return null;
+  const fields = input as Record<string, unknown>;
+  const text = fields.prompt ?? fields.code;
+  return typeof text === "string" ? text : null;
+}
+
+/** A call Tara made in this browser: it needs no yes, so it shows what was asked and what came back. */
+function BrowserCall({ ask, title }: { ask: Extract<ChatAsk, { kind: "device" }>; title: string }) {
+  const asked = said(ask.arguments);
+  return <section aria-label={title} className="space-y-2 rounded-xl border border-border bg-card px-4 py-3 text-sm">
+    <p className="font-medium">{title}{ask.state === "open" ? <span className="font-normal text-muted-foreground">: running…</span> : ask.state === "missed" ? <span className="font-normal text-muted-foreground">: {outcome.missed}</span> : null}</p>
+    {asked ? <p className="line-clamp-3 break-words whitespace-pre-wrap text-muted-foreground">{asked}</p> : null}
+    {ask.result !== undefined
+      ? <ScrollArea className="max-h-60 rounded-lg bg-muted/50">
+        <pre className={`p-3 text-xs break-words whitespace-pre-wrap ${ask.ok === false ? "text-destructive" : ""}`}>{ask.result}{ask.cut ? "\n…" : ""}</pre>
+      </ScrollArea>
+      : null}
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none">Arguments</summary>
+      <pre className="mt-1 break-words whitespace-pre-wrap">{JSON.stringify(ask.arguments, null, 2)}</pre>
+    </details>
+  </section>;
+}
+
 /** A question from Tara, or an action waiting for a yes. */
 export function AskCard({ ask, onReply }: { ask: ChatAsk; onReply: (reply: ChatReply) => Promise<void> }) {
   const [text, setText] = useState("");
@@ -20,6 +46,8 @@ export function AskCard({ ask, onReply }: { ask: ChatAsk; onReply: (reply: ChatR
     void onReply(value).finally(() => setSending(false));
   };
   const title = ask.kind === "question" ? ask.question : ask.kind === "device" ? `${BROWSER_TOOLS[ask.tool] ? "In this browser" : "On your computer"}: ${BROWSER_TOOLS[ask.tool] ?? ask.tool.replace("local_", "").replaceAll("_", " ")}` : `Tara wants to run ${ask.tool.replace("__", ".")}`;
+
+  if (ask.kind === "device" && BROWSER_TOOLS[ask.tool]) return <BrowserCall ask={ask} title={title} />;
 
   return <section aria-label={title} className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
     <p className="font-medium break-words whitespace-pre-wrap">{title}</p>

@@ -70,7 +70,7 @@ export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "
   | { kind: "question"; question: string; options: string[] }
   | { kind: "approval"; tool: string; arguments: unknown }
   /** A call on the person's own device, which the app that sent the message (the CLI, or the web's browser tools) runs and answers. */
-  | { kind: "device"; tool: string; arguments: unknown }
+  | { kind: "device"; tool: string; arguments: unknown; ok?: boolean; result?: string; cut?: boolean }
 );
 /** What the app says about the computer it runs `local_` tools on. Only the folder's name, never its path. */
 export type ChatComputer = { folder: string; os: "windows" | "macos" | "linux"; shell: "bash" | "zsh" | "sh" | "powershell" | "cmd" };

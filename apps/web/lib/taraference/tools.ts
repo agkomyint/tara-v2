@@ -89,8 +89,10 @@ async function ai(input: Record<string, unknown>): Promise<{ ok: boolean; result
   ];
   const text = await ready(() => {}, new AbortController().signal);
   const done = await exclusive(() => reply(text, messages, () => {}, () => false, most));
-  const adapter = (JSON.parse(text.info()) as { adapter?: string }).adapter ?? "this GPU";
-  return { ok: true, result: `${done.reply}\n\n[${MODEL.name} on ${adapter}: ${done.tokens} tokens, ${done.perSecond.toFixed(1)} a second]` };
+  // The engine's adapter name is often empty in browsers, which hide it; then it is just this GPU.
+  const adapter = ((JSON.parse(text.info()) as { adapter?: string }).adapter ?? "").replace(/\(.*\)/, "").trim() || "this GPU";
+  const cut = done.tokens >= most ? `, cut at the ${most}-token limit` : "";
+  return { ok: true, result: `${done.reply}\n\n[${MODEL.name} on ${adapter}: ${done.tokens} tokens, ${done.perSecond.toFixed(1)} a second${cut}]` };
 }
 
 /**
