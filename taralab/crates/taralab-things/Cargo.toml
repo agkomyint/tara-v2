@@ -1,0 +1,12 @@
+[package]
+name = "taralab-things"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Domain-neutral things for Taralab: kinds, properties, relations and measurements for people, ideas, water, places, anything"
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true

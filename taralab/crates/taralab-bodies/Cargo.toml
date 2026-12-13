@@ -1,0 +1,12 @@
+[package]
+name = "taralab-bodies"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Rigid bodies for Taralab: spheres and boxes with contacts, friction, bounce and joints (small-step position-based dynamics)"
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-things = { path = "../taralab-things" }
+serde.workspace = true
+serde_json.workspace = true

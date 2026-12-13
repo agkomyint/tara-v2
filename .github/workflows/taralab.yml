@@ -1,0 +1,19 @@
+name: Taralab
+
+on:
+  push:
+    branches: [main]
+    paths: ["taralab/**", ".github/workflows/taralab.yml", ".github/workflows/rust-engine.yml"]
+  pull_request:
+    paths: ["taralab/**", ".github/workflows/taralab.yml", ".github/workflows/rust-engine.yml"]
+
+concurrency: taralab-${{ github.ref }}
+
+jobs:
+  taralab:
+    uses: ./.github/workflows/rust-engine.yml
+    with:
+      dir: taralab
+      # The desktop Studio and the GPU crates need a window or a graphics card, so CI leaves them out.
+      lint: --workspace --exclude taralab-studio --exclude taralab-gpu --all-targets
+      tests: '["--workspace --exclude taralab-studio --exclude taralab-gpu"]'

@@ -1,0 +1,32 @@
+[package]
+name = "taralab-studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "taralab-studio"
+path = "src/main.rs"
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-particles = { path = "../taralab-particles" }
+taralab-gpu = { path = "../taralab-gpu" }
+taralab-store = { path = "../taralab-store" }
+taralab-orbits = { path = "../taralab-orbits" }
+taralab-script = { path = "../taralab-script" }
+taralab-things = { path = "../taralab-things" }
+taralab-fields = { path = "../taralab-fields" }
+taralab-auth = { path = "../taralab-auth" }
+taralab-ai = { path = "../taralab-ai" }
+rayon.workspace = true
+pollster = "1"
+png = "0.17"
+serde_json.workspace = true
+eframe = "0.37"
+bytemuck = "1"
+
+
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"

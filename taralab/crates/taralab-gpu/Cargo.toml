@@ -1,0 +1,12 @@
+[package]
+name = "taralab-gpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-particles = { path = "../taralab-particles" }
+wgpu = "30"
+pollster = "1"
+bytemuck = { version = "1", features = ["derive"] }

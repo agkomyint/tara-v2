@@ -1,0 +1,11 @@
+[package]
+name = "taralab-particles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true

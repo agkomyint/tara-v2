@@ -16,9 +16,9 @@ checked that way, treat everything under `/docs` as a placeholder.
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `packages/ui` (`@tara/ui`: tokens, primitives, brand and the chat's drawing, shared by web and desktop), `apps/desktop` (Tauri, see Desktop; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
-`packages/sdk` (the client every app uses), `pentool/`, `tarafold/`, `taraference/` and `ringos/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
-`tarafold` at `4939fc6`, `taraference` at `b110b0c` and `ringos` at `fd86aad`: each its own Cargo workspace with its own CI, `pentool.yml`,
-`tarafold.yml`, `taraference.yml` and `ringos.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
+`packages/sdk` (the client every app uses), `pentool/`, `tarafold/`, `taraference/` and `ringos/` and `taralab/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
+`tarafold` at `4939fc6`, `taraference` at `b110b0c` and `ringos` at `fd86aad`; `taralab` has no recorded commit (Elastic-2.0, its own notes in `taralab/AGENTS.md`): each its own Cargo workspace with its own CI, `pentool.yml`,
+`tarafold.yml`, `taraference.yml`, `ringos.yml` and `taralab.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
 `ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
 and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
 runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`; RingOS's kernel builds only for UEFI, so its CI lints and tests the rest), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).

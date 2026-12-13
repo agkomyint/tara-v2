@@ -1,0 +1,16 @@
+[package]
+name = "taralab-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["gpu"]
+gpu = ["dep:taralab-gpu"]
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-particles = { path = "../taralab-particles" }
+taralab-gpu = { path = "../taralab-gpu", optional = true }
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,16 @@
+[package]
+name = "taralab-fields"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Fluids for Taralab: smoke (stable fluids on a staggered grid) and water (FLIP particles), in real units"
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-things = { path = "../taralab-things" }
+serde.workspace = true
+serde_json.workspace = true
+rayon.workspace = true
+wgpu = "30"
+pollster = "1"
+bytemuck = "1"

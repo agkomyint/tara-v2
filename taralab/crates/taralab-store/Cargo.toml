@@ -1,0 +1,17 @@
+[package]
+name = "taralab-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Saving and loading Taralab universes and experiments as folders on disk"
+
+[dependencies]
+taralab-core = { path = "../taralab-core" }
+taralab-particles = { path = "../taralab-particles" }
+taralab-orbits = { path = "../taralab-orbits" }
+taralab-script = { path = "../taralab-script" }
+taralab-things = { path = "../taralab-things" }
+taralab-fields = { path = "../taralab-fields" }
+taralab-bodies = { path = "../taralab-bodies" }
+serde.workspace = true
+serde_json.workspace = true

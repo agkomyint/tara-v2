@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/taralab-core", "crates/taralab-particles", "crates/taralab-orbits", "crates/taralab-things", "crates/taralab-fields", "crates/taralab-bodies", "crates/taralab-script", "crates/taralab-gpu", "crates/taralab-api", "crates/taralab-store", "crates/taralab-auth", "crates/taralab-ai", "crates/taralab-cli", "crates/taralab-studio"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2021"
+license = "Elastic-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+[profile.dev]
+opt-level = 1
