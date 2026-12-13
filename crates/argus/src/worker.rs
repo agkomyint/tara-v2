@@ -106,10 +106,23 @@ impl Argus {
     }
 
     async fn read(&self, claimed: Claimed) {
+        let timer = std::time::Instant::now();
         let outcome = self.look(&claimed).await;
         let Ok(db) = self.db() else { return };
+        let (ok, tokens, error) = match &outcome {
+            Ok((_, tokens)) => (true, *tokens, None),
+            Err(problem) => (false, None, Some(problem.as_str())),
+        };
+        self.record(db, &claimed, "model", "Read the picture", Some(&self.model), ok, timer.elapsed().as_millis() as i32, tokens, 0, error).await;
         let saved = match outcome {
-            Ok(reading) => self.save(db, &claimed, reading).await,
+            Ok((reading, _)) => {
+                        let timer = std::time::Instant::now();
+                let wrote = reading.findings.len().min(MAX_FINDINGS) as i32;
+                let saved = self.save(db, &claimed, reading).await;
+                let failed = saved.as_ref().err().map(|error| error.1.clone());
+                self.record(db, &claimed, "code", "Check and keep observations", None, saved.is_ok(), timer.elapsed().as_millis() as i32, None, wrote, failed.as_deref()).await;
+                saved
+            }
             Err(problem) => {
                 tracing::warn!(upload = %claimed.id, account = %claimed.account, "argus could not read a picture");
                 sqlx::query("UPDATE argus.upload SET status = 'failed', error = $2, done_at = now() WHERE id = $1")
@@ -127,7 +140,7 @@ impl Argus {
     }
 
     /// Asks the model what it sees. The error is for the person: it names the cause, never the picture.
-    async fn look(&self, claimed: &Claimed) -> std::result::Result<Reading, String> {
+    async fn look(&self, claimed: &Claimed) -> std::result::Result<(Reading, Option<(i32, i32)>), String> {
         let bytes = self
             .storage
             .get(&key(claimed.account, claimed.id))
@@ -176,7 +189,50 @@ impl Argus {
             });
         }
         let text = answer["choices"][0]["message"]["content"].as_str().unwrap_or_default();
-        parse(text).ok_or_else(|| "The model did not answer in the expected form".to_string())
+        let tokens = match (answer["usage"]["prompt_tokens"].as_i64(), answer["usage"]["completion_tokens"].as_i64()) {
+            (Some(a), Some(b)) => Some((a as i32, b as i32)),
+            _ => None,
+        };
+        parse(text).map(|reading| (reading, tokens)).ok_or_else(|| "The model did not answer in the expected form".to_string())
+    }
+
+    /// Records one step. A step that cannot be written is only logged: reading a picture never fails because of it.
+    #[allow(clippy::too_many_arguments)]
+    async fn record(
+        &self,
+        db: &sqlx::PgPool,
+        claimed: &Claimed,
+        kind: &str,
+        name: &str,
+        model: Option<&str>,
+        ok: bool,
+        ms: i32,
+        tokens: Option<(i32, i32)>,
+        wrote: i32,
+        error: Option<&str>,
+    ) {
+        let result = sqlx::query(
+            "INSERT INTO argus.trace (id, project, upload, account, kind, name, model, ok, ms, tokens_in, tokens_out, wrote, error, at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now() - $9 * interval '1 millisecond')",
+        )
+        .bind(Uuid::new_v4())
+        .bind(claimed.project)
+        .bind(claimed.id)
+        .bind(claimed.account)
+        .bind(kind)
+        .bind(name)
+        .bind(model)
+        .bind(ok)
+        .bind(ms)
+        .bind(tokens.map(|t| t.0))
+        .bind(tokens.map(|t| t.1))
+        .bind(wrote)
+        .bind(error.map(|e| e.chars().take(300).collect::<String>()))
+        .execute(db)
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(%error, "argus could not record a step");
+        }
     }
 
     async fn save(&self, db: &sqlx::PgPool, claimed: &Claimed, reading: Reading) -> Result<()> {

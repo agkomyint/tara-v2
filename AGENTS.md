@@ -34,6 +34,19 @@ goes in its own crate in the core, never in `services/api` or a web route; booki
 is to move. Apps are screens.
 Next.js here is version 16: read `node_modules/next/dist/docs/` before routing or data work.
 
+## Android (LinguaLocal)
+
+`apps/android` is the LinguaLocal Android app (Kotlin, Jetpack Compose; live interpreter for Thai, English and Burmese),
+copied in from `Documents/lingualocal` at `203ea2e`, **as it was**: it still talks to Firebase AI Logic (Gemini), not the
+core, and runs Silero VAD, CAM++ speaker and language-ID ONNX models on the phone. It is not in the Bun or Cargo
+workspaces and has no CI. `app/google-services.json` is never committed (add your own). Direction: move its Gemini calls
+to Tara Gateway and its projects to a core crate; the core side now exists as the Interpreter app (see below), the app itself is not repointed yet and is a reference.
+Gap: nothing here is built or run from this repo yet.
+
+## Interpreter
+
+`/v1/apps/interpreter` (`crates/interpreter`, `0047_interpreter.sql`); signed in, or a Gateway key naming `orbits.apps.interpreter` (`PAID_APPS`). Ported from the LinguaLocal Android app (`apps/android`): record or type Thai, English or Burmese and a model writes the exact words, translates them and labels who spoke. A **project** (title, language pair `th-en`, `th-my`, `en-my` or `my`) holds **pieces** (transcript, translation, turns, language). Gemini is called through Tara Gateway on the member's credit like Argus does: provider `gemini` (`GEMINI_API_KEY`, Google's OpenAI-compatible endpoint), route alias `gemini-interpreter` (`INTERPRETER_MODEL` names another), sound sent as an `input_audio` part. Sound goes in raw (WAV or MP3, 3 MB) at `POST /v1/interpreter/projects/{id}/sound?once=` (a route, not an app action: the action body limit is 256 KB); it is never stored or logged, only the text is kept. Spoken or written words are data, never instructions to the model. 600 pieces and 30 projects a person a day; `once` keys make a retry keep one piece. Tara has every action but sound (`interpreter_translate_text` and the project ones); changing a project asks first. Orbit app `interpreter` (`apps/web/components/panel/interpreter-app.tsx`, `lib/interpreter/client.ts`, records 16 kHz mono WAV in the browser). Gaps: **the prices and the upstream model name (`gemini-2.5-flash`) in `config/routes.json` are placeholders and nothing has run against a real Gemini key** (whether its compatible endpoint takes `input_audio` is unchecked); no spoken playback (TTS), live preview, in-browser VAD, speaker or language ID, Ask agent, "what did they mean", or project namer yet; no CLI or desktop screen; `apps/android` still talks to Firebase, not the core; no DB tests; lint, test and build were not run.
+
 ## Chat
 
 Replies are made by the core, never by an app. Sending saves the message and a `core.turn` job and answers at once;
@@ -427,7 +440,7 @@ claimed with `SKIP LOCKED`; a picture left reading 10 minutes is queued again, 3
 reviewing an alert ask first. Someone else's project, picture or alert is a 404. The screen is the Orbit app `argus`
 (`apps/web/components/panel/argus-app.tsx`, client `lib/argus/client.ts`). Pictures and what was seen are never logged.
 The old Next.js ARGUS (`apps/argus`) is removed; its tables (schema `argus` in Tara's own database) are left in place
-and unused. Gaps: pictures only (no video, recordings, SAM, live
+and unused. Studio: the worker records each step (a model read and a code check, times, tokens, observations kept, never content) in `argus.trace` (`0002_trace.sql`), read by the `argus_trace` action; a project in Orbit shows the Studio's bottom timeline (replay, zoom, Simple/Steps/Everything) and an Observatory tab (`argus-studio.tsx`), ported from the `D:\argus` Studio. Gaps: no lanes, flows, products, monitor wall, Ask ARGUS, MCP or share-replay yet, no tests for the trace, and `0002_trace.sql` is not yet run anywhere; pictures only (no video, recordings, SAM, live
 sources, exports or evidence packs yet); no CLI or desktop screen beyond the actions; the model's price is a
 placeholder and it has never run against a real Meta key; the DB tests are not written (only who is refused).
 

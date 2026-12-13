@@ -1,0 +1,140 @@
+//! The interpreter's actions, for Tara as tools and for screens at `/v1/apps/interpreter`.
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tara_db::{Error, Result, StatusCode, bad};
+use uuid::Uuid;
+
+use crate::Interpreter;
+
+pub struct Spec {
+    pub name: &'static str,
+    pub action: &'static str,
+    pub description: &'static str,
+    pub input_schema: Value,
+    pub ask_first: bool,
+}
+
+fn spec(name: &'static str, action: &'static str, description: &'static str, properties: Value, required: &[&str], ask_first: bool) -> Spec {
+    Spec {
+        name,
+        action,
+        description,
+        input_schema: json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false}),
+        ask_first,
+    }
+}
+
+impl Interpreter {
+    pub fn specs(&self) -> Vec<Spec> {
+        let id = json!({"type": "string", "format": "uuid"});
+        let pair = json!({"type": "string", "enum": ["th-en", "th-my", "en-my", "my"], "description": "th-en Thai/English, th-my Thai/Burmese, en-my English/Burmese, my Burmese only (write down, no translation)"});
+        vec![
+            spec(
+                "interpreter_projects",
+                "projects",
+                "The person's interpreting projects (a conversation or talk kept as pieces), newest first.",
+                json!({"archived": {"type": "boolean"}}),
+                &[],
+                false,
+            ),
+            spec(
+                "interpreter_project",
+                "project",
+                "One interpreting project with every piece: language, exact words, translation and who spoke.",
+                json!({"projectId": id}),
+                &["projectId"],
+                false,
+            ),
+            spec(
+                "interpreter_create_project",
+                "create",
+                "Make an interpreting project for a language pair. The person then records or types pieces in the Interpreter app; each is heard by a model on their credit.",
+                json!({"title": {"type": "string"}, "pair": pair}),
+                &["title", "pair"],
+                false,
+            ),
+            spec(
+                "interpreter_change_project",
+                "change",
+                "Rename an interpreting project, archive it or bring it back.",
+                json!({"projectId": id, "title": {"type": "string"}, "archived": {"type": "boolean"}}),
+                &["projectId"],
+                true,
+            ),
+            spec(
+                "interpreter_translate_text",
+                "translate_text",
+                "Translate a line of text (at most 4,000 characters) for the project's language pair and keep it as a piece. Costs the person credit.",
+                json!({"projectId": id, "text": {"type": "string"}}),
+                &["projectId", "text"],
+                false,
+            ),
+        ]
+    }
+
+    /// Runs one of `specs`. `once` names the request, so sending it again keeps one piece, not two.
+    pub async fn run(&self, account: Uuid, name: &str, arguments: Value, once: &str) -> Result<Value> {
+        Ok(match name {
+            "interpreter_projects" => {
+                let input: Projects = parse(arguments)?;
+                json!({"projects": self.projects(account, input.archived).await?})
+            }
+            "interpreter_project" => {
+                let input: ProjectId = parse(arguments)?;
+                self.project(account, input.project_id).await?
+            }
+            "interpreter_create_project" => {
+                let input: Create = parse(arguments)?;
+                json!({"projectId": self.create(account, &input.title, &input.pair, once).await?})
+            }
+            "interpreter_change_project" => {
+                let input: Change = parse(arguments)?;
+                self.change(account, input.project_id, input.title.as_deref(), input.archived).await?
+            }
+            "interpreter_translate_text" => {
+                let input: Text = parse(arguments)?;
+                self.add_text(account, input.project_id, &input.text, once).await?
+            }
+            _ => return Err(Error(StatusCode::NOT_FOUND, "There is no such action".into())),
+        })
+    }
+}
+
+fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T> {
+    serde_json::from_value(arguments).map_err(|error| bad(&format!("Invalid arguments: {error}")))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Projects {
+    #[serde(default)]
+    archived: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProjectId {
+    project_id: Uuid,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Create {
+    title: String,
+    pair: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Change {
+    project_id: Uuid,
+    title: Option<String>,
+    archived: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Text {
+    project_id: Uuid,
+    text: String,
+}

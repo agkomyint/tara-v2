@@ -9,7 +9,8 @@ import { Button } from "@tara/ui/ui/button";
 import { Input } from "@tara/ui/ui/input";
 import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
-import { argusClient, MAX_PICTURE, type Alert, type Picture, type Project, type ProjectSummary } from "@/lib/argus/client";
+import { argusClient, MAX_PICTURE, type Alert, type Picture, type Project, type ProjectSummary, type TraceStep } from "@/lib/argus/client";
+import { Observatory, StudioTimeline } from "@/components/panel/argus-studio";
 import { usePanelStore } from "@/stores/panel-store";
 
 type Bar = { bar: HTMLElement | null };
@@ -183,6 +184,9 @@ function OneProject({ id, bar, onBack }: Bar & { id: string; onBack: () => void 
   const [loadProblem, setLoadProblem] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
   const [sending, setSending] = useState(0);
+  const [steps, setSteps] = useState<TraceStep[]>([]);
+  const [tab, setTab] = useState<"pictures" | "observatory">("pictures");
+  const [selected, setSelected] = useState<string | null>(null);
   const files = useRef<HTMLInputElement>(null);
   const reload = () => setAgain((count) => count + 1);
   const { busy, problem, act } = useAct(reload);
@@ -194,6 +198,12 @@ function OneProject({ id, bar, onBack }: Bar & { id: string; onBack: () => void 
       (found) => { if (live) { setProject(found); setLoadProblem(null); } },
       (failure) => { if (live) setLoadProblem(errorText(failure)); },
     );
+    return () => { live = false; };
+  }, [id, again, changed]);
+
+  useEffect(() => {
+    let live = true;
+    argusClient.trace(id).then((list) => { if (live) setSteps(list); }, () => undefined);
     return () => { live = false; };
   }, [id, again, changed]);
 
@@ -249,15 +259,21 @@ function OneProject({ id, bar, onBack }: Bar & { id: string; onBack: () => void 
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">To review</h3>
           {pending.map((alert) => <AlertCard key={alert.id} alert={alert} busy={busy} onReview={(decision) => act(() => argusClient.review(alert.id, decision))} />)}
         </div> : null}
-        {project ? <div className="flex flex-col gap-2">
+        {project ? <div role="tablist" aria-label="Studio" className="flex gap-1 border-b border-border">
+          {(["pictures", "observatory"] as const).map((name) => <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setTab(name)}
+            className={`h-10 border-b-2 px-3 text-sm capitalize @md:h-8 ${tab === name ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>{name}</button>)}
+        </div> : null}
+        {project && tab === "observatory" ? <Observatory steps={steps} selected={selected} /> : null}
+        {project && tab === "pictures" ? <div className="flex flex-col gap-2">
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Pictures</h3>
           {project.pictures.length === 0 ? <p className="text-sm text-muted-foreground">No pictures yet. Add some: each is read by a model on your credit, which takes a few seconds.</p> : null}
           <ul className="grid grid-cols-1 gap-2 @lg:grid-cols-2">
-            {project.pictures.map((picture) => <PictureCard key={picture.id} picture={picture} busy={busy} onRetry={() => act(() => argusClient.retry(picture.id))} />)}
+            {project.pictures.filter((picture) => !selected || picture.id === selected).map((picture) => <PictureCard key={picture.id} picture={picture} busy={busy} onRetry={() => act(() => argusClient.retry(picture.id))} />)}
           </ul>
         </div> : null}
       </div>
     </ScrollArea>
+    {project ? <StudioTimeline pictures={project.pictures} steps={steps} selected={selected} onSelect={setSelected} /> : null}
   </section>;
 }
 

@@ -1,0 +1,10 @@
+*.iml
+.gradle
+.kotlin
+/local.properties
+/build
+/app/build
+.cxx
+.externalNativeBuild
+# Firebase config (project-specific, never commit)
+app/google-services.json

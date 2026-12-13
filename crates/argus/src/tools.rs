@@ -47,6 +47,14 @@ impl Argus {
                 false,
             ),
             spec(
+                "argus_trace",
+                "trace",
+                "What ARGUS did for a project: each model call and code step with its time, tokens and result (the Observatory).",
+                json!({"projectId": id}),
+                &["projectId"],
+                false,
+            ),
+            spec(
                 "argus_create_project",
                 "create",
                 "Make an ARGUS project. The person then adds pictures in the ARGUS app; each is read by a model on their credit.",
@@ -99,6 +107,10 @@ impl Argus {
             "argus_project" => {
                 let input: ProjectId = parse(arguments)?;
                 self.project(account, input.project_id).await?
+            }
+            "argus_trace" => {
+                let input: ProjectId = parse(arguments)?;
+                self.trace(account, input.project_id).await?
             }
             "argus_create_project" => json!({"projectId": self.create(account, parse(arguments)?, once).await?}),
             "argus_change_project" => self.change(account, parse(arguments)?).await?,

@@ -97,7 +97,8 @@ export function replyParts(view: Pick<ChatView, "messages" | "turns">, at: numbe
   parts.agents = style.agents && tools.includes("spawn_agent") && replies.find((other) => (other.tools ?? []).includes("spawn_agent")) === message;
 
   // Actions and facts go once, under the reply's last message, for every model call it took.
-  if (replies.at(-1) === message) {
+  // Not while the reply is still going or waiting for an answer: more of it is coming below, and the totals would change.
+  if (replies.at(-1) === message && !(turn && ["queued", "running", "waiting"].includes(turn.status))) {
     const said = replies.map((other) => other.text.trim()).filter(Boolean).join("\n\n");
     if (said && (style.copy || style.speak)) Object.assign(parts, { said, copy: style.copy, speak: style.speak });
     if (style.model && message.model) parts.meta.push(message.model);

@@ -21,6 +21,7 @@ tara-argus.workspace = true
 tara-lsi.workspace = true
 tara-crafts.workspace = true
 tara-notes.workspace = true
+tara-interpreter.workspace = true
 tara-tarafold.workspace = true
 tara-design.workspace = true
 tara-distributors.workspace = true

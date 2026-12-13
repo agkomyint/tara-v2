@@ -17,7 +17,7 @@ export type BookingPageInput = {
 export type BookingPage = BookingPageInput;
 export type BookingHost = { name: string; image: string | null; handle: string; title: string; note: string; lengths: number[]; timezone: string };
 export type Booking = { id: string; title: string; note: string; startsAt: string; endsAt: string; role: "host" | "guest" };
-export type DeviceClient = "tara-cli" | "tara-desktop" | "tara-mobile";
+export type DeviceClient = "tara-cli" | "tara-desktop" | "tara-mobile" | "taralab";
 export type DeviceLogin = { device_code: string; user_code: string; verification_uri: string; verification_uri_complete: string; expires_in: number; interval: number };
 
 export type TaraApiOptions = {

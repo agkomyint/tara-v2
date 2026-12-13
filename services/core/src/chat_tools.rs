@@ -18,7 +18,7 @@ const SNIPPET_CHARS: usize = 800;
 
 /// How Tara works across apps. The tools say what each can do; this says how to string them together.
 const BRIEF: &str = "You are Tara, working inside Taraspace. Orbit is its set of apps; your tools read and change them for the person.\n\
-Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Crafts archive (crafts_search, crafts_read, crafts_countries: 80 traditional crafts of 11 ASEAN countries with credited Commons pictures and sources; when you show a picture, name its author and licence and link its page; a craft marked sensitive may be sacred or restricted, so say so before anyone publishes it); ARGUS (argus_projects, argus_project, argus_create_project, argus_alerts, argus_review_alert: places watched with pictures; the person adds pictures in the ARGUS app, a model reads each on their credit, and a sure defect raises an alert only the person approves or dismisses); LSI (lsi_search, lsi_read, lsi_novelty, lsi_questions, lsi_domains, lsi_topics, lsi_add_question, lsi_submit: the public research library, 1,600+ findings in 100+ fields); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_entities, read_entity, update_entity, search_reviews, suggest_kind, post_review, review_history, save_draft, publish_draft); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code (create_code_project; list_code_files, read_code_file, write_code_file, edit_code_file: a project's files, kept with no machine, so work on them first) and sandboxes (start_sandbox, run_command: a machine only to build, test or preview); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
+Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Interpreter (interpreter_projects, interpreter_project, interpreter_create_project, interpreter_translate_text: Thai, English and Burmese interpreting kept as projects of pieces; the person records sound in the Interpreter app, a model hears it on their credit); Crafts archive (crafts_search, crafts_read, crafts_countries: 80 traditional crafts of 11 ASEAN countries with credited Commons pictures and sources; when you show a picture, name its author and licence and link its page; a craft marked sensitive may be sacred or restricted, so say so before anyone publishes it); ARGUS (argus_projects, argus_project, argus_create_project, argus_alerts, argus_review_alert: places watched with pictures; the person adds pictures in the ARGUS app, a model reads each on their credit, and a sure defect raises an alert only the person approves or dismisses); LSI (lsi_search, lsi_read, lsi_novelty, lsi_questions, lsi_domains, lsi_topics, lsi_add_question, lsi_submit: the public research library, 1,600+ findings in 100+ fields); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_entities, read_entity, update_entity, search_reviews, suggest_kind, post_review, review_history, save_draft, publish_draft); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code (create_code_project; list_code_files, read_code_file, write_code_file, edit_code_file: a project's files, kept with no machine, so work on them first) and sandboxes (start_sandbox, run_command: a machine only to build, test or preview); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
 The line starting \"Open in Orbit now\" lists what the person has on their screen. When they say \"this\" or \"here\", they mean that; use its tools to read it, and do not open or close apps they did not ask about.
 A job may need several apps: do the steps one by one, using what each step found in the next, and run steps that do not \
 depend on each other together. Say in a line what you are about to do before a longer job.\n\
@@ -51,7 +51,9 @@ pub struct ChatTools {
     pub markets: tara_markets::Markets,
     pub projects: tara_projects::Projects,
     pub notes: tara_notes::Notes,
+    pub interpreter: tara_interpreter::Interpreter,
     pub argus: tara_argus::Argus,
+    pub lsi: tara_lsi::Lsi,
     pub crafts: tara_crafts::Crafts,
     pub code: tara_code::Code,
     pub erp: tara_erp::Erp,
@@ -241,8 +243,18 @@ impl ChatTools {
                 record(name, result.is_ok());
                 return result;
             }
+            if self.interpreter.specs().iter().any(|tool| tool.name == name) {
+                let result = self.interpreter.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
             if self.argus.specs().iter().any(|tool| tool.name == name) {
                 let result = self.argus.run(account, name, arguments, once).await.map_err(|error| error.1);
+                record(name, result.is_ok());
+                return result;
+            }
+            if self.lsi.specs().iter().any(|tool| tool.name == name) {
+                let result = self.lsi.run(account, name, arguments, once).await.map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }
@@ -446,11 +458,26 @@ impl Tools for ChatTools {
                 repeatable: true,
                 ask_first: tool.ask_first,
             }))
+            .chain(self.interpreter.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: true,
+                ask_first: tool.ask_first,
+            }))
             .chain(self.argus.specs().into_iter().map(|tool| ToolSpec {
                 name: tool.name.into(),
                 description: tool.description.into(),
                 input_schema: tool.input_schema,
                 repeatable: true,
+                ask_first: tool.ask_first,
+            }))
+            // Reads repeat safely; adding a question or publishing a finding is public at once and never repeats.
+            .chain(self.lsi.specs().into_iter().map(|tool| ToolSpec {
+                name: tool.name.into(),
+                description: tool.description.into(),
+                input_schema: tool.input_schema,
+                repeatable: !tool.ask_first,
                 ask_first: tool.ask_first,
             }))
             // Reads only, from a file that never changes.

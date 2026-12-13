@@ -16,6 +16,11 @@ export type Alert = {
   id: string; project: string; projectName: string; upload: string; title: string; severity: "low" | "medium" | "high";
   status: "pending" | "approved" | "dismissed"; note: string; confidence: number; description: string; createdAt: string;
 };
+/** One recorded step of the work on a project: a model call or a code step (the Observatory). */
+export type TraceStep = {
+  id: string; upload: string | null; subject: string | null; kind: "model" | "code" | "tool"; name: string; model: string | null;
+  ok: boolean; ms: number; tokensIn: number | null; tokensOut: number | null; wrote: number; error: string | null; at: string; atMs: number;
+};
 export type Project = Omit<ProjectSummary, "pictures" | "pendingAlerts"> & { pictures: Picture[]; alerts: Alert[] };
 
 /** Pictures larger than this are refused by the core. */
@@ -32,6 +37,7 @@ export const argusClient = {
   /** Pressing the button is the person's yes. */
   change: (projectId: string, change: { name?: string; description?: string; alertAt?: number; archived?: boolean }) =>
     run("change", { projectId, ...change }, { yes: true }),
+  trace: async (projectId: string) => (await run<{ steps: TraceStep[] }>("trace", { projectId })).steps,
   alerts: async (status?: Alert["status"]) => (await run<{ alerts: Alert[] }>("alerts", status ? { status } : {})).alerts,
   review: (alertId: string, status: "approved" | "dismissed", note = "") => run("review", { alertId, status, note }, { yes: true }),
   retry: (uploadId: string) => run("retry", { uploadId }),

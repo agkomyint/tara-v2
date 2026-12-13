@@ -185,6 +185,23 @@ impl Argus {
         Ok(head)
     }
 
+    /// What ARGUS did for a project, newest first: model calls and code steps with their time, tokens and result.
+    pub async fn trace(&self, account: Uuid, project: Uuid) -> Result<Value> {
+        self.owned(account, project).await?;
+        let rows: Vec<Value> = sqlx::query_scalar(&format!(
+            "SELECT jsonb_build_object('id', t.id, 'upload', t.upload, 'subject', u.name, 'kind', t.kind, 'name', t.name, 'model', t.model,
+                'ok', t.ok, 'ms', t.ms, 'tokensIn', t.tokens_in, 'tokensOut', t.tokens_out, 'wrote', t.wrote, 'error', t.error,
+                'at', to_char(t.at AT TIME ZONE 'UTC', {TIME}), 'atMs', (extract(epoch FROM t.at) * 1000)::bigint)
+             FROM argus.trace t LEFT JOIN argus.upload u ON u.id = t.upload
+             WHERE t.project = $1 AND t.account = $2 ORDER BY t.at DESC LIMIT 500"
+        ))
+        .bind(project)
+        .bind(account)
+        .fetch_all(self.db()?)
+        .await?;
+        Ok(json!({"steps": rows}))
+    }
+
     async fn alerts_where(&self, account: Uuid, project: Option<Uuid>, status: Option<&str>) -> Result<Value> {
         let rows: Vec<Value> = sqlx::query_scalar(&format!(
             "SELECT jsonb_build_object('id', a.id, 'project', a.project, 'projectName', p.name, 'upload', a.upload,

@@ -15,7 +15,7 @@ export const JWT_AUDIENCE = "tara-core";
 export const MCP_SCOPE = "tara";
 
 /** Programs allowed to start a device sign-in. */
-export const DEVICE_CLIENTS = ["tara-cli", "tara-desktop", "tara-mobile"];
+export const DEVICE_CLIENTS = ["tara-cli", "tara-desktop", "tara-mobile", "taralab"];
 
 export type AuthConfig = {
   secret: string;
