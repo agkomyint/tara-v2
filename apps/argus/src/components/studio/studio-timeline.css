@@ -1,0 +1,13 @@
+/* A product update: a small triangle in the product's colour (set as `color`). */
+.tl-tri {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-bottom: 8px solid currentColor;
+}
+
+/* A quiet stretch in the middle of the lanes: a faint hatch, so the empty space reads as "nothing happened" rather than "not loaded". */
+.tl-quiet {
+  background: color-mix(in oklab, var(--chart-4) 10%, transparent) repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--chart-4) 45%, transparent) 4px 5px);
+}
