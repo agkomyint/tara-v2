@@ -1,0 +1,24 @@
+name: Taraference
+
+# Runs only when taraference/ changes; ci.yml skips those pushes. The steps are in rust-engine.yml.
+on:
+  push:
+    branches: [main]
+    paths: ["taraference/**", ".github/workflows/taraference.yml", ".github/workflows/rust-engine.yml"]
+  pull_request:
+    paths: ["taraference/**", ".github/workflows/taraference.yml", ".github/workflows/rust-engine.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: taraference-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  taraference:
+    uses: ./.github/workflows/rust-engine.yml
+    with:
+      dir: taraference
+      # The GGUF reader's unit tests; the CUDA and wgpu engines need a GPU and are not run here.
+      tests: '["--lib -p taraference-gguf"]'

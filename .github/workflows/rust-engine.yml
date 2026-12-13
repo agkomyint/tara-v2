@@ -1,6 +1,6 @@
 name: Rust engine
 
-# Shared by the engines kept in their own Cargo workspace inside this repo (pentool.yml, tarafold.yml). Each caller
+# Shared by the engines kept in their own Cargo workspace inside this repo (pentool.yml, tarafold.yml, taraference.yml). Each caller
 # decides when it runs (only when its folder changes). Same rule as CI: every job finishes within 2 minutes.
 # The engines' long integration suites do not fit and are not run here.
 on:

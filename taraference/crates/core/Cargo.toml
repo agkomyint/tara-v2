@@ -1,0 +1,23 @@
+[package]
+name = "taraference-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+rayon.workspace = true
+serde = { workspace = true }
+serde_json = { workspace = true }
+taraference-gguf = { path = "../gguf" }
+thiserror.workspace = true
+cudarc = { version = "0.19", optional = true, default-features = false, features = [
+    "cuda-13020",
+    "std",
+    "driver",
+    "nvrtc",
+    "fallback-dynamic-loading",
+] }
+
+[features]
+default = ["cuda"]
+cuda = ["dep:cudarc"]

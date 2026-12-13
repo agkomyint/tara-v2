@@ -16,10 +16,12 @@ checked that way, treat everything under `/docs` as a placeholder.
 
 `apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `packages/ui` (`@tara/ui`: tokens, primitives, brand and the chat's drawing, shared by web and desktop), `apps/desktop` (Tauri, see Desktop; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
-`packages/sdk` (the client every app uses), `pentool/` and `tarafold/` (engines copied in from their own repos, `pentoolgg` at `f38511c` and `tarafold` at
-`4939fc6`: each its own Cargo workspace with its own CI, `pentool.yml` and `tarafold.yml` over the shared
-`rust-engine.yml`, run only when its folder changes, while `ci.yml` skips such pushes; `crates/design` and
-`crates/tarafold` still call them as programs, `PENTOOL_BIN` and `TARAFOLD_BIN`), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+`packages/sdk` (the client every app uses), `pentool/`, `tarafold/` and `taraference/` (engines copied in from their own repos, `pentoolgg` at `f38511c`,
+`tarafold` at `4939fc6` and `taraference` at `b110b0c`: each its own Cargo workspace with its own CI, `pentool.yml`,
+`tarafold.yml` and `taraference.yml` over the shared `rust-engine.yml`, run only when its folder changes, while
+`ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
+and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
+runs only the GGUF reader's tests, since the engines need a GPU), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
