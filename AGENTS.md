@@ -449,7 +449,7 @@ reply or model byte goes to a Tara server, and nothing is charged. The browser d
 about 670 KB), a **prebuilt copy** of `taraference/web/wasm/pkg` (build it as `taraference/web/wasm/README.md` says,
 then copy those two files here); never build it in CI. Each reply feeds the conversation again from the start, the
 oldest messages left out past 2048 tokens. Gaps: Qwen2 models only and no picking another; no Markdown in replies; the
-conversation is not kept; nothing on a browser without WebGPU (most phones, Firefox); no CLI or desktop screen.
+conversation is not kept; nothing on a browser without WebGPU (most phones, Firefox); no CLI or desktop screen; taraference's other features (background removal, speech, embeddings, Qwen3.5, images) are not in the browser yet, see `docs/taraference-browser.md`.
 
 ## Leaderboard
 
