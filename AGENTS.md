@@ -583,6 +583,8 @@ dumped nightly and before each deploy to R2 (`deploy/backup.sh`).
 - The core owns `core.*`; `services/api` never writes it.
 - Every new table enables row level security. The credit ledger is append-only.
 - Removing a column takes two releases: stop using it, then drop it.
+- Apps with their own database (LSI, ARGUS) live in `appdb`, a second Postgres (19) in production: how to add,
+  migrate, move in, back up and restore one is in `docs/app-databases.md`.
 - The core's tests load `services/api/drizzle/0000_init.sql`; add later auth migrations to `crates/db/src/testing.rs`.
 
 ## CI
