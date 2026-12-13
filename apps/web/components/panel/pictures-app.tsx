@@ -5,8 +5,8 @@ import { Brush, Check, ImagePlus, MessageSquarePlus, Trash2 } from "lucide-react
 
 import { addPictureFiles } from "@/components/panel/add-pictures";
 import { UploadButton } from "@/components/panel/upload-button";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import type { Picture } from "@/lib/pictures";
 import { usePanelStore } from "@/stores/panel-store";
 

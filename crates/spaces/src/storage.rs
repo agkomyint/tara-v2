@@ -71,6 +71,15 @@ impl Storage {
         }
     }
 
+    /// A link that reads one object for `seconds` (R2 only: a folder or no storage has none). Whoever holds it can
+    /// read that one object until it ends, so give it only to someone the routes have let in.
+    pub fn presign_get(&self, key: &str, seconds: u64) -> Option<String> {
+        match self {
+            Storage::R2(r2) => Some(r2.presign_get(key, seconds)),
+            _ => None,
+        }
+    }
+
     pub async fn get(&self, key: &str) -> Result<Bytes> {
         match self {
             Storage::Off => Err(off()),
@@ -81,6 +90,23 @@ impl Storage {
 }
 
 impl R2 {
+    fn presign_get(&self, key: &str, seconds: u64) -> String {
+        let host = format!("{}.r2.cloudflarestorage.com", self.account_id);
+        let path = format!("/{}/{key}", self.bucket);
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let time = timestamp(now);
+        let scope = format!("{}/auto/s3/aws4_request", &time[..8]);
+        let credential = format!("{}%2F{}", self.access_key, scope.replace('/', "%2F"));
+        let query =
+            format!("X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={credential}&X-Amz-Date={time}&X-Amz-Expires={seconds}&X-Amz-SignedHeaders=host");
+        let canonical = format!("GET\n{path}\n{query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD");
+        let to_sign = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", hex(&Sha256::digest(canonical.as_bytes())));
+        let signing = [&time[..8], "auto", "s3", "aws4_request"]
+            .iter()
+            .fold(format!("AWS4{}", self.secret_key).into_bytes(), |key, part| sign(&key, part));
+        format!("https://{host}{path}?{query}&X-Amz-Signature={}", hex(&sign(&signing, &to_sign)))
+    }
+
     async fn send(&self, method: reqwest::Method, key: &str, body: Bytes) -> Result<Bytes> {
         let host = format!("{}.r2.cloudflarestorage.com", self.account_id);
         let path = format!("/{}/{key}", self.bucket);

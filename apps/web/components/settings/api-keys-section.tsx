@@ -3,8 +3,8 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
 import { errorText } from "@/lib/api";
 import { coreApi, type ApiKey } from "@/lib/core";
 

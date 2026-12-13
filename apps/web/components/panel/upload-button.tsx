@@ -2,7 +2,7 @@
 
 import { useRef, type ComponentProps } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { PICTURE_TYPES } from "@/lib/pictures";
 
 /** A button that opens the file chooser for pictures. */

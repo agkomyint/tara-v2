@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { MeetRoom } from "@/components/meet/meet-room";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { useViewer } from "@/hooks/use-viewer";
 
 /** A call's page. A shared link lands here, so a signed-out visitor is asked to sign in and brought back. */

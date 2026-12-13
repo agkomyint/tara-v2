@@ -5,8 +5,8 @@ import { Plus } from "lucide-react";
 
 import { OnlineWallpapers } from "@/components/panel/online-wallpapers";
 import { CreditLine } from "@/components/panel/photo-credit";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
 import { ACCENTS, APP_NAMES, DEFAULT_PREFS, DIMS, ICON_SHAPES, ICON_STYLES, RAIL_SIZES, setOrbitPrefs, SIZES, SPACINGS, useOrbitPrefs, VEILS, WALLPAPERS, type OrbitPrefs } from "@/lib/orbit/prefs";
 import { PICTURE_TYPES, shrink } from "@/lib/pictures";

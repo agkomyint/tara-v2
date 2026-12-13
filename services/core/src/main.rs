@@ -18,6 +18,7 @@ use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_sandboxes::{Config as SandboxConfig, Sandboxes};
 use tara_spaces::{Spaces, Storage};
+use tara_streams::Streams;
 use tokio::sync::Semaphore;
 use tracing_subscriber::EnvFilter;
 
@@ -183,11 +184,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tracing::warn!("servers are off: set LIGHTSAIL_ACCESS_KEY_ID and LIGHTSAIL_SECRET_ACCESS_KEY");
     }
     tokio::spawn(servers.clone().watch());
+    // Takes back what is left of promotion credit once its time ends.
+    tokio::spawn(tara_promotions::watch(db.clone()));
     // Without storage, Spaces work but take no files.
     let storage = Storage::read(storage_client, var);
     if matches!(storage, Storage::Off) {
         tracing::warn!("Spaces take no files: set SPACES_R2_* or SPACES_DIR");
     }
+    // Streaming needs the video server and R2 (the video server writes the recording there itself).
+    let streams = Streams::new(db.clone(), storage.clone()).with_video(tara_streams::Video::read(reqwest::Client::new(), var));
     // Every copy of the core has the same key, so each accepts the file addresses the others signed.
     let spaces = Spaces::new(db.clone(), auth.clone(), storage.clone(), format!("space-files:{}", app.api_key).as_bytes());
     // Without the Supabase variables screens reload when looked at, and nothing is pushed.
@@ -297,6 +302,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 calendar,
                 reviews,
                 gather,
+                streams,
                 leaderboard,
                 markets,
                 projects,

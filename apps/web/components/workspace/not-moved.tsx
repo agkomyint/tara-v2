@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { WorkspacePage } from "@/components/workspace/workspace-page";
 
 /** An honest stand-in for a screen that has not been rebuilt in v2. */

@@ -4,7 +4,7 @@
  * and what you spent. Keys are managed in Settings → API keys, never here. */
 import { ModelsSection } from "@/components/settings/models-section";
 import { UsageSection } from "@/components/settings/usage-section";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 
 export function ModelsApp() {
   return <ScrollArea className="min-h-0 flex-1">

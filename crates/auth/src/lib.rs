@@ -122,7 +122,7 @@ pub const SCOPE_KEYS_GATEWAY: &str = "taraspace.keys.gateway";
 /// `orbits.apps.<app>` lets a scoped Gateway key run that app's actions at `/v1/apps/<app>`.
 pub const APPS_SCOPE_PREFIX: &str = "orbits.apps.";
 /// Apps that spend credit: a Gateway key reaches them only when the scope is named on it.
-pub const PAID_APPS: &[&str] = &["servers", "code", "storage", "databases", "runners", "email", "tarafold", "design"];
+pub const PAID_APPS: &[&str] = &["servers", "code", "storage", "databases", "runners", "email", "tarafold", "design", "live"];
 /// Apps no API key ever reaches.
 pub const KEYLESS_APPS: &[&str] = &["secrets", "distributor"];
 

@@ -4,11 +4,11 @@ import { DEFAULT_THREAD_STYLE, THREAD_STYLE_FIELDS, THREAD_STYLE_PRESETS, preset
 
 import { useEffect, useState } from "react";
 
-import { AgentList } from "@/components/chat/agent-list";
-import { THREAD_SPACING, ThreadMessage } from "@/components/chat/thread-message";
+import { AgentList } from "@tara/ui/chat/agent-list";
+import { THREAD_SPACING, ThreadMessage } from "@tara/ui/chat/thread-message";
 import { SectionHeading } from "@/components/settings/section-heading";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { chatClient } from "@/lib/chat/client";
 import { useChatStyle } from "@/hooks/use-chat-style";

@@ -1,5 +1,5 @@
 import { AppearanceSection } from "@/components/settings/appearance-section";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 
 /** Temporary: same section, old-style plain page wrapper. Delete after diagnosing. */
 export default function Page() {

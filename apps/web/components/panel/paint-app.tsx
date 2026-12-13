@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { Download, Eraser, ImagePlus, MessageSquarePlus, Pencil, Trash2, Undo2 } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioTile, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioTile, DropdownMenuTrigger } from "@tara/ui/ui/dropdown-menu";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { download } from "@/lib/download";
 import { dataBlob, PICTURE_TYPES, shrink, sizeWithin, toPicture, type Picture } from "@/lib/pictures";
 import { usePanelStore } from "@/stores/panel-store";

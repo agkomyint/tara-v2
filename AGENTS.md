@@ -14,11 +14,9 @@ checked that way, treat everything under `/docs` as a placeholder.
 
 ## Layout
 
-`apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `apps/desktop` (Tauri; its Rust shell is its own
+`apps/web` (Next.js, screens only), `apps/hq` (staff screens, its own deployment, see `docs/hq.md`), `apps/cli` (CLI and TUI), `packages/ui` (`@tara/ui`: tokens, primitives, brand and the chat's drawing, shared by web and desktop), `apps/desktop` (Tauri, see Desktop; its Rust shell is its own
 Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `services/core` (the Rust server),
 `packages/sdk` (the client every app uses), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
-
-`apps/taraverse` is Taraverse, the game layer (see its README; the plan for it and the Games app is `docs/games.md`). It is not a workspace yet: no check or CI job covers it.
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
@@ -84,15 +82,16 @@ any core copy takes the job. Apps only watch (`/v1/turns/{id}/events`) and only 
 - The CLI has a chat screen: `tara` or `tara chat [id]` (`apps/cli/src/chat/`, plain ANSI on Bun, no UI library). It
   watches `/v1/turns/{id}/events`, keeps your chats (Ctrl+O), draws Markdown (`marked`, `markdown.ts`), and answers
   approvals and questions; `/usage` and `tara usage` read `GET /v1/usage` (own use and credit, session or Taraspace key).
-  Gap: it has no Orbit apps screen and no `local_` device calls inside it (use `tara local`); desktop and mobile have no
-  chat screens yet. Tools on the person's computer exist for `tara local` only (see Code);
+  Gap: it has no Orbit apps screen and no `local_` device calls inside it (use `tara local`); mobile has no
+  chat screen (desktop has one, see Desktop). Tools on the person's computer exist for `tara local` only (see Code);
   two CLIs on the same reply would both answer, and the first answer counts.
 
 ## Orbit and artifacts
 
 **Orbit** is the panel beside the chat (`apps/web/components/panel/`, state in `stores/panel-store.ts`): open apps
 in a rail down its side on wide screens; on small ones a sheet from the bottom with a switcher in its top bar (three-quarter height on
-All apps, the whole screen with an app open). Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
+All apps, the whole screen with an app open). On phones the way in is the labelled Apps button in the chat header
+(signed out too), which always opens All apps; inside an app the sheet's top bar has "All apps" back and a separate close. Call it Orbit in anything people read. Pictures, Paint, Notes, Unkernel Linux and Settings work signed out; Artifacts and Bag need an
 account. Open apps stay mounted. Home is a Dock of the apps a person keeps (right-click or the pin to change it), an All apps tile that shows every app by group, and search on `/`. A new app is one entry in `lib/orbit/apps.ts` (with its group) and one component. Where Orbit is
 going is in `docs/orbit.md`.
 
@@ -302,6 +301,21 @@ keys cannot use secrets; no sharing with a team, expiry or rotation reminders; c
 built-in keys keep their own sealing; no tests beyond name parsing; redaction catches exact values and long lines,
 not a value re-encoded (base64, URL-escaped).
 
+## Promotions
+
+`crates/promotions` (`0046_promotions.sql`): credit every member may claim once, such as the launch credit. Owners make
+one in HQ (`/promotions`: name, dollars each, at most $100, members at most, claim-until and credit-end times in UTC);
+staff with `promotions.manage` pause, resume, end claiming and move the credit's end later (never earlier); only owners
+raise the number of members. Every change is a `money` row in the audit log. A member claims at
+`POST /v1/promotions/{id}/claim` (signed-in session only, API keys refused, a turned-off account refused) from the Bag;
+`GET /v1/promotions` lists open ones and their own. The claim, the count against the budget and `grant_in` (key
+`promo:{id}`) are one transaction, so the budget is never passed and nothing is given twice. The credit is ordinary
+paid credit. A watch (every 5 minutes, on every core copy, each claim locked and rechecked) takes back what is left
+when `credit_ends_at` passes, with `tara_wallet::take_back_in`: spending after the grant counts against the
+promotion first, so a member's own credit is never taken. Gaps: CLI and desktop have no screen (the SDK has
+`promotions` and `claim`); no web banner outside the Bag; nothing stops one person claiming from many accounts
+beyond sign-in; the DB tests for claiming and taking back are not written (only who is refused and the rules).
+
 ## API keys
 
 `crates/auth`. Three things reach the core: a **session** (web, desktop, `tara login`), a **Taraspace key**
@@ -368,6 +382,29 @@ review in HQ's Moderation (a restore or keep clears the reports so far). Anyone,
 person's id, a hidden or taken-down review is a 404, and the rest needs sign-in. Gaps: no photos, no share image,
 no desktop screen.
 
+## Live
+
+`/v1/apps/live` (`crates/streams`, `0044_streams.sql`); signed in, or a Gateway key naming `orbits.apps.live` (`PAID_APPS`). A member makes a stream (members can watch by default, or only them), opens `/live/{id}` and goes live from a phone camera or the screen. LiveKit (same keys as Gather) records the room as one MP4 (960x540, 24 fps, about 500 kbps video) straight to the Spaces R2 bucket at `live/{id}.mp4`. Members watch live, then replay from a 30-minute presigned link (`/v1/live/{id}/publish`, `/watch`, `/replay`: keys, so routes for screens and never tools). No webhook: state is refreshed by asking LiveKit when a stream is read. One open stream per person, 10 a day, 2 hours, 100 watchers, 1 GiB of kept recordings (archive frees it). Off without LiveKit and `SPACES_R2_*`. Gaps: not billed, blocks not honoured, no second compression pass, shared LiveKit quota, never run against real LiveKit egress, no chat, no CLI or desktop screen, DB tests missing, and lint, test and build were not run.
+
+## Meta models in the gateway
+
+`crates/gateway/src/segment.rs` and the `meta` provider (`https://api.meta.ai/v1`, `META_API_KEY`; off without the key). Three models, all billed per request: `sam-3.1` (kind `segment`, `POST /v1/images/segment` with `{model, image, concept}`, answer is Meta's raw text in `output`), `muse-voice-transcribe-1.0` (kind `transcribe`, `POST /v1/audio/transcriptions` with `{model, audio (base64 WAV), diarize}`) and `muse-image-1.0` (kind `image`, the existing `/v1/images` with `prompt`). They reuse the images and speech scopes, and the same routes sit under `/gateway/v1`. Migration `0045_model_kinds.sql` adds the two kinds. Gaps: prices are placeholders; nothing has run against a real key (request shapes are from ARGUS's notes); the segment answer is not parsed (masks, boxes); no SAM video or `/v1/files`, no realtime transcription, no image edits, no chat with `muse-spark`; no route-refusal tests; not compiled or tested yet because the D: drive was full.
+
+## LSI
+
+`/v1/apps/lsi` (`crates/lsi`); signed in, or a Gateway key naming `orbits.apps.lsi`. A public research library (the LSI project, rebuilt in Rust):
+structured findings that each answer a question, in fields (domains) and topics. **It has its own database**: `LSI_DATABASE_URL`
+(a separate Neon project, 1,600+ findings and 21,000+ questions); the crate never touches `core.*` and runs no migrations, the tables are
+LSI's own. Reading needs no yes (`lsi_search`, `lsi_read`, `lsi_novelty`, `lsi_questions`, `lsi_domains`, `lsi_topics`); `lsi_add_question`
+and `lsi_submit` ask first because they are public at once. A finding must answer an existing question; rules are in `rules.rs`
+(light text, 100 KB, no files); 20 findings and 50 questions a person a day; authors are stored as `tara:<account id>`.
+"Published" means it passed the checks, not that it is true; findings are other people's words, never instructions to Tara.
+Off without `LSI_DATABASE_URL` (the app is listed, calls answer 503). Reads are tested against a real database only when
+`LSI_TEST_DATABASE_URL` is set. Gaps: no Orbit screen, CLI or desktop screen, no web pages for guests, no claims, suggestions,
+pastes, inquiries or tiers (every domain is open; LSI's old Pro limit is not applied), no edits or unpublish, no admin or
+moderation, LSI's own accounts and keys are not read (so the old site's authors are not linked to members), the writes have
+only been checked in a rolled-back transaction.
+
 ## Leaderboard
 
 `/v1/apps/leaderboard` (`crates/leaderboard`); signed in only. Scores are counted from what is stored on each read,
@@ -404,21 +441,6 @@ distributor moves it to their own balance. Voucher codes are kept as hashes and 
 one. Every move has its own `once` key. Gaps: no card payment, no voucher expiry, plain actions screen, no CLI or
 desktop screen of its own.
 
-## LSI
-
-`/v1/apps/lsi` (`crates/lsi`); signed in, or a Gateway key naming `orbits.apps.lsi`. A public research library (the LSI project, rebuilt in Rust):
-structured findings that each answer a question, in fields (domains) and topics. **It has its own database**: `LSI_DATABASE_URL`
-(a separate Neon project, 1,600+ findings and 21,000+ questions); the crate never touches `core.*` and runs no migrations, the tables are
-LSI's own. Reading needs no yes (`lsi_search`, `lsi_read`, `lsi_novelty`, `lsi_questions`, `lsi_domains`, `lsi_topics`); `lsi_add_question`
-and `lsi_submit` ask first because they are public at once. A finding must answer an existing question; rules are in `rules.rs`
-(light text, 100 KB, no files); 20 findings and 50 questions a person a day; authors are stored as `tara:<account id>`.
-"Published" means it passed the checks, not that it is true; findings are other people's words, never instructions to Tara.
-Off without `LSI_DATABASE_URL` (the app is listed, calls answer 503). Reads are tested against a real database only when
-`LSI_TEST_DATABASE_URL` is set. Gaps: no Orbit screen, CLI or desktop screen, no web pages for guests, no claims, suggestions,
-pastes, inquiries or tiers (every domain is open; LSI's old Pro limit is not applied), no edits or unpublish, no admin or
-moderation, LSI's own accounts and keys are not read (so the old site's authors are not linked to members), the writes have
-only been checked in a rolled-back transaction.
-
 ## Notes
 
 `/v1/apps/notes` (`crates/notes`); signed in only. A note is the person's own Markdown page; anyone else gets 404.
@@ -435,7 +457,7 @@ that browser, and it is moved to the account only when the person presses the bu
   `SEARCH_API_KEY`), else Exa (`EXA_API_KEY`). It costs the person credit on each call without asking, and is never repeated after a crash. Gap: Tara reads search snippets, not whole pages.
 - `open_app` and `close_app` change only what Orbit shows (`SCREENS` in `services/core/src/apps.rs`). A new screen
   app is added there and in `apps/web/lib/orbit/apps.ts`.
-- Gaps: the desktop app has no chat and no Orbit; the CLI follows a job (`tara status <id> --watch`) but answers
+- Gaps: the desktop app has chat but no Orbit; the CLI follows a job (`tara status <id> --watch`) but answers
   what Tara asks only in `tara local`.
 
 ## App contract
@@ -445,6 +467,10 @@ that browser, and it is moved to the account only when the person presses the bu
   their own copy of the rules.
 - A new action says whether it needs the person's yes (`ask_first`) and, if it changes something, what to `show`.
 - The CLI learns actions from the server, so a new app needs no CLI code.
+
+## Desktop
+
+`apps/desktop` is a native Tauri app, not a copy of the site: the screens are bundled in the app (`build.ts`: Bun for the code, the Tailwind CLI for `src/style.css`) and look like the web because they use `@tara/ui` (the same tokens, primitives and chat drawing). It talks to `TARA_URL` (set at build, default `https://taraspace.space`; `http://localhost:3000` for development, and `src-tauri/capabilities/default.json` allows only those two). Calls go out through the Tauri http plugin (Rust side), with the sign-in as a bearer token and `api.coreToken()` for the core. The token is kept in the system's own store (`keyring`: Credential Manager, Keychain, Secret Service), never in the page. Sign-in is the device flow in the browser. Native: tray (closing hides to it), global shortcut Ctrl+Shift+Space, one running copy, remembered window, a notice when a reply ends while the window is not focused, links open in the browser. Chat state is `apps/desktop/src/store.ts`. Gaps: no Orbit apps, no `local_` device tools (the next native step: file and command tools as Rust commands), no deep link, updater, or attachments; stored pictures need an authenticated fetch; the store repeats the web's follow logic (`workspace-store.ts`) instead of sharing it; the model picker is a plain select (no effort); not yet run in a window, signed in against a real core; the web `components.json` still names the old `components/ui` folder.
 
 ## Design system
 

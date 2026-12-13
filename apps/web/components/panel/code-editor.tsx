@@ -9,8 +9,8 @@ import { useTheme } from "next-themes";
 import { ChevronDown, ChevronRight, FileText, Folder, RefreshCw } from "lucide-react";
 import { createTaraApps, createTaraSandboxes } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { authorization } from "@/lib/core";
 import { CodePreview } from "@/components/panel/code-preview";

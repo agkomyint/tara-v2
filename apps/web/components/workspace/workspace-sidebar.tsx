@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { ChevronRight, SquarePen } from "lucide-react";
 
-import { SidebarMark } from "@/components/brand/sidebar-mark";
-import { Button } from "@/components/ui/button";
-import { SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
+import { SidebarMark } from "@tara/ui/brand/sidebar-mark";
+import { Button } from "@tara/ui/ui/button";
+import { SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@tara/ui/ui/sidebar";
 import { SearchDialog } from "@/components/workspace/search-dialog";
 import { SessionList } from "@/components/workspace/session-list";
 import { useWorkspaceStore } from "@/stores/workspace-store";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { UserAvatar } from "@/components/ui/user-avatar";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { UserAvatar } from "@tara/ui/ui/user-avatar";
 
 export function WorkspaceSidebar({ activeId, showNewChat, onDeleted }: {
   activeId?: string;

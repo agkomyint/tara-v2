@@ -5,14 +5,17 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { SignedIn } from "@/components/account/signed-in";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { artifactsClient } from "@/lib/artifacts/client";
-import { coreApi, dollars, type Balance } from "@/lib/core";
+import { coreApi, dollars, type Balance, type Promotion } from "@/lib/core";
 import { usePanelStore } from "@/stores/panel-store";
 
-/** What is yours: credit and saved artifacts. */
+const days = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const day = (iso: string) => days.format(new Date(iso));
+
+/** What is yours: credit, offers to claim and saved artifacts. */
 export function BagApp() {
   return <SignedIn>{() => <Contents />}</SignedIn>;
 }
@@ -23,6 +26,8 @@ function Contents() {
   const showArtifact = usePanelStore((state) => state.showArtifact);
   const [balance, setBalance] = useState<Balance>();
   const [artifacts, setArtifacts] = useState<ArtifactSummary[]>();
+  const [promotions, setPromotions] = useState<Promotion[]>([]);
+  const [claiming, setClaiming] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const looking = active === "bag";
 
@@ -30,8 +35,8 @@ function Contents() {
   useEffect(() => {
     if (!looking) return;
     let stale = false;
-    Promise.all([coreApi().wallet(), artifactsClient.list()]).then(
-      ([wallet, list]) => { if (!stale) { setBalance(wallet); setArtifacts(list); setProblem(null); } },
+    Promise.all([coreApi().wallet(), artifactsClient.list(), coreApi().promotions().catch(() => [])]).then(
+      ([wallet, list, offers]) => { if (!stale) { setBalance(wallet); setArtifacts(list); setPromotions(offers); setProblem(null); } },
       (failure) => { if (!stale) setProblem(errorText(failure)); },
     );
     return () => { stale = true; };
@@ -50,6 +55,30 @@ function Contents() {
         </dl>
         <Button variant="link" size="xs" className="px-0" nativeButton={false} render={<Link href="/settings/usage" />}>Usage in Settings</Button>
       </section>
+      {promotions.length ? <section aria-label="Offers" className="space-y-2">
+        <h2 className="text-sm font-medium">Offers</h2>
+        <ul className="space-y-2">
+          {promotions.map((offer) => <li key={offer.id} className="space-y-2 rounded-xl border border-border bg-card p-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="text-sm font-medium">{offer.name}</p>
+              <p className="text-sm font-medium tabular-nums">{dollars(offer.amount)}</p>
+            </div>
+            {offer.message ? <p className="text-sm text-muted-foreground">{offer.message}</p> : null}
+            <p className="text-xs text-muted-foreground">
+              {offer.claimed_at ? "Added to your credit." : `Claim by ${day(offer.ends_at)}.`}
+              {offer.credit_ends_at ? ` What is left of it ends ${day(offer.credit_ends_at)}; your own credit is never touched.` : ""}
+            </p>
+            {offer.claimed_at ? null : <Button variant="accent" size="sm" className="min-h-10" disabled={claiming !== null} onClick={async () => {
+              setClaiming(offer.id);
+              try {
+                await coreApi().claim(offer.id);
+                const [wallet, offers] = await Promise.all([coreApi().wallet(), coreApi().promotions()]);
+                setBalance(wallet); setPromotions(offers); setProblem(null);
+              } catch (failure) { setProblem(errorText(failure)); } finally { setClaiming(null); }
+            }}>{claiming === offer.id ? "Adding…" : `Claim ${dollars(offer.amount)}`}</Button>}
+          </li>)}
+        </ul>
+      </section> : null}
       <section aria-label="Saved artifacts" className="space-y-2">
         <h2 className="text-sm font-medium">Saved artifacts</h2>
         {artifacts?.length === 0 ? <p className="text-sm text-muted-foreground">Nothing saved yet.</p> : null}

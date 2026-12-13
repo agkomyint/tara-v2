@@ -1,0 +1,30 @@
+{
+  "name": "@tara/ui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tara's look, shared by the website and the desktop app: colour tokens, primitives (Base UI), brand.",
+  "exports": {
+    "./ui/*": "./src/ui/*.tsx",
+    "./brand/*": "./src/brand/*.tsx",
+    "./chat/*": "./src/chat/*.tsx",
+    "./utils": "./src/utils.ts",
+    "./speech": "./src/speech.ts",
+    "./use-mobile": "./src/use-mobile.ts",
+    "./tokens.css": "./src/tokens.css",
+    "./motion.css": "./src/motion.css"
+  },
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@tara/sdk": "workspace:*",
+    "@base-ui/react": "^1.6.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.21.0",
+    "streamdown": "^2.5.0",
+    "use-stick-to-bottom": "^1.1.6",
+    "tailwind-merge": "^3.6.0"
+  },
+  "peerDependencies": { "react": "19.3.1", "react-dom": "19.3.1" },
+  "devDependencies": { "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5" }
+}

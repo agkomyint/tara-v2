@@ -9,6 +9,8 @@ export type { AppId };
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 
 const OPEN_KEY = "tara:v2:panel";
+/** Set once the person has opened Orbit to browse; until then a new chat on a phone points to it. */
+export const SEEN_KEY = "tara:v2:orbit-seen";
 /** Session storage, so pictures survive the trip to Google and back, and go when the tab does. */
 const ATTACHED_KEY = "tara:v2:attached";
 
@@ -85,6 +87,10 @@ export type PanelState = OrbitView & {
   /** Ticks up whenever something asks Orbit home to show the All apps grid (chat Orbit button, rail home). */
   allTick: number;
   openAll: () => void;
+  /** Set when Orbit is opened to browse, so a home screen drawn fresh starts on All apps. */
+  startAll: boolean;
+  /** Opens Orbit on its All apps grid, as the phone's Apps button does. Open apps stay in the switcher. */
+  browse: () => void;
   /** Ticks up whenever the rail's Home button is pressed: Orbit home shows its Dock (For you), not All apps. */
   homeTick: number;
   goHome: () => void;
@@ -129,6 +135,7 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       open: false,
       ready: false,
       allTick: 0,
+      startAll: false,
       homeTick: 0,
       session: null,
       kept: loadKept(session),
@@ -163,7 +170,8 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         const kept = state.session ? { ...state.kept, [state.session]: viewOf(state) } : state.kept;
         // A new session keeps the apps that are open, as a new chat is not a new desktop, but not what was being looked
         // at: that belongs to the conversation it came from.
-        const fresh = session ? EMPTY_VIEW : { ...EMPTY_VIEW, tabs: state.tabs, active: state.active };
+        // On a phone the open app would fill the screen, so a new chat starts Orbit on its home screen instead.
+        const fresh = session ? EMPTY_VIEW : { ...EMPTY_VIEW, tabs: state.tabs, active: typeof window === "undefined" || isWide() ? state.active : null };
         set({ ...((session && kept[session]) || fresh), session, kept, unseen: false });
       },
       adopt: (session) => set({ session }),
@@ -260,6 +268,10 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, unseen: false });
       },
       openAll: () => set((state) => ({ allTick: state.allTick + 1 })),
+      browse: () => {
+        set((state) => ({ open: true, active: null, startAll: true, allTick: state.allTick + 1 }));
+        quietly(() => local()?.setItem(SEEN_KEY, "yes"));
+      },
       goHome: () => set((state) => ({ homeTick: state.homeTick + 1 })),
     };
   });

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 const subscribe = () => () => {};
 const MEANS: Record<string, string> = {

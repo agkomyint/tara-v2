@@ -3,7 +3,7 @@
 import { Megaphone, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { type Announcement, closeAnnouncement, closedAnnouncements, currentAnnouncements } from "@/lib/announcements/client";
 
 /** The newest announcement from HQ that this browser has not closed, above the chat. */

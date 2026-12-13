@@ -1,0 +1,100 @@
+"use client";
+
+import { seconds, toolLabel, type ChatMessage, type LiveParts, type ReplyParts, type ThreadStyle } from "@tara/sdk";
+import type { ReactNode } from "react";
+
+import { Message, MessageContent, MessageResponse } from "./message";
+import { MessageActions } from "./message-actions";
+import { useChatHost } from "./host";
+import { cn } from "../utils";
+
+// How a thread is drawn under a style. The chat and its preview in Settings both draw with these.
+
+export const THREAD_SPACING: Record<ThreadStyle["spacing"], string> = { compact: "gap-3", normal: "gap-6", roomy: "gap-10" };
+export const THREAD_WIDTH: Record<ThreadStyle["width"], string> = { normal: "max-w-2xl", wide: "max-w-5xl" };
+// One reply may take several messages (it speaks, uses a tool, speaks again). They stay together: this takes back
+// most of the space between messages.
+export const THREAD_CONTINUES: Record<ThreadStyle["spacing"], string> = { compact: "-mt-1", normal: "-mt-4", roomy: "-mt-7" };
+const TEXT_SIZE: Record<ThreadStyle["textSize"], string> = { s: "text-[13px]", m: "text-sm", l: "text-base" };
+
+const USER: Record<ThreadStyle["userStyle"], string> = {
+  pill: "max-w-[85%] px-4 py-3",
+  plain: "max-w-[85%] bg-transparent px-0 py-1 font-semibold text-foreground",
+  wash: "max-w-[85%] bg-muted px-4 py-2.5 text-foreground",
+  rail: "max-w-[88%] rounded-r-none border-r-[3px] border-accent bg-muted/40 py-1.5 pr-3 pl-3 text-muted-foreground",
+  bar: "max-w-[85%] rounded-none border-r-[3px] border-accent bg-transparent py-1 pr-2.5 pl-0 text-foreground",
+};
+
+export function Bubble({ role, text, images, isStreaming, look }: { role: "user" | "assistant"; text: string; images?: string[]; isStreaming?: boolean; look: ThreadStyle }) {
+  const size = TEXT_SIZE[look.textSize];
+  const { pictureSrc } = useChatHost();
+  // No entrance animation on saved bubbles: it would replay for the whole history on every reload.
+  // New sends appear through the optimistic update; streaming has its own caret.
+  const words = text ? <Message from={role} className={role === "assistant" || isStreaming ? "justify-start" : "justify-end"}>
+    <MessageContent from={role} className={cn(role === "user" ? USER[look.userStyle] : "w-full max-w-full border-0 bg-transparent px-0 py-1 shadow-none ring-0", size)}>
+      <MessageResponse isStreaming={isStreaming} className={size}>{text}</MessageResponse>
+      {isStreaming ? <span aria-hidden="true" className="tara-ai-caret ml-1 inline-block h-4 w-2 translate-y-0.5 rounded-[1px] bg-foreground" /> : null}
+    </MessageContent>
+  </Message> : null;
+  if (!images?.length) return words;
+  return <div className="flex flex-col items-end gap-2">
+    <ul className="flex flex-wrap justify-end gap-2" aria-label="Pictures">
+      {images.map((image, at) => <li key={at}>
+        <img src={pictureSrc(image)} alt={`Picture ${at + 1}`} className="max-h-56 max-w-56 rounded-xl border border-border object-contain" />
+      </li>)}
+    </ul>
+    {words}
+  </div>;
+}
+
+export function Reasoning({ text, open, label }: { text: string; open: boolean; label: string }) {
+  return <details open={open} className="text-sm text-muted-foreground">
+    <summary className="w-fit cursor-pointer rounded select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">{label}</summary>
+    <p className="mt-1.5 border-l-2 border-border pl-3 text-[13px] leading-relaxed break-words whitespace-pre-wrap">{text}</p>
+  </details>;
+}
+
+const STEP_STATE: Record<LiveParts["steps"][number]["state"], string> = { running: "…", done: " ✓", failed: " · failed" };
+
+/** The reply being made, as `liveParts` says to show it under the person's style. The working line is `ThinkingStatus`. */
+export function LiveReply({ parts, look }: { parts: LiveParts; look: ThreadStyle }) {
+  return <>
+    {parts.reasoning ? <Reasoning text={parts.reasoning.text} open={parts.reasoning.open} label={parts.text ? "Thought" : "Thinking…"} /> : null}
+    {parts.steps.length ? <ul className="space-y-0.5 text-xs text-muted-foreground" aria-label="Steps so far">
+      {parts.steps.map((step, at) => <li key={at} className={cn("tara-ai-tool-row", step.state === "failed" && "text-destructive")}>{step.label}{STEP_STATE[step.state]}</li>)}
+    </ul> : null}
+    {parts.text ? <Bubble role="assistant" text={parts.text} isStreaming look={look} /> : null}
+  </>;
+}
+
+function Tools({ tools }: { tools: NonNullable<ReplyParts["tools"]> }) {
+  if (!tools.calls) return <p className="tara-ai-tool-row text-xs text-muted-foreground">Used {tools.names.join(", ")}</p>;
+  return <ul className="space-y-1" aria-label="Tool calls">
+    {tools.calls.map((call) => <li key={call.id}>
+      <details className="tara-ai-tool-row rounded-lg border border-border bg-muted/30 px-3 py-1.5 text-xs">
+        <summary className="cursor-pointer text-muted-foreground">
+          {toolLabel(call.name)}
+          {call.ok === false ? <span className="text-destructive"> · failed</span> : null}
+          {call.started_at && call.finished_at ? ` · ${seconds(Date.parse(call.finished_at) - Date.parse(call.started_at))}` : null}
+        </summary>
+        <pre className="mt-1.5 max-h-40 overflow-auto break-words whitespace-pre-wrap">{call.arguments}</pre>
+        {call.result === undefined ? null : <pre className="mt-1.5 max-h-40 overflow-auto border-t border-border pt-1.5 break-words whitespace-pre-wrap">{call.result}</pre>}
+        {call.cut ? <p className="mt-1 text-muted-foreground">Only the start is shown.</p> : null}
+      </details>
+    </li>)}
+  </ul>;
+}
+
+/** One message of a thread. `continues` when it carries on the reply above it. `children` are what no style hides (artifacts, questions) and the subagent list. */
+export function ThreadMessage({ message, parts, look, continues, children }: { message: ChatMessage; parts: ReplyParts; look: ThreadStyle; continues?: boolean; children?: ReactNode }) {
+  const user = message.role === "user";
+  const meta = parts.meta.length ? <p className={cn("text-xs text-muted-foreground tabular-nums", user && "text-right")}>{parts.meta.join(" · ")}</p> : null;
+  const actions = parts.said ? <MessageActions text={parts.said} copy={parts.copy} speak={parts.speak} /> : null;
+  return <div className={cn("flex flex-col gap-2 empty:hidden", continues && THREAD_CONTINUES[look.spacing])}>
+    {parts.reasoning ? <Reasoning text={parts.reasoning.text} open={parts.reasoning.open} label={parts.reasoning.ms ? `Thought for ${seconds(parts.reasoning.ms)}` : "Reasoning"} /> : null}
+    {message.text || message.images?.length ? <Bubble role={message.role} text={message.text} images={message.images} look={look} /> : null}
+    {parts.tools ? <Tools tools={parts.tools} /> : null}
+    {children}
+    {actions || meta ? <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", user && "justify-end")}>{actions}{meta}</div> : null}
+  </div>;
+}

@@ -3,9 +3,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { ModelCard, SearchAnswer } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { imageFields, modelsClient } from "@/lib/models";
 

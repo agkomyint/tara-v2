@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Check, Copy } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 /** Page-level behaviour for the landing page: smooth in-page scrolling, the current section in the nav, and scroll reveals. Renders nothing. */
 export function LandingInteractions({ rootId }: { rootId: string }) {

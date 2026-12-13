@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Check, LoaderCircle, Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { errorText } from "@/lib/api";
 import { gatherClient, type DropIn } from "@/lib/gather/client";
 

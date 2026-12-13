@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TaraLogo } from "@/components/brand/tara-logo";
+import { TaraLogo } from "@tara/ui/brand/tara-logo";
 
 const links = [
   { href: "/privacy", label: "Privacy" },

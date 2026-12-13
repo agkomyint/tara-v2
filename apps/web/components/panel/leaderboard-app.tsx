@@ -7,8 +7,8 @@ import { RefreshCw } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { BOARDS, leaderboardClient, PERIODS, type Board, type BoardId, type Entry, type PeriodId } from "@/lib/leaderboard/client";
 import { cn } from "@/lib/utils";

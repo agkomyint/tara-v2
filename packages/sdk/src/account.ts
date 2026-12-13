@@ -11,6 +11,18 @@ export type Usage = {
   credit: { added: number; spent: number };
 };
 
+/** Credit every member may claim once. `credit_ends_at` is when what is left of it is taken back; null keeps it. */
+export type Promotion = {
+  id: string;
+  name: string;
+  message: string;
+  amount: number;
+  ends_at: string;
+  credit_ends_at: string | null;
+  claimed_at: string | null;
+  open: boolean;
+};
+
 export type TaraAccountOptions = {
   baseUrl: string;
   token: () => Promise<string>;
@@ -19,8 +31,8 @@ export type TaraAccountOptions = {
 
 export function createTaraAccount({ baseUrl, token, fetch: send = (input, init) => fetch(input, init) }: TaraAccountOptions) {
   const base = baseUrl.replace(/\/+$/, "");
-  async function get<T>(path: string): Promise<T> {
-    const response = await send(`${base}${path}`, { headers: { authorization: `Bearer ${await token()}` } });
+  async function get<T>(path: string, method = "GET"): Promise<T> {
+    const response = await send(`${base}${path}`, { method, headers: { authorization: `Bearer ${await token()}` } });
     if (!response.ok) {
       const failure = (await response.json().catch(() => null)) as { error?: string | { message?: string } } | null;
       const message = typeof failure?.error === "string" ? failure.error : failure?.error?.message;
@@ -32,6 +44,10 @@ export function createTaraAccount({ baseUrl, token, fetch: send = (input, init) 
     wallet: () => get<Balance>("/v1/wallet"),
     /** `days` is 1 to 90; the server keeps it in range. */
     usage: (days = 7) => get<Usage>(`/v1/usage?days=${encodeURIComponent(String(days))}`),
+    /** Open promotions, and claimed ones whose credit has not ended. Signed-in session only. */
+    promotions: async () => (await get<{ promotions: Promotion[] }>("/v1/promotions")).promotions,
+    /** Claims once; a second claim adds nothing (`claimed: false`). */
+    claim: (id: string) => get<{ claimed: boolean; amount: number }>(`/v1/promotions/${encodeURIComponent(id)}/claim`, "POST"),
   };
 }
 

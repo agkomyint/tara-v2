@@ -8,11 +8,11 @@ import { Archive, ArchiveRestore, ArrowLeft, CalendarClock, CalendarPlus, Calend
 import { BookingSettings } from "@/components/booking/booking-settings";
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Label } from "@tara/ui/ui/label";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { dayLabel, localZone, timeLabel } from "@/lib/booking-time";
 import { calendarClient, handles, type Item, type Proposal, type Task } from "@/lib/calendar/client";

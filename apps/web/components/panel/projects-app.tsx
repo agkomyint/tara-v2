@@ -7,9 +7,9 @@ import { Archive, ArchiveRestore, ExternalLink, Flag, Plus, RefreshCw, Star } fr
 
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { listAsk, openable, projectsClient, type Project } from "@/lib/projects/client";
 import { cn } from "@/lib/utils";

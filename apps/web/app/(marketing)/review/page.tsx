@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { ReviewCard } from "@/components/reviews/review-card";
 import { MarketingPageShell } from "@/components/marketing/marketing-page-shell";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@tara/ui/ui/button";
 import { latestReviews } from "@/lib/reviews/public";
 
 export const metadata: Metadata = {

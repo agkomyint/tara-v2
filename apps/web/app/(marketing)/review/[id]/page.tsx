@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { MarketingPageShell } from "@/components/marketing/marketing-page-shell";
 import { ReviewCard, Stars, when } from "@/components/reviews/review-card";
 import { ShareButton } from "@/components/reviews/share-button";
-import { buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@tara/ui/ui/button";
 import { oneReview, RECOMMENDATION } from "@/lib/reviews/public";
 
 type Props = { params: Promise<{ id: string }> };

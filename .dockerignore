@@ -14,5 +14,4 @@ apps/desktop/src-tauri/target
 reports
 research_notes
 prototype
-apps/taraverse
 **/*.log

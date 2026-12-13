@@ -1,0 +1,250 @@
+@keyframes tara-path-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tara-path-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: tara-path-draw 1.6s ease-out 0.25s forwards;
+}
+
+@keyframes tara-route-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.tara-route-enter {
+  animation: tara-route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.tara-snap-link {
+  will-change: transform;
+}
+
+@keyframes tara-ai-dot {
+  0%,
+  70%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0) scale(0.9);
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1);
+  }
+}
+
+.tara-ai-dot {
+  animation: tara-ai-dot 920ms ease-in-out infinite;
+}
+
+@keyframes tara-ai-breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.tara-ai-breathe {
+  animation: tara-ai-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes tara-ai-ping {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.7);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+.tara-ai-ping {
+  animation: tara-ai-ping 1.35s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes tara-ai-progress {
+  0% {
+    transform: translateX(-115%);
+  }
+  100% {
+    transform: translateX(215%);
+  }
+}
+
+.tara-ai-progress {
+  animation: tara-ai-progress 1.15s ease-in-out infinite;
+}
+
+@keyframes tara-ai-stream-rail {
+  0% {
+    transform: translateY(-120%);
+  }
+  100% {
+    transform: translateY(320%);
+  }
+}
+
+.tara-ai-stream-rail {
+  animation: tara-ai-stream-rail 1.4s linear infinite;
+}
+
+@keyframes tara-ai-caret {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.tara-ai-caret {
+  animation: tara-ai-caret 1s step-end infinite;
+}
+
+.tara-ai-tool-row {
+  animation: tara-route-enter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tara-path-draw,
+  .tara-route-enter,
+  .tara-ai-dot,
+  .tara-ai-breathe,
+  .tara-ai-ping,
+  .tara-ai-progress,
+  .tara-ai-stream-rail,
+  .tara-ai-caret,
+  .tara-ai-tool-row {
+    animation: none;
+    transform: none;
+  }
+
+  .tara-path-draw {
+    stroke-dashoffset: 0;
+  }
+
+  .tara-ai-caret {
+    opacity: 1;
+  }
+}
+
+/* Soft edges for ScrollArea: each side fades only as far as there is more to scroll to. */
+.tara-fade-y {
+  mask-image: linear-gradient(to bottom, transparent, black min(1.5rem, var(--scroll-area-overflow-y-start, 0px)), black calc(100% - min(1.5rem, var(--scroll-area-overflow-y-end, 0px))), transparent);
+}
+
+.tara-fade-x {
+  mask-image: linear-gradient(to right, transparent, black min(1.5rem, var(--scroll-area-overflow-x-start, 0px)), black calc(100% - min(1.5rem, var(--scroll-area-overflow-x-end, 0px))), transparent);
+}
+
+/* Text boxes, code blocks and the page itself scroll natively: keep their thumb thin and quiet. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--foreground) 25%, transparent) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+
+  .tara-fade-y,
+  .tara-fade-x {
+    mask-image: none;
+  }
+}
+
+/* Blue contour studies: decorative, quiet, and scaled to the viewport. */
+.tara-ascii-backdrop {
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 74%);
+}
+
+.tara-ascii-orbit {
+  color: var(--accent);
+  transform: translateY(-3.5rem) rotate(-16deg) scaleY(0.88);
+}
+
+.tara-ascii-orbit pre {
+  margin: 0;
+  font-family: var(--font-geist-mono), monospace;
+  font-size: clamp(4.5px, 0.95vw, 11px);
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  white-space: pre;
+}
+
+.tara-ascii-frame {
+  opacity: 0.2;
+}
+
+.tara-ascii-frame-1,
+.tara-ascii-frame-2 {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.tara-ascii-sweep {
+  opacity: 0.32;
+  text-shadow: 0 0 6px color-mix(in oklab, var(--accent) 60%, transparent);
+  mask-image: linear-gradient(125deg, transparent 35%, black 48%, black 52%, transparent 65%);
+  mask-size: 300% 100%;
+  mask-position: 50% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tara-ascii-orbit {
+    animation: tara-ascii-drift 24s ease-in-out infinite;
+  }
+
+  .tara-ascii-frame {
+    animation: tara-ascii-flow 18s ease-in-out infinite;
+  }
+
+  .tara-ascii-frame-1 { animation-delay: -6s; }
+  .tara-ascii-frame-2 { animation-delay: -12s; }
+
+  .tara-ascii-sweep {
+    animation: tara-ascii-shimmer 14s ease-in-out infinite;
+  }
+}
+
+@keyframes tara-ascii-drift {
+  0%, 100% { transform: translateY(-3.5rem) rotate(-16deg) scaleY(0.88); }
+  50% { transform: translateY(-4.25rem) rotate(-10deg) scaleY(0.92); }
+}
+
+@keyframes tara-ascii-flow {
+  0%, 66%, 100% { opacity: 0; }
+  22%, 36% { opacity: 0.22; }
+}
+
+@keyframes tara-ascii-shimmer {
+  0%, 100% { mask-position: 100% 0; opacity: 0.12; }
+  50% { mask-position: 0% 0; opacity: 0.38; }
+}
+
+/* Orbit app icons: the same in every theme, like a phone's, with a white glyph. */

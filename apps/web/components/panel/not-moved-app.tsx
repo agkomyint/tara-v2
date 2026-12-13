@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 /** An Orbit app that has not been rebuilt in v2 yet: it says so and links to where it still works. */
 export function NotMovedApp({ path }: { path: string }) {

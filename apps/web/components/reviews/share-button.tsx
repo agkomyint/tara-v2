@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 
 /** Shares the page's own address: the device's share sheet where there is one, else it copies the link. */
 export function ShareButton({ title }: { title: string }) {

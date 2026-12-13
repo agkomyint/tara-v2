@@ -13,6 +13,7 @@ mod record;
 mod request;
 mod route;
 mod search;
+mod segment;
 mod speech;
 mod table;
 
@@ -213,6 +214,7 @@ impl Gateway {
             let maker = match provider.api {
                 Api::Aws => "Amazon",
                 Api::Exa => "Exa",
+                Api::Meta => "Meta",
                 Api::Searxng => "Tara",
                 _ => config::maker(&route.upstream_model),
             };
@@ -272,6 +274,8 @@ fn pricing(kind: &str, price: &config::Price) -> Option<Value> {
             let units = price.request_units?;
             let unit = match kind {
                 "image" => "image",
+                "segment" => "picture and one thing to find",
+                "transcribe" => "recording",
                 "rerank" => "search of up to 100 documents",
                 _ => "search",
             };
@@ -323,6 +327,16 @@ async fn speak(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Bo
     speech::speech(gateway, user, body).await
 }
 
+async fn segment(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
+    let (user, body) = admit(&gateway, &headers, body, MAX_IMAGE_BODY_BYTES, tara_auth::SCOPE_IMAGES_CREATE).await?;
+    segment::segment(gateway, user, body).await
+}
+
+async fn transcribe(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, body: Body) -> Result<Response> {
+    let (user, body) = admit(&gateway, &headers, body, MAX_IMAGE_BODY_BYTES, tara_auth::SCOPE_SPEECH_CREATE).await?;
+    segment::transcribe(gateway, user, body).await
+}
+
 async fn web_search(State(gateway): State<Arc<Gateway>>, headers: HeaderMap, Query(query): Query<HashMap<String, String>>) -> Result<Json<Value>> {
     let user = gateway.auth.gateway_scoped(&headers, Some(tara_auth::SCOPE_SEARCH_QUERY)).await?;
     search::search(gateway, user, query).await.map(Json)
@@ -339,6 +353,8 @@ pub fn router(gateway: Arc<Gateway>) -> Router {
         .route("/v1/rerank", post(rerank))
         .route("/v1/images", post(images))
         .route("/v1/audio/speech", post(speak))
+        .route("/v1/images/segment", post(segment))
+        .route("/v1/audio/transcriptions", post(transcribe))
         .route("/v1/search", get(web_search));
     let distinct = Router::new()
         .route("/gateway/v1/models", get(list_models))
@@ -347,6 +363,8 @@ pub fn router(gateway: Arc<Gateway>) -> Router {
         .route("/gateway/v1/rerank", post(rerank))
         .route("/gateway/v1/images", post(images))
         .route("/gateway/v1/audio/speech", post(speak))
+        .route("/gateway/v1/images/segment", post(segment))
+        .route("/gateway/v1/audio/transcriptions", post(transcribe))
         .route("/gateway/v1/search", get(web_search));
     openai.merge(distinct).layer(DefaultBodyLimit::max(MAX_BODY_BYTES)).with_state(gateway)
 }

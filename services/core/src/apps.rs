@@ -31,6 +31,7 @@ use tara_projects::Projects;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_spaces::Spaces;
+use tara_streams::Streams;
 use tara_tarafold::Tarafold;
 use uuid::Uuid;
 
@@ -183,6 +184,12 @@ const APPS: &[Manifest] = &[
         keywords: &["meet", "call", "video", "room", "gather", "talk"],
     },
     Manifest {
+        app: "live",
+        name: "Live",
+        description: "Stream live from your phone or screen, watch members live, and replay the recordings",
+        keywords: &["live", "stream", "broadcast", "video", "record", "replay", "camera", "screen"],
+    },
+    Manifest {
         app: "support",
         name: "Support",
         description: "Ask Tara's team for help, and answer as staff",
@@ -257,6 +264,7 @@ pub(crate) enum Kind {
     Calendar,
     Reviews,
     Gather,
+    Live,
     Leaderboard,
     Notes,
     Tarafold,
@@ -293,7 +301,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 31] = [
+pub const SCREENS: [&str; 32] = [
     "models",
     "markets",
     "projects",
@@ -308,6 +316,7 @@ pub const SCREENS: [&str; 31] = [
     "spaces",
     "notes",
     "gather",
+    "live",
     "bag",
     "shop",
     "pictures",
@@ -405,6 +414,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "update_review" => ("reviews", Some("")),
         "set_leaderboard_name" => ("leaderboard", Some("")),
         "start_call" => ("gather", result["code"].as_str()),
+        "start_stream" => ("live", result["stream"]["id"].as_str()),
+        "end_stream" | "archive_stream" => ("live", Some("")),
         // The queue is watched on Gather's screen; a match both took up has a call to name.
         "meet_someone" | "accept_match" => ("gather", Some(result["code"].as_str().unwrap_or(""))),
         "save_meeting_profile" | "answer_meeting" | "host_open_meeting" | "change_open_meeting" => ("gather", Some("")),
@@ -460,6 +471,8 @@ pub struct Services {
     pub calendar: Calendar,
     pub reviews: Reviews,
     pub gather: Gather,
+    /// Live streams from a phone or screen, recorded to the files bucket.
+    pub streams: Streams,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
     pub tarafold: Tarafold,
@@ -548,6 +561,7 @@ impl Apps {
             "calendar" => (Kind::Calendar, actions!(services.calendar.specs())),
             "reviews" => (Kind::Reviews, actions!(services.reviews.specs())),
             "gather" => (Kind::Gather, actions!(services.gather.specs())),
+            "live" => (Kind::Live, actions!(services.streams.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
@@ -595,6 +609,7 @@ impl Apps {
             Kind::Calendar => services.calendar.run(user, tool, arguments, once).await,
             Kind::Reviews => services.reviews.run(user, tool, arguments, once).await,
             Kind::Gather => services.gather.run(user, tool, arguments, once).await,
+            Kind::Live => services.streams.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
@@ -676,6 +691,7 @@ mod tests {
                 "design",
                 "tarafold",
                 "gather",
+                "live",
                 "support",
                 "announcements",
                 "storage",

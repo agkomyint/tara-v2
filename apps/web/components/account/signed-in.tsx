@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { useViewer } from "@/hooks/use-viewer";
 
 /** Shows `children` to a signed-in person, and a sign-in button to everyone else. The API checks again on every call. */

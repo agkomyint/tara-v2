@@ -33,10 +33,13 @@ pub enum Permission {
     Moderate,
     /// Approve distributors and their stock purchases, and change their discount.
     Distributors,
+    /// Pause, end and extend promotions (credit every member may claim). Making one, or raising its budget, is
+    /// for owners.
+    Promotions,
 }
 
 impl Permission {
-    pub const GRANTABLE: [Permission; 10] = [
+    pub const GRANTABLE: [Permission; 11] = [
         Permission::SeeAccounts,
         Permission::DisableAccounts,
         Permission::AddCredit,
@@ -47,6 +50,7 @@ impl Permission {
         Permission::Announce,
         Permission::Moderate,
         Permission::Distributors,
+        Permission::Promotions,
     ];
 
     pub fn key(self) -> &'static str {
@@ -63,6 +67,7 @@ impl Permission {
             Permission::Announce => "announce",
             Permission::Moderate => "content.moderate",
             Permission::Distributors => "distributors.manage",
+            Permission::Promotions => "promotions.manage",
         }
     }
 
@@ -86,6 +91,7 @@ impl Permission {
             Permission::Announce => "Post announcements to every member",
             Permission::Moderate => "Hide and restore what members posted",
             Permission::Distributors => "Approve distributors and their stock",
+            Permission::Promotions => "Pause, end and extend promotions",
         }
     }
 
@@ -93,7 +99,7 @@ impl Permission {
     pub fn sensitive(self) -> bool {
         matches!(
             self,
-            Permission::DisableAccounts | Permission::AddCredit | Permission::ManageStaff | Permission::Distributors
+            Permission::DisableAccounts | Permission::AddCredit | Permission::ManageStaff | Permission::Distributors | Permission::Promotions
         )
     }
 }

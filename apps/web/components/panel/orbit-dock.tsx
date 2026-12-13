@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { ArrowLeftRight, ChevronDown, Ellipsis, House, Orbit, PanelLeftClose, PanelRightClose, X } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tara/ui/ui/dropdown-menu";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
 
 type DockProps = {

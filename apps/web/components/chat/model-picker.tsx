@@ -7,7 +7,7 @@ import { cacheModels, cachedModels, groupByMaker, listModels, type Model } from 
 import { useWorkspaceStore } from "@/stores/workspace-store";
 import { EFFORTS, effortFor } from "@/lib/chat/efforts";
 import type { ChatEffort } from "@tara/sdk";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 
 /** Models matching the search, in maker-then-id order; flat keeps keyboard order. */
 function filtered(models: readonly Model[], query: string) {

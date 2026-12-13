@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Clock, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { errorText } from "@/lib/api";
 import { gatherClient, HOLD_SECONDS, type GatherRoom } from "@/lib/gather/client";
 

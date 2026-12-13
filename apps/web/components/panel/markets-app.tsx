@@ -6,9 +6,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { RefreshCw, Search, Star, KeyRound } from "lucide-react";
 
 import { AppBar } from "@/components/panel/app-bar";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { Bars, Plot } from "@/components/panel/markets-charts";
 import { listen, marketsClient, type Candle, type Chart, type Coin, type CoinPage, type Found, type Indicators, type Status, type Tick } from "@/lib/markets/client";

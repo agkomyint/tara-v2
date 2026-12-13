@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 
 import { ChatConversation, ConversationSkeleton } from "@/components/chat/chat-conversation";
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
 export function ChatSession() {

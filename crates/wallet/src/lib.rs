@@ -158,6 +158,58 @@ pub async fn grant_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, amount:
     Ok(fresh)
 }
 
+/// Takes back what is left of a promotion's credit when it ends, inside the caller's transaction. What was
+/// spent after the grant made under `grant_key` counts as spent from the promotion first, so a person's own credit is never
+/// taken: left = granted - spent, at most the balance. Grants after it (top-ups, refunds) are not spending.
+/// Returns what was taken; a key already used takes nothing.
+pub async fn take_back_in(tx: &mut Transaction<'_, Postgres>, account: Uuid, granted: i64, grant_key: &str, key: &str, kind: &str) -> Result<i64> {
+    check(granted)?;
+    let wallet = lock(tx, account).await?;
+    let used: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.operation WHERE account_id = $1 AND idempotency_key = $2)")
+        .bind(account)
+        .bind(key)
+        .fetch_one(&mut **tx)
+        .await?;
+    let granted_here: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM core.operation WHERE account_id = $1 AND idempotency_key = $2 AND status = 'granted')")
+            .bind(account)
+            .bind(grant_key)
+            .fetch_one(&mut **tx)
+            .await?;
+    if used || !granted_here {
+        return Ok(0);
+    }
+    let net: i64 = sqlx::query_scalar(
+        "SELECT coalesce(sum(l.delta), 0)::bigint FROM core.ledger l JOIN core.operation o ON o.id = l.operation_id
+         WHERE l.account_id = $1 AND l.pool = 'paid' AND o.status <> 'granted'
+           AND l.id > (SELECT coalesce(max(g.id), 0) FROM core.ledger g JOIN core.operation go ON go.id = g.operation_id
+                       WHERE go.account_id = $1 AND go.idempotency_key = $2)",
+    )
+    .bind(account)
+    .bind(grant_key)
+    .fetch_one(&mut **tx)
+    .await?;
+    let spent = (-net).max(0);
+    let amount = (granted - spent).max(0).min(wallet.paid);
+    if amount == 0 {
+        return Ok(0);
+    }
+    let id = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO core.operation (id, account_id, idempotency_key, kind, status, paid_held, charged)
+         VALUES ($1, $2, $3, $4, 'charged', $5, $5)",
+    )
+    .bind(id)
+    .bind(account)
+    .bind(key)
+    .bind(kind)
+    .bind(amount)
+    .execute(&mut **tx)
+    .await?;
+    take(tx, id, account, &wallet, 0, amount).await?;
+    Ok(amount)
+}
+
 /// Takes paid credit at once, for something with a fixed price, inside the caller's transaction: what was
 /// bought is saved with the charge or not at all. Never free credit. Returns false when this key had already
 /// been used, and then takes nothing. Give money back with `grant_in` under a key of its own.

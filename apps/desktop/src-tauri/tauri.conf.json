@@ -9,9 +9,11 @@
     "beforeBuildCommand": "bun run build"
   },
   "app": {
-    "windows": [{ "title": "Tara", "width": 720, "height": 760 }],
+    "windows": [
+      { "label": "main", "title": "Tara", "width": 1100, "height": 760, "minWidth": 420, "minHeight": 520, "backgroundColor": "#17110F" }
+    ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:4871; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {

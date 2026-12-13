@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ChevronsDown, X, XCircle } from "lucide-react";
+import { ChevronLeft, ChevronsDown, Orbit as OrbitIcon, X, XCircle } from "lucide-react";
 
+import { Button } from "@tara/ui/ui/button";
 import { MoreMenu, OrbitMenu, type AppAction } from "@/components/panel/app-bar";
 
 import { FULL } from "@/components/panel/add-pictures";
@@ -12,6 +13,7 @@ import { CalendarApp } from "@/components/panel/calendar-app";
 import { CodeApp } from "@/components/panel/code-app";
 import { SecretsApp } from "@/components/panel/secrets-app";
 import { GatherApp } from "@/components/panel/gather-app";
+import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { MarketsApp } from "@/components/panel/markets-app";
@@ -27,7 +29,6 @@ import { DistributorApp } from "@/components/panel/distributor-app";
 import { ConnectorsApp } from "@/components/panel/connectors-app";
 import { ModelsApp } from "@/components/panel/models-app";
 import { OrbitRail, OrbitSwitcher } from "@/components/panel/orbit-dock";
-import { OrbitToggle } from "@/components/panel/orbit-toggle";
 import { OrbitHome } from "@/components/panel/orbit-home";
 import { PaintApp } from "@/components/panel/paint-app";
 import { CreditLine } from "@/components/panel/photo-credit";
@@ -66,6 +67,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
   const launch = usePanelStore((state) => state.launch);
   const home = usePanelStore((state) => state.home);
   const goHome = usePanelStore((state) => state.goHome);
+  const browse = usePanelStore((state) => state.browse);
   const toHome = () => { home(); goHome(); };
   const closeTab = usePanelStore((state) => state.closeTab);
   const closeAll = usePanelStore((state) => state.closeAll);
@@ -213,7 +215,11 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
         {/* The shown app's header: its name, then its main buttons and menu. Orbit's own controls are in the rail, and
             on small screens at the end of the ⋯ menu. One row that wraps: views drop to a full row of their own. */}
         <div data-orbit-header className="@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-1.5 py-0.5">
-          <span className="lg:hidden"><OrbitToggle expanded active={active} onToggle={() => setOpen(false, false)} /></span>
+          {/* Phones: inside an app the first button goes back to All apps; on the home screen it is only a title.
+              Closing is its own button at the end, so no control does two things. */}
+          {active ? <Button type="button" variant="ghost" className="h-10 shrink-0 gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:text-foreground lg:hidden [&_svg]:size-4" aria-label="Back to all apps" onClick={browse}>
+            <ChevronLeft aria-hidden="true" />All apps
+          </Button> : <span className="flex h-10 items-center gap-2 px-2 text-sm font-medium text-muted-foreground lg:hidden"><OrbitIcon className="size-4" strokeWidth={2} aria-hidden="true" />Orbit</span>}
           {active ? <span className="orbit-current hidden h-5 min-w-0 items-center leading-none lg:flex" aria-current="page">
             <span className="flex h-5 items-center truncate text-sm leading-5 font-medium text-muted-foreground">{ORBIT_APPS[active].name}</span>
           </span> : null}
@@ -221,6 +227,9 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
           {/* contents: what an app puts here flows in the header's own row, so its views can take the full width. */}
           <div ref={setBar} className="orbit-header-slot contents" />
           {claims ? null : <div className="ml-auto lg:hidden"><MoreMenu menu={[]} orbit={items} /></div>}
+          <Button type="button" variant="ghost" size="icon" className={`size-10 shrink-0 text-muted-foreground hover:text-foreground lg:hidden ${claims ? "ml-auto" : ""}`} aria-label="Close Orbit" title="Close Orbit" onClick={() => setOpen(false, false)}>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {active ? null : <div className={`relative flex min-h-0 flex-1 flex-col bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined}>
@@ -237,6 +246,7 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
               : app === "noise" ? <NoiseApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "bag" ? <BagApp />
               : app === "gather" ? <GatherApp />
+              : app === "live" ? <LiveApp bar={active === app ? bar : null} />
               : app === "shop" ? <NotMovedApp path="/bag/store" />
               : app === "messages" ? <MessagesApp bar={active === app ? bar : null} />
               : app === "calendar" ? <CalendarApp bar={active === app ? bar : null} />

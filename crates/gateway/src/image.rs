@@ -72,6 +72,11 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
     detached(async move {
         let replies = meter
             .call(&table, "image", TIMEOUT, |client, route, provider| {
+                if provider.api == Api::Meta {
+                    let url = format!("{}/images/generations", provider.base.trim_end_matches('/'));
+                    let sent = meta_request(&request, &route.upstream_model).map_err(|message| bad(&message))?;
+                    return Ok(vec![client.post(url).bearer_auth(&provider.key).json(&sent)]);
+                }
                 if provider.api == Api::Google {
                     let url = format!("{}/models/{}:generateContent", google_base(&provider.base), route.upstream_model);
                     let sent = google_request(&request).map_err(|message| bad(&message))?;
@@ -88,7 +93,14 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
         let reply = replies.first().and_then(call::Reply::json).unwrap_or_default();
         let (found, mime) = match google_image(&reply) {
             Some((data, mime)) => (Some(data), Some(mime)),
-            None => (reply.pointer("/images/0").and_then(Value::as_str).map(str::to_owned), None),
+            None => (
+                reply
+                    .pointer("/data/0/b64_json")
+                    .or_else(|| reply.pointer("/images/0"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                None,
+            ),
         };
         let format = mime
             .as_deref()
@@ -112,6 +124,23 @@ pub async fn images(gateway: Arc<Gateway>, user: User, body: Value) -> Result<Re
         Ok(answer(id, payload))
     })
     .await
+}
+
+/// Meta's image request: the prompt, and the shape when one was asked for. The picture comes back as base64.
+fn meta_request(request: &Value, upstream: &str) -> std::result::Result<Value, String> {
+    let prompt = request
+        .get("prompt")
+        .and_then(Value::as_str)
+        .filter(|p| !p.trim().is_empty())
+        .ok_or("prompt is required")?;
+    let mut sent = json!({"model": upstream, "prompt": prompt, "n": 1, "response_format": "b64_json"});
+    if let Some(ratio) = request.get("aspect_ratio").and_then(Value::as_str) {
+        sent["aspect_ratio"] = json!(ratio);
+    }
+    if let Some(seed) = request.get("seed").and_then(Value::as_i64) {
+        sent["seed"] = json!(seed);
+    }
+    Ok(sent)
 }
 
 /// The native address: a base left over from the OpenAI-compatible one (`…/v1beta/openai`) is cut back.
@@ -163,6 +192,13 @@ mod tests {
     fn the_openai_base_is_cut_back_to_the_native_one() {
         assert_eq!(google_base("https://x.test/v1beta/openai/"), "https://x.test/v1beta");
         assert_eq!(google_base("https://x.test/v1beta"), "https://x.test/v1beta");
+    }
+
+    #[test]
+    fn a_meta_image_request_needs_a_prompt() {
+        assert!(meta_request(&json!({"seed": 1}), "m").is_err());
+        let sent = meta_request(&json!({"prompt": "a car", "seed": 7}), "muse-image-1.0").unwrap();
+        assert_eq!((sent["model"].as_str(), sent["seed"].as_i64()), (Some("muse-image-1.0"), Some(7)));
     }
 
     #[test]

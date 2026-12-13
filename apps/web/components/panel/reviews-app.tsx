@@ -7,11 +7,11 @@ import { ArrowLeft, ExternalLink, Minus, PenLine, Plus, RefreshCw, Search, Star,
 
 import { AppBar } from "@/components/panel/app-bar";
 import { useAct } from "@/components/panel/use-act";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { Label } from "@tara/ui/ui/label";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { Textarea } from "@tara/ui/ui/textarea";
 import { errorText } from "@/lib/api";
 import { KINDS, lines, reviewsClient, stars, type Entity, type Kind, type KindSuggestion, type RelatedEntity, type Review, type ReviewDraft, type ReviewVersion } from "@/lib/reviews/client";
 import { dimensionsFor, relationshipsFor } from "@/lib/reviews/templates";

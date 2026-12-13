@@ -6,9 +6,9 @@ import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as Reac
 import { createPortal } from "react-dom";
 import { ChevronLeft, Orbit, Lock, Pin, PinOff, Search } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { APP_GROUPS, APP_IDS, DOCK_MAX, ORBIT_APPS, searchApps, type AppId } from "@/lib/orbit/apps";
 import { setOrbitPrefs, useOrbitPrefs } from "@/lib/orbit/prefs";
 import { usePanelStore } from "@/stores/panel-store";
@@ -58,7 +58,9 @@ function ForYou({ unseen, tabs, onLaunch, onText }: { guest: boolean; unseen: bo
  * grouped, and search on one key. Nothing is folded away and nothing is a wall of icons.
  */
 export function OrbitHome({ guest, unseen, tabs, onLaunch, onText, bar }: HomeProps) {
-  const [view, setView] = useState<"dock" | "all">("dock");
+  // Opened from the phone's Apps button: start on All apps, and only this once.
+  const [view, setView] = useState<"dock" | "all">(() => (usePanelStore.getState().startAll ? "all" : "dock"));
+  useEffect(() => { if (usePanelStore.getState().startAll) usePanelStore.setState({ startAll: false }); }, []);
   const [editing, setEditing] = useState(false);
   const [searching, setSearching] = useState(false);
   // A long press on a phone starts editing the Dock, as on an iPhone home screen; the tap that ends it opens nothing.

@@ -1,8 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
+import { AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor";
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor" | "live";
 
 export type OrbitApp = {
   name: string;
@@ -30,6 +30,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   reviews: { name: "Reviews", note: "What members think of places and things", icon: Star, needsAccount: true, group: "people" },
   leaderboard: { name: "Leaderboard", note: "Who does the most, and your own place", icon: Trophy, needsAccount: true, group: "people" },
   spaces: { name: "Spaces", note: "Places to hold things and share them", icon: DoorOpen, needsAccount: false, group: "people" },
+  live: { name: "Live", note: "Stream from your phone or screen, and replay", icon: Radio, needsAccount: true, group: "people" },
   gather: { name: "Gather", note: "Meet people on a call", icon: Users, needsAccount: true, group: "people" },
   bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack, needsAccount: true, group: "everyday" },
   shop: { name: "Shop", note: "Buy and sell for Tarapoints", icon: Store, needsAccount: false, group: "more" },

@@ -7,8 +7,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { createTaraSandboxes } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@tara/ui/ui/button";
+import { Input } from "@tara/ui/ui/input";
 import { errorText } from "@/lib/api";
 import { authorization } from "@/lib/core";
 import { safeHttpUrl } from "@/lib/safe-url";

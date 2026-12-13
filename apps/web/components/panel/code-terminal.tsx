@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { createTaraSandboxes } from "@tara/sdk";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@tara/ui/ui/button";
 import { authorization } from "@/lib/core";
 import { fromBase64, readEvents, toBase64 } from "@/lib/terminal-stream";
 

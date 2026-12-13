@@ -63,6 +63,7 @@ fn app_on(db: PgPool) -> Router {
             calendar,
             reviews,
             gather,
+            streams: tara_streams::Streams::new(db.clone(), Storage::Off),
             leaderboard,
             notes,
             // Off: no keys, so none of these reach an outside service here.
@@ -284,6 +285,26 @@ async fn only_a_signed_in_person_gets_into_a_call_or_the_queue() {
     ] {
         assert_eq!(call(&app, None, method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(call(&app, Some("not-a-token"), method, path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_gets_a_live_pass_or_replay() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let app = tara_core::stream_routes::router(auth, tara_streams::Streams::new(db, Storage::Off));
+    let id = "00000000-0000-4000-8000-000000000000";
+    for (method, path) in [
+        ("POST", format!("/v1/live/{id}/publish")),
+        ("POST", format!("/v1/live/{id}/watch")),
+        ("GET", format!("/v1/live/{id}/replay")),
+    ] {
+        assert_eq!(call(&app, None, method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
     }
 }
 

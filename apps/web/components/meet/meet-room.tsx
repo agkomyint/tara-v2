@@ -13,8 +13,8 @@ import { ChevronUp, Copy, Info, LoaderCircle, MessageSquare, Mic, MicOff, Monito
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AfterCall, GatherStrip } from "@/components/meet/gather-call";
-import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@tara/ui/ui/button";
+import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { errorText } from "@/lib/api";
 import { gatherClient, MAX_PEOPLE, type GatherRoom, type Pass } from "@/lib/gather/client";
 
