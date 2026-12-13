@@ -1,12 +1,12 @@
 [package]
-name = "localtoprod-agent"
+name = "tara-doorway-agent"
 version = "0.3.0"
 edition = "2021"
 license-file = "../LICENSE"
-repository = "https://github.com/agkomyint/localtoprod"
+repository = "https://github.com/agkomyint/tara-v2"
 
 [[bin]]
-name = "localtoprod"
+name = "tara-doorway"
 path = "src/main.rs"
 
 [dependencies]
@@ -39,3 +39,6 @@ ring = "0.17"
 opt-level = "z"
 lto = true
 strip = true
+
+# Its own workspace: not part of the core build in the repository root.
+[workspace]

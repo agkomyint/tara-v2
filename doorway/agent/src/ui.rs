@@ -161,7 +161,7 @@ impl App {
     fn body(&mut self, ui: &mut egui::Ui, relay: u8, direct: bool, browser_recent: bool) {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("localtoprod").size(20.0).strong());
+                    ui.label(RichText::new("Tara Doorway").size(20.0).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(RichText::new(&self.host).color(MUTED));
                     });
@@ -368,13 +368,13 @@ impl App {
 pub fn run(link: String, relay_url: String) -> eframe::Result {
     let opts = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("localtoprod")
+            .with_title("Tara Doorway")
             .with_inner_size([460.0, 640.0])
             .with_min_inner_size([380.0, 420.0]),
         ..Default::default()
     };
     eframe::run_native(
-        "localtoprod",
+        "Tara Doorway",
         opts,
         Box::new(move |cc| {
             cc.egui_ctx.set_visuals(egui::Visuals::dark());

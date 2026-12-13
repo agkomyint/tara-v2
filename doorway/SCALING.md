@@ -1,4 +1,4 @@
-# Scaling localtoprod: many computers, big files, streaming
+# Scaling Tara Doorway: many computers, big files, streaming
 
 **Short answer:** yes, controlling many computers from one browser works with
 this design. The relay already handles each computer as its own encrypted
@@ -69,7 +69,7 @@ One browser holding N keys can control N computers, so it's a high-value target.
 Pasting one link per computer is fine for about 10 machines. For more:
 
 - **Enrolment code:** the browser generates a one-time code. On a new computer
-  you run `localtoprod --enroll CODE`. Both sides meet on a channel derived from
+  you run `Tara Doorway --enroll CODE`. Both sides meet on a channel derived from
   the code, the agent sends its secret (encrypted) and the browser adds it to
   the keyring. The relay still sees only ciphertext.
 - **Pre-provisioned installs (IT style):** bake an owner public key into the

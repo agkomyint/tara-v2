@@ -1,4 +1,4 @@
-//! localtoprod agent: connects *outbound* to the relay, so no port forwarding is
+//! Tara Doorway agent: connects *outbound* to the relay, so no port forwarding is
 //! needed. Every message is end-to-end encrypted with AES-256-GCM using a key
 //! derived from a pairing secret that only this machine and your browser know.
 
@@ -55,7 +55,7 @@ struct Config {
 fn config_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("localtoprod")
+        .join("localtoprod") // kept: holds the pairing secret of installed agents
         .join("config.json")
 }
 
@@ -68,7 +68,7 @@ fn new_secret() -> String {
 fn load_config() -> Result<Config> {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("usage: localtoprod [--url https://your-app.vercel.app] [--new-secret] [--headless] [--update]");
+        println!("usage: tara-doorway [--url https://your-app.vercel.app] [--new-secret] [--headless] [--update]");
         std::process::exit(0);
     }
     let url_arg = args.iter().position(|a| a == "--url").and_then(|i| args.get(i + 1)).cloned();
@@ -103,7 +103,7 @@ struct Session {
 impl Session {
     fn new(secret_b64: &str) -> Result<Self> {
         let secret = URL_SAFE_NO_PAD.decode(secret_b64).context("bad secret in config")?;
-        let hk = Hkdf::<Sha256>::new(Some(b"localtoprod/v1"), &secret);
+        let hk = Hkdf::<Sha256>::new(Some(b"localtoprod/v1") /* protocol label, kept so paired devices still connect */, &secret);
         let mut auth = [0u8; 32];
         let mut key = [0u8; 32];
         hk.expand(b"relay-auth", &mut auth).map_err(|_| anyhow!("hkdf"))?;
@@ -644,7 +644,7 @@ async fn run_agent(cfg: Config) -> Result<()> {
     let sess = Arc::new(Session::new(&cfg.secret)?);
 
     // Terminal banner (headless mode). The window shows the link itself and keeps it out of the activity log.
-    println!("localtoprod agent");
+    println!("Tara Doorway agent");
     println!("  relay   : {}", cfg.url);
     println!("  config  : {}
 ", config_path().display());
@@ -658,7 +658,7 @@ async fn run_agent(cfg: Config) -> Result<()> {
     log!("agent started");
 
     let http = reqwest::Client::builder()
-        .user_agent("localtoprod-agent/0.1")
+        .user_agent("tara-doorway-agent/0.1")
         .connect_timeout(Duration::from_secs(10))
         .build()?;
 

@@ -1,4 +1,4 @@
-// Browser side of localtoprod.
+// Browser side of Tara Doorway.
 //
 // Transport: a direct WebRTC data channel to the agent when possible (fast,
 // DTLS-encrypted, peer-to-peer), falling back to the Vercel relay. Relay
@@ -34,7 +34,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---------- crypto ----------
 async function deriveSession(secretB64) {
   const ikm = await crypto.subtle.importKey("raw", b64ToBytes(secretB64), "HKDF", false, ["deriveBits"]);
-  const salt = enc.encode("localtoprod/v1");
+  const salt = enc.encode("localtoprod/v1") /* protocol label, must match the agent */;
   const bits = (info, len) =>
     crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info: enc.encode(info) }, ikm, len * 8);
   // The relay token proves we hold the secret; the channel id is its hash,

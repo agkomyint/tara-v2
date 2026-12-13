@@ -1,4 +1,4 @@
-# Self-hosting localtoprod (without Vercel)
+# Self-hosting Tara Doorway (without Vercel)
 
 The relay is a small Bun + Hono app plus Redis. Vercel only provides hosting,
 HTTPS, the security headers and Upstash Redis. All of that can run on one cheap
@@ -101,7 +101,7 @@ bun run src/index.ts        # quick test: http://SERVER:3000
 `/etc/systemd/system/localtoprod-relay.service`:
 ```ini
 [Unit]
-Description=localtoprod relay
+Description=Tara Doorway relay
 After=network.target redis-server.service
 
 [Service]

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 /// Public half of the release signing key.
 const PUBLIC_KEY: &str = "GScxkNhf6HlUUc+wpzXWAihEJppJEvKbzdKCnCJUrtE=";
+// Kept on the localtoprod releases until Doorway is released from tara-v2.
 const MANIFEST_URL: &str = "https://github.com/agkomyint/localtoprod/releases/latest/download/latest.json";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 #[cfg(windows)]
@@ -83,7 +84,7 @@ fn verify(m: &Manifest) -> Result<()> {
 
 fn client() -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
-        .user_agent(concat!("localtoprod-agent/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("tara-doorway-agent/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(15))
         .build()?)
 }
@@ -140,15 +141,15 @@ pub fn cleanup_old() {
     }
 }
 
-/// `localtoprod --update`: check and install from the command line, no restart.
+/// `tara-doorway --update`: check and install from the command line, no restart.
 pub async fn cli() -> Result<()> {
-    println!("localtoprod v{CURRENT}: checking for updates…");
+    println!("Tara Doorway v{CURRENT}: checking for updates…");
     check(false).await;
     match state() {
         State::Available(m) => {
             println!("installing v{}…", m.version);
             install_inner(&m, false).await?;
-            println!("updated to v{}. Start localtoprod again to use it.", m.version);
+            println!("updated to v{}. Start Tara Doorway again to use it.", m.version);
         }
         State::Failed(e) => bail!("{e}"),
         _ => println!("already up to date."),

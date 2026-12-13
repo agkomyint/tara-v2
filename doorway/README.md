@@ -1,4 +1,4 @@
-# localtoprod
+# Tara Doorway
 
 Control your computer from any browser: a terminal, files, and the live screen
 with mouse and keyboard, end-to-end encrypted.
@@ -22,7 +22,7 @@ bytes it can't read.
   that never leaves your devices.
 - **Desktop app**: a small window with Start/Stop, a QR code, and an activity log.
 - **One-click updates**: the app checks GitHub for new versions and installs them
-  with **Update now** (or `localtoprod --update` on a server). Updates are signed
+  with **Update now** (or `Tara Doorway --update` on a server). Updates are signed
   with an Ed25519 key and the agent refuses anything that doesn't verify.
 
 ## How it works
@@ -66,15 +66,15 @@ disconnect everyone.
 ### Build the agent
 ```bash
 cd agent
-cargo build --release      # target/release/localtoprod(.exe)
-./target/release/localtoprod --url https://your-relay.example.com
+cargo build --release      # target/release/tara-doorway(.exe)
+./target/release/tara-doorway --url https://your-relay.example.com
 ```
 Requires a recent stable Rust (`rustup update`). Screen sharing is Windows-only for now. The terminal and
 files work on Windows, macOS and Linux.
 
 ### Publish a release (maintainers)
 ```bash
-python scripts/sign_release.py sign agent/target/release/localtoprod.exe 0.3.0 "notes"
+python scripts/sign_release.py sign agent/target/release/tara-doorway.exe 0.3.0 "notes"
 gh release create v0.3.0 localtoprod-windows-x64.exe latest.json   # agent reads releases/latest/download/latest.json
 ```
 The exe asset must be named `localtoprod-windows-x64.exe`. Forks must generate
