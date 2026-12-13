@@ -22,6 +22,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 `ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
 and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
 runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`; RingOS's kernel builds only for UEFI, so its CI lints and tests the rest), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
+`doorway/` is **Tara Doorway** (brought in from `localtoprod` with its history): reach your own computer from a browser, with a terminal, files and the screen, end-to-end encrypted. `doorway/agent` is a Rust program on the computer (its own Cargo workspace) and `doorway/web` a Bun relay and page. It still runs on its own relay; moving the relay into the core, an Orbit screen and Tara's use of it are not built yet. The labels `localtoprod/v1` and `localtoprod-update-v1`, the releases it updates from and its settings folder keep the old name so installed agents keep working.
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
