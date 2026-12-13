@@ -410,6 +410,26 @@ pastes, inquiries or tiers (every domain is open; LSI's old Pro limit is not app
 moderation, LSI's own accounts and keys are not read (so the old site's authors are not linked to members), the writes have
 only been checked in a rolled-back transaction.
 
+## ARGUS
+
+`apps/argus`: turns the videos, pictures and recordings a member uploads into data products (observations,
+alerts, evidence, exports), brought in from its own repo with its history. **It breaks the rule that features live
+in the core**, on purpose, to be quick: it is its own Next.js app (Bun runtime), served on Taraspace's address at
+`/argus` (`basePath`; the web forwards `/argus/*` to `ARGUS_URL`), and the Orbit app `argus`
+(`apps/web/components/panel/argus-app.tsx`) shows it in a frame (first-party code, not an artifact). Signed in
+only: it keeps no sign-in of its own; `src/lib/tara.ts` reads the member from the api's `get-session` with the
+forwarded cookie, keeps their row in `argus.user` (id = Tara account id) and takes their ten-minute token from
+`/api/auth/token`. Every model call (Muse Spark chat, SAM through `/v1/images/segment`, Muse Voice through
+`/v1/audio/transcriptions`) goes to Tara Gateway with that token, so Tara bills the member (`muse-spark-1.3` is a
+`meta` chat route; its price is a placeholder). Files go to the Spaces R2 bucket under `argus/`. Its tables are the
+`argus` schema (`apps/argus/drizzle`, row level security on), applied by `bun run db:migrate` and `migrate-argus` on
+deploy; it never touches `core.*`. Image `deploy/argus.Dockerfile`, service `argus` in `deploy/app.yml`. Gaps: the
+logic is TypeScript, not a core crate (the direction is `crates/argus`); "Ask ARGUS" is its own chat and should
+become Tara with ARGUS actions in `APPS`; no app actions, so Tara, the CLI and MCP cannot use it; ARGUS's MCP server
+and API keys were removed; whole-clip SAM tracking is off (the gateway has no `/files`); jobs run inside requests
+and fail once a member's token has expired; `sharp` is not in the image (pictures are sent unshrunk); its own
+tests need its old setup; no CLI or desktop screen; never run against real Meta keys or in production.
+
 ## Crafts archive
 
 `/v1/apps/crafts` (`crates/crafts`); signed in, or a Gateway key. The ASEAN crafts archive: 80 traditional crafts of

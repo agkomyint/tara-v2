@@ -15,7 +15,7 @@ PROFILES=${TARA_PROFILES---profile db}
 DRAIN=${TARA_DRAIN:-20}
 # HQ runs in each colour when .env names HQ_ORIGIN (its host gets its own site in Caddy, hq.caddy).
 HQ_HOST=$(sed -n "s|^HQ_ORIGIN='\{0,1\}https://\([^/'\"]*\).*|\1|p" .env 2>/dev/null | head -n 1)
-SERVICES="web api core${HQ_HOST:+ hq}"
+SERVICES="web api core argus${HQ_HOST:+ hq}"
 
 base() { docker compose -f compose.yml --env-file .env $PROFILES "$@"; }
 app() { local color=$1; shift; COLOR=$color docker compose -p "tara-$color" -f app.yml --env-file .env ${HQ_HOST:+--profile hq} "$@"; }
@@ -77,6 +77,7 @@ app "$next" --profile migrate pull --quiet --ignore-pull-failures
 # Migrations run while the old colour still serves, so they must suit both (see AGENTS.md, Database).
 app "$next" --profile migrate run --rm migrate-auth
 app "$next" --profile migrate run --rm migrate
+app "$next" --profile migrate run --rm migrate-argus
 if ! app "$next" up -d --no-build --force-recreate --wait --wait-timeout 300 $SERVICES || ! healthy "$next"; then
   echo "$next did not become healthy; traffic stays on $live"
   app "$next" logs --tail 60 $SERVICES || true

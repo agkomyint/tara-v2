@@ -118,7 +118,7 @@ pub enum Api {
     Aws,
     Searxng,
     Exa,
-    /// Meta's hosted models (api.meta.ai): images, segmentation (SAM) and transcription.
+    /// Meta's hosted models (api.meta.ai): chat (Muse Spark), images, segmentation (SAM) and transcription.
     Meta,
 }
 
@@ -130,7 +130,8 @@ impl Api {
             Api::Google => kind == "image",
             Api::Aws => kind == "speech",
             Api::Searxng | Api::Exa => kind == "search",
-            Api::Meta => matches!(kind, "image" | "segment" | "transcribe"),
+            // Chat (Muse Spark) is OpenAI-compatible, so it goes the same way as any other chat provider.
+            Api::Meta => matches!(kind, "chat" | "image" | "segment" | "transcribe"),
         }
     }
 

@@ -22,6 +22,7 @@ import { ProjectsApp } from "@/components/panel/projects-app";
 import { LinuxApp } from "@/components/panel/linux-app";
 import { ArcadeApp } from "@/components/panel/arcade-app";
 import { LocalAiApp } from "@/components/panel/local-ai-app";
+import { ArgusApp } from "@/components/panel/argus-app";
 import { MessagesApp } from "@/components/panel/messages-app";
 import { NoiseApp } from "@/components/panel/noise-app";
 import { NotMovedApp } from "@/components/panel/not-moved-app";
@@ -271,6 +272,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "settings" ? <SettingsApp />
               : app === "arcade" ? <ArcadeApp bar={active === app ? bar : null} />
               : app === "local-ai" ? <LocalAiApp bar={active === app ? bar : null} />
+              : app === "argus" ? <ArgusApp bar={active === app ? bar : null} />
               : app === "linux" ? (active === app ? <LinuxApp /> : null)
               : app === "connectors" ? <ConnectorsApp />
               : app === "models" ? <ModelsApp />

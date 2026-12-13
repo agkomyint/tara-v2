@@ -55,7 +55,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const api = process.env.API_URL ?? "http://127.0.0.1:4871";
     const core = process.env.CORE_URL ?? "http://127.0.0.1:4870";
+    // ARGUS (apps/argus) answers under /argus on this address, so the member's Tara sign-in reaches it.
+    const argus = process.env.ARGUS_URL ?? "http://127.0.0.1:3005";
     return [
+      { source: "/argus", destination: `${argus}/argus` },
+      { source: "/argus/:path*", destination: `${argus}/argus/:path*` },
       { source: "/api/auth/:path*", destination: `${api}/api/auth/:path*` },
       // Tara MCP: the core is the server, the auth service signs agents in.
       { source: "/mcp", destination: `${core}/mcp` },

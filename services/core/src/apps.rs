@@ -344,6 +344,7 @@ pub const SCREENS: &[&str] = &[
     "linux",
     "arcade",
     "local-ai",
+    "argus",
     "noise",
     "settings",
     "servers",
