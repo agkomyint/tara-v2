@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
+use tara_crafts::Crafts;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
@@ -148,6 +149,23 @@ const APPS: &[Manifest] = &[
         keywords: &["note", "write", "report", "research", "document", "save"],
     },
     Manifest {
+        app: "crafts",
+        name: "Crafts archive",
+        description: "Traditional crafts of Southeast Asia: 80 crafts of 11 ASEAN countries, with credited Wikimedia Commons pictures and sources",
+        keywords: &[
+            "craft",
+            "heritage",
+            "culture",
+            "asean",
+            "weaving",
+            "textile",
+            "archive",
+            "tradition",
+            "museum",
+            "art",
+        ],
+    },
+    Manifest {
         app: "lsi",
         name: "LSI",
         description: "A public research library: 1,600+ findings that answer open questions. Search it, check an idea is new, read a finding, add a question or publish one",
@@ -270,6 +288,7 @@ pub(crate) enum Kind {
     Tarafold,
     Design,
     Lsi,
+    Crafts,
     Markets,
     Projects,
     Code,
@@ -301,8 +320,9 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 }
 
 /// Orbit apps that have a screen on the web, those that live only there included.
-pub const SCREENS: [&str; 32] = [
+pub const SCREENS: &[&str] = &[
     "models",
+    "crafts",
     "markets",
     "projects",
     "secrets",
@@ -322,6 +342,7 @@ pub const SCREENS: [&str; 32] = [
     "pictures",
     "paint",
     "linux",
+    "arcade",
     "noise",
     "settings",
     "servers",
@@ -381,7 +402,7 @@ pub fn screen_run(arguments: &Value) -> std::result::Result<Value, String> {
 /// Only changes show something; reading and listing leave the screen alone. An app with no screen yet shows nothing.
 pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
     if matches!(tool, "open_app" | "close_app") {
-        let app = SCREENS.into_iter().find(|app| arguments["app"] == *app)?;
+        let app = SCREENS.iter().copied().find(|app| arguments["app"] == *app)?;
         let id = arguments["id"].as_str().filter(|_| tool == "open_app").unwrap_or("").into();
         let action = Some(if tool == "open_app" { "open" } else { "close" });
         return Some(Show { app, id, action });
@@ -479,6 +500,8 @@ pub struct Services {
     pub design: Design,
     /// The research library, in its own database.
     pub lsi: Lsi,
+    /// The ASEAN crafts archive, a read-only SQLite file inside the binary.
+    pub crafts: Crafts,
     pub markets: Markets,
     pub projects: Projects,
     pub code: tara_code::Code,
@@ -567,6 +590,7 @@ impl Apps {
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
             "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
+            "crafts" => (Kind::Crafts, actions!(services.crafts.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
@@ -615,6 +639,7 @@ impl Apps {
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
             Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
+            Kind::Crafts => services.crafts.run(user, tool, arguments).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
@@ -687,6 +712,7 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "crafts",
                 "lsi",
                 "design",
                 "tarafold",

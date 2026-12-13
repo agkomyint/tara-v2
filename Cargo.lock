@@ -3460,6 +3460,7 @@ dependencies = [
  "tara-cloud",
  "tara-code",
  "tara-connectors",
+ "tara-crafts",
  "tara-db",
  "tara-design",
  "tara-distributors",
@@ -3490,6 +3491,19 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "uuid",
+]
+
+[[package]]
+name = "tara-crafts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

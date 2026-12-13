@@ -16,9 +16,11 @@ import { GatherApp } from "@/components/panel/gather-app";
 import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
+import { CraftsApp } from "@/components/panel/crafts-app";
 import { MarketsApp } from "@/components/panel/markets-app";
 import { ProjectsApp } from "@/components/panel/projects-app";
 import { LinuxApp } from "@/components/panel/linux-app";
+import { ArcadeApp } from "@/components/panel/arcade-app";
 import { MessagesApp } from "@/components/panel/messages-app";
 import { NoiseApp } from "@/components/panel/noise-app";
 import { NotMovedApp } from "@/components/panel/not-moved-app";
@@ -253,9 +255,11 @@ export function RightPanel({ onText }: { onText: (text: string) => void }) {
               : app === "reviews" ? <ReviewsApp bar={active === app ? bar : null} />
               : app === "projects" ? <ProjectsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "markets" ? <MarketsApp bar={active === app ? bar : null} />
+              : app === "crafts" ? <CraftsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "leaderboard" ? <LeaderboardApp bar={active === app ? bar : null} />
               : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "settings" ? <SettingsApp />
+              : app === "arcade" ? <ArcadeApp bar={active === app ? bar : null} />
               : app === "linux" ? (active === app ? <LinuxApp /> : null)
               : app === "connectors" ? <ConnectorsApp />
               : app === "models" ? <ModelsApp />

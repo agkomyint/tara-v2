@@ -18,6 +18,7 @@ tara-reviews.workspace = true
 tara-gather.workspace = true
 tara-streams.workspace = true
 tara-lsi.workspace = true
+tara-crafts.workspace = true
 tara-notes.workspace = true
 tara-tarafold.workspace = true
 tara-design.workspace = true
