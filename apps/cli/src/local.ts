@@ -11,7 +11,7 @@
  */
 import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { ChatAsk, ChatDevice, ChatEffort, ChatView, TaraChat } from "@tara/sdk";
+import type { ChatAsk, ChatComputer, ChatEffort, ChatView, TaraChat } from "@tara/sdk";
 
 import { parseArgs, safeJson } from "./actions.ts";
 import type { Context } from "./context.ts";
@@ -102,13 +102,13 @@ async function text(path: string) {
   return content;
 }
 
-function shellCommand(device: ChatDevice, command: string): string[] {
+function shellCommand(device: ChatComputer, command: string): string[] {
   if (device.shell === "powershell") return ["powershell", "-NoProfile", "-NonInteractive", "-Command", command];
   if (device.shell === "cmd") return ["cmd", "/d", "/s", "/c", command];
   return [device.shell, "-c", command];
 }
 
-async function run(root: string, device: ChatDevice, command: string, seconds: number) {
+async function run(root: string, device: ChatComputer, command: string, seconds: number) {
   const started = Date.now();
   const child = Bun.spawn(shellCommand(device, command), { cwd: root, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   let timedOut = false;
@@ -127,7 +127,7 @@ async function run(root: string, device: ChatDevice, command: string, seconds: n
 }
 
 /** Runs one `local_` call inside `root`. Never throws: what went wrong is the answer. */
-export async function perform(root: string, device: ChatDevice, tool: string, input: Record<string, unknown>): Promise<{ ok: boolean; result: string }> {
+export async function perform(root: string, device: ChatComputer, tool: string, input: Record<string, unknown>): Promise<{ ok: boolean; result: string }> {
   const str = (name: string) => (typeof input[name] === "string" ? (input[name] as string) : undefined);
   try {
     switch (tool) {
@@ -199,7 +199,7 @@ function describe(tool: string, input: Record<string, unknown>) {
   return `${tool.replace("local_", "").replaceAll("_", " ")}${value ? `: ${clean(value).slice(0, 160)}` : ""}`;
 }
 
-export function thisDevice(folder: string): ChatDevice {
+export function thisDevice(folder: string): ChatComputer {
   const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
   const shell = os === "windows" ? "powershell" : process.env.SHELL?.endsWith("zsh") ? "zsh" : Bun.which("bash") ? "bash" : "sh";
   return { folder: basename(folder) || "project", os, shell };
@@ -243,7 +243,7 @@ export async function local(argv: string[], context: Context) {
 }
 
 /** Reads the chat until the reply ends, running and answering what it asks of this computer and of the person. */
-async function loop(context: Context, chat: TaraChat, id: string, turn: string, root: string, device: ChatDevice, mode: Mode): Promise<ChatView> {
+async function loop(context: Context, chat: TaraChat, id: string, turn: string, root: string, device: ChatComputer, mode: Mode): Promise<ChatView> {
   const handled = new Set<string>();
   for (;;) {
     const view = await chat.read(id);
@@ -257,7 +257,7 @@ async function loop(context: Context, chat: TaraChat, id: string, turn: string, 
   }
 }
 
-async function answerOne(context: Context, ask: ChatAsk, root: string, device: ChatDevice, mode: Mode) {
+async function answerOne(context: Context, ask: ChatAsk, root: string, device: ChatComputer, mode: Mode) {
   if (ask.kind === "question") {
     context.out(clean(ask.question));
     ask.options.forEach((option, at) => context.out(`  ${at + 1}. ${clean(option)}`));

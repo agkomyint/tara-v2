@@ -69,11 +69,14 @@ export type ChatAgent = {
 export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "denied" | "missed"; answer?: string } & (
   | { kind: "question"; question: string; options: string[] }
   | { kind: "approval"; tool: string; arguments: unknown }
-  /** A call on the person's own computer, which the app that sent the message (the CLI) runs and answers. */
+  /** A call on the person's own device, which the app that sent the message (the CLI, or the web's browser tools) runs and answers. */
   | { kind: "device"; tool: string; arguments: unknown }
 );
 /** What the app says about the computer it runs `local_` tools on. Only the folder's name, never its path. */
-export type ChatDevice = { folder: string; os: "windows" | "macos" | "linux"; shell: "bash" | "zsh" | "sh" | "powershell" | "cmd" };
+export type ChatComputer = { folder: string; os: "windows" | "macos" | "linux"; shell: "bash" | "zsh" | "sh" | "powershell" | "cmd" };
+export type ChatDevice = ChatComputer
+  /** The browser tab sending the message (the web, when the person lets Tara use it): its `local_gpu`, `local_ai` and `local_js`. */
+  | { kind: "browser" };
 export type ChatReply = { text: string } | { allow: boolean } | { ok: boolean; result: string };
 export type ChatTurn = {
   id: string;

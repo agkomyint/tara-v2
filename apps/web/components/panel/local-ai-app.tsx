@@ -6,7 +6,8 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import { AppBar } from "@/components/panel/app-bar";
 import { Button } from "@tara/ui/ui/button";
 import { ScrollArea } from "@tara/ui/ui/scroll-area";
-import { forget, inspect, isSaved, load, MODEL, modelBytes, reply, unsupported, type Message, type Text } from "@/lib/taraference/local";
+import { exclusive, forget, isSaved, MODEL, ready, reply, unload, unsupported, type Message, type Text } from "@/lib/taraference/local";
+import { browserToolsOn, setBrowserTools } from "@/lib/taraference/tools";
 
 type Phase = "idle" | "downloading" | "loading" | "ready" | "failed";
 
@@ -30,9 +31,12 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
   const end = useRef<HTMLDivElement>(null);
   const blocked = unsupported();
 
+  // Orbit draws its apps only in the browser, so the switch can be read at once.
+  const [lend, setLend] = useState(() => typeof window !== "undefined" && browserToolsOn());
+
   useEffect(() => { isSaved().then(setSaved, () => setSaved(false)); }, []);
-  // The model holds GPU memory: give it back when the app closes.
-  useEffect(() => () => { abort.current?.abort(); stop.current = true; text.current?.free(); text.current = null; }, []);
+  // The model is shared with Tara's local_ai and stays loaded; only a reply being written stops with the app.
+  useEffect(() => () => { abort.current?.abort(); stop.current = true; }, []);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, writing]);
 
   const start = useCallback(async () => {
@@ -42,12 +46,10 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
     const controller = new AbortController();
     abort.current = controller;
     try {
-      const bytes = await modelBytes(setProgress, controller.signal);
-      setSaved(true);
-      setPhase("loading");
-      const about = await inspect(bytes);
-      if (!about.webgpu) throw new Error(`This model (${about.architecture ?? "unknown"}) cannot run in the browser.`);
-      const loaded = await load(bytes);
+      const loaded = await ready((done) => {
+        setProgress(done);
+        if (done >= 1) { setSaved(true); setPhase("loading"); }
+      }, controller.signal);
       text.current = loaded;
       setAdapter((JSON.parse(loaded.info()) as { adapter?: string }).adapter ?? "");
       setPhase("ready");
@@ -70,7 +72,8 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
     setWriting("");
     stop.current = false;
     try {
-      const done = await reply(text.current, next, setWriting, () => stop.current);
+      const model = text.current;
+      const done = await exclusive(() => reply(model, next, setWriting, () => stop.current));
       setMessages([...next, { role: "assistant", content: done.reply || "…" }]);
       setSpeed(done.tokens > 1 ? `${done.tokens} tokens · ${done.perSecond.toFixed(1)} a second` : "");
     } catch (error) {
@@ -91,8 +94,8 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
 
   const clear = () => { setMessages([]); setSpeed(""); setFailed(""); };
   const removeModel = async () => {
-    text.current?.free();
     text.current = null;
+    await unload();
     await forget();
     setSaved(false);
     setMessages([]);
@@ -137,6 +140,7 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
         : <Button type="button" variant="accent" className="self-start" disabled={Boolean(blocked)} onClick={() => void start()}>
           {saved ? "Start" : `Download and start (${mb(MODEL.bytes)})`}
         </Button>}
+        <Lend on={lend} onChange={(on) => { setBrowserTools(on); setLend(on); }} />
         <p className="text-xs text-muted-foreground">
           Model: <a href={MODEL.page} target="_blank" rel="noreferrer" className="underline underline-offset-2">{MODEL.name}</a> by Qwen, {MODEL.licence}.
           Engine: taraference. Needs a browser with WebGPU (Chrome or Edge on a computer) and about 1.5 GB of free memory.
@@ -146,7 +150,10 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
     : <>
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex max-w-2xl flex-col gap-3 p-4">
-          {messages.length === 0 && !busy ? <p className="text-sm text-muted-foreground">Ready on {adapter || "your graphics card"}. Ask it anything; it stays on this device.</p> : null}
+          {messages.length === 0 && !busy ? <>
+            <p className="text-sm text-muted-foreground">Ready on {adapter || "your graphics card"}. Ask it anything; it stays on this device.</p>
+            <Lend on={lend} onChange={(on) => { setBrowserTools(on); setLend(on); }} />
+          </> : null}
           {messages.map((message, i) => <Bubble key={i} message={message} />)}
           {busy ? <Bubble message={{ role: "assistant", content: writing || "…" }} /> : null}
           {failed ? <p className="text-sm text-destructive">{failed}</p> : null}
@@ -170,6 +177,20 @@ export function LocalAiApp({ bar }: { bar: HTMLElement | null }) {
       </form>
     </>}
   </section>;
+}
+
+/** Lets Tara, in the chat, use this browser: its GPU, this model and a sandbox for JavaScript. */
+function Lend({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return <label className="flex min-h-10 cursor-pointer items-start gap-3 rounded-xl border border-border p-3">
+    <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 size-4 accent-[var(--accent)]" />
+    <span className="flex flex-col gap-0.5">
+      <span className="text-sm font-medium">Let Tara use this browser in chat</span>
+      <span className="text-xs text-muted-foreground">
+        Tara can then ask this model, read what your graphics card can do, and run JavaScript in a sandbox with no
+        network, while this tab is open. Each call shows in the chat. Messages you send from now on carry it.
+      </span>
+    </span>
+  </label>;
 }
 
 function Bubble({ message }: { message: Message }) {

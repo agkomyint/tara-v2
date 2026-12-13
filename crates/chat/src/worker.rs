@@ -751,6 +751,9 @@ async fn ask_person(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>)
             None if is_device(&call.name) && (claimed.device.is_none() || claimed.parent.is_some()) => {
                 answer(chat, claimed, run, &call, false, "No computer is connected to this reply.").await?
             }
+            None if is_device(&call.name) && !claimed.device.as_ref().is_some_and(|device| crate::device::offers(device, &call.name)) => {
+                answer(chat, claimed, run, &call, false, "The device connected to this reply does not have that tool.").await?
+            }
             None if is_device(&call.name) => match question(&call) {
                 Ok(ask) => {
                     new.push(ask);

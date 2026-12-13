@@ -1,4 +1,4 @@
-import { isOpen, TaraError, type ActionShow, type ChatEffort, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type LiveReply, type TaraChat, type User } from "@tara/sdk";
+import { isOpen, TaraError, type ActionShow, type ChatDevice, type ChatEffort, type ChatReply, type ChatSummary, type ChatTurn, type ChatView, type LiveReply, type TaraChat, type User } from "@tara/sdk";
 import { create } from "zustand";
 
 import { chatClient } from "@/lib/chat/client";
@@ -12,6 +12,7 @@ import { changesMarkets } from "@/lib/markets/client";
 import { changesProjects } from "@/lib/projects/client";
 import { changesNotes } from "@/lib/notes/client";
 import { stopLinux } from "@/lib/orbit/linux";
+import { browserDevice, watchBrowserCalls } from "@/lib/taraference/tools";
 import { changesMessages } from "@/lib/messages/client";
 import { changesSpaces } from "@/lib/spaces/client";
 import { pictureBudget, uploadPicture, type Picture } from "@/lib/pictures";
@@ -83,6 +84,8 @@ type Options = {
   onToolDone?: (name: string) => void;
   /** A tool asks for something to be opened. */
   onShow?: (show: ActionShow) => void;
+  /** The device the next message may name, so the reply is offered its tools (this browser's, when allowed). */
+  device?: () => ChatDevice | undefined;
 };
 
 export const isWorking = (view: ChatView | undefined) => view?.turns.some((turn) => isOpen(turn.status)) ?? false;
@@ -94,7 +97,7 @@ export const isBusy = (view: ChatView | undefined) => view?.turns.some((turn) =>
 
 const message = (problem: unknown) => (problem instanceof Error ? problem.message : "Tara could not do that. Try again.");
 
-export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture, onToolDone, onShow }: Options) {
+export function createWorkspaceStore({ api, models, storage, retryMs = 700, upload = uploadPicture, onToolDone, onShow, device }: Options) {
   // A stream read again repeats its events; the person is not pulled back to what they already left.
   const shown = new Set<string>();
   let watcher: { id: string; controller: AbortController } | null = null;
@@ -392,7 +395,8 @@ export function createWorkspaceStore({ api, models, storage, retryMs = 700, uplo
             levels = get().levels[model];
           }
           const effort = effortFor(get().effort, levels);
-          const body = { id: turn, text: clean, model, ask: true, ...(effort ? { effort } : {}), ...(images.length ? { images } : {}) };
+          const on = device?.();
+          const body = { id: turn, text: clean, model, ask: true, ...(effort ? { effort } : {}), ...(images.length ? { images } : {}), ...(on ? { device: on } : {}) };
           try {
             await api.send(id, body);
           } catch (problem) {
@@ -493,4 +497,11 @@ export const useWorkspaceStore = createWorkspaceStore({
     if (show.app === "linux" && show.action === "close") stopLinux();
     usePanelStore.getState().reveal(show, isWide());
   },
+  device: browserDevice,
 });
+
+// Tara's calls to this browser (local_gpu, local_ai, local_js) are run here and answered.
+watchBrowserCalls(
+  (listener) => useWorkspaceStore.subscribe((state) => listener(state.chats)),
+  (id, turn, call, reply) => useWorkspaceStore.getState().answer(id, turn, call, reply),
+);

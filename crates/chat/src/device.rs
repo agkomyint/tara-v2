@@ -1,6 +1,9 @@
-//! The person's own computer. When the app that sends a message says which folder Tara may work in (the CLI does),
+//! The person's own device. When the app that sends a message says which folder Tara may work in (the CLI does),
 //! the reply is offered these tools. The core never runs them: each call waits like a question until that app runs it
 //! in that folder, under the person's own rules for what needs their yes, and sends back what came of it.
+//!
+//! A browser is the other kind of device (`{"kind": "browser"}`, sent by the web when the person turns it on): its
+//! tools run in that browser tab, on its GPU or in a sandboxed frame, and the tab answers them the same way.
 use serde_json::{Value, json};
 
 /// Every tool here starts with this.
@@ -10,8 +13,19 @@ const MAX_NAME: usize = 80;
 pub const MAX_RESULT_CHARS: usize = 200_000;
 
 pub fn is_device(name: &str) -> bool {
-    name.starts_with(PREFIX) && NAMES.contains(&name)
+    name.starts_with(PREFIX) && (NAMES.contains(&name) || BROWSER.contains(&name))
 }
+
+/// Whether the device a reply was sent from has this tool: a browser never gets a computer's, nor the reverse.
+pub fn offers(device: &Value, name: &str) -> bool {
+    if is_browser(device) { BROWSER.contains(&name) } else { NAMES.contains(&name) }
+}
+
+fn is_browser(device: &Value) -> bool {
+    device["kind"] == "browser"
+}
+
+const BROWSER: [&str; 3] = ["local_gpu", "local_ai", "local_js"];
 
 const NAMES: [&str; 6] = [
     "local_list_files",
@@ -24,6 +38,11 @@ const NAMES: [&str; 6] = [
 
 /// What the sending app says about the computer, checked and kept to what is needed.
 pub fn checked(device: &Value) -> Result<Value, &'static str> {
+    match device["kind"].as_str() {
+        Some("browser") => return Ok(json!({"kind": "browser"})),
+        None | Some("computer") => {}
+        Some(_) => return Err("device.kind is computer or browser"),
+    }
     let name = device["folder"].as_str().map(str::trim).unwrap_or("");
     if name.is_empty() || name.chars().count() > MAX_NAME || name.chars().any(char::is_control) {
         return Err("device.folder is the folder's name, 1 to 80 characters");
@@ -46,6 +65,9 @@ fn tool(name: &str, description: String, properties: Value, required: &[&str]) -
 
 /// The tools for one computer.
 pub fn tools(device: &Value) -> Vec<Value> {
+    if is_browser(device) {
+        return browser_tools();
+    }
     let folder = device["folder"].as_str().unwrap_or("the folder");
     let os = device["os"].as_str().unwrap_or("");
     let shell = device["shell"].as_str().unwrap_or("");
@@ -90,6 +112,35 @@ pub fn tools(device: &Value) -> Vec<Value> {
     ]
 }
 
+/// The tools of the browser tab the person is chatting in.
+fn browser_tools() -> Vec<Value> {
+    let on = "in the browser tab the person is chatting from, on their own device";
+    vec![
+        tool(
+            "local_gpu",
+            format!("Describe the graphics card and WebGPU support {on}: adapter, limits, features, CPU threads, memory."),
+            json!({}),
+            &[],
+        ),
+        tool(
+            "local_ai",
+            format!(
+                "Ask the small language model that runs {on} (Qwen2.5 0.5B on its GPU through WebGPU, taraference). It is private and free but weak: use it to show on-device AI, for short simple text, or when the person asks for it. It works only once the person has downloaded the model in the On-device AI app."
+            ),
+            json!({"prompt": {"type": "string", "minLength": 1}, "system": {"type": "string", "description": "Optional system message."}, "max_tokens": {"type": "integer", "minimum": 1, "maximum": 512}}),
+            &["prompt"],
+        ),
+        tool(
+            "local_js",
+            format!(
+                "Run JavaScript {on}, in a sandboxed frame with no network, no storage and no access to the page, and get what it logged and returned. `code` is the body of an async function: use console.log and return a value (JSON is sent back). It stops after `seconds` (at most 30). Use it for calculations, data work and quick checks."
+            ),
+            json!({"code": {"type": "string", "minLength": 1}, "seconds": {"type": "integer", "minimum": 1, "maximum": 30}}),
+            &["code"],
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,6 +153,23 @@ mod tests {
         for tool in tools(&json!({"folder": "app", "os": "linux", "shell": "bash"})) {
             assert!(is_device(tool["function"]["name"].as_str().unwrap()));
         }
+    }
+
+    #[test]
+    fn a_browser_has_only_its_own_tools() {
+        let browser = checked(&json!({"kind": "browser", "folder": "x"})).unwrap();
+        assert_eq!(browser, json!({"kind": "browser"}));
+        let names: Vec<String> = tools(&browser).iter().map(|t| t["function"]["name"].as_str().unwrap().to_owned()).collect();
+        assert_eq!(names, ["local_gpu", "local_ai", "local_js"]);
+        for name in &names {
+            assert!(is_device(name));
+            assert!(offers(&browser, name));
+        }
+        let computer = json!({"folder": "app", "os": "linux", "shell": "bash"});
+        assert!(!offers(&browser, "local_run"));
+        assert!(!offers(&computer, "local_js"));
+        assert!(offers(&computer, "local_run"));
+        assert!(checked(&json!({"kind": "phone"})).is_err());
     }
 
     #[test]

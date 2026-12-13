@@ -28,3 +28,10 @@ it stands, and what bringing it to the browser would take. Nothing here is start
 For each: run it natively with the wgpu engine on a real GPU first, then build it for wasm, then make the Orbit
 screen. The wasm stays a prebuilt file in `apps/web/public/taraference/`, never built in CI. Each model is downloaded
 by the browser from its own pinned source, never served or stored by Tara.
+
+## Tara using the browser
+
+Tara in chat can already call this browser when the person turns it on in On-device AI: `local_gpu`, `local_ai`
+(this model) and `local_js` (a sandbox with no network). Each feature above that reaches the browser can become one more
+such tool (for example `local_cutout` for background removal), added to `BROWSER` in `crates/chat/src/device.rs` and
+run in `apps/web/lib/taraference/tools.ts`.
