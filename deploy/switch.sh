@@ -74,6 +74,17 @@ if [ -n "$PROFILES" ]; then # the apps' own databases, made once
     base exec -T appdb psql -U tara -d postgres -Atc "select 1 from pg_database where datname = '$name'" < /dev/null | grep -q 1 \
       || base exec -T appdb createdb -U tara "$name" < /dev/null
   done
+  # Once: with LSI_IMPORT_URL (the old LSI database) set and lsi still empty, copy LSI over. Neon's own auth
+  # schema stays behind. Delete the secret afterwards.
+  import=$(sed -n "s/^LSI_IMPORT_URL='\(.*\)'$/\1/p" .env | head -n 1)
+  if [ -n "$import" ] && [ "$(base exec -T appdb psql -U tara -d lsi -Atc "select to_regclass('public.questions') is null" < /dev/null)" = t ]; then
+    echo "copying LSI into appdb"
+    base exec -T -e SRC="$import" appdb sh -c \
+      'pg_dump "$SRC" -Fc --no-owner --no-acl -N neon_auth | pg_restore -U tara -d lsi --no-owner --no-acl' < /dev/null \
+      || echo "the LSI copy reported errors; check the counts below"
+    base exec -T appdb psql -U tara -d lsi -Atc \
+      "select 'lsi now holds ' || (select count(*) from questions) || ' questions and ' || (select count(*) from research) || ' findings'" < /dev/null
+  fi
 fi
 # Makes the edge network too, without touching a Caddy that is already serving.
 base create --no-recreate caddy
