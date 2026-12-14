@@ -38,7 +38,7 @@ You give your Contribution as it is, with no warranty. The Project does not have
 
 ## 6. How You agree
 
-You agree by replying to the bot's comment on your first pull request with exactly:
+You agree by writing exactly this in a comment on your first pull request:
 
 > I have read the CLA Document and I hereby sign the CLA
 

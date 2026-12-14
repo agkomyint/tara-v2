@@ -13,8 +13,8 @@ Thanks for wanting to help. Tara is source-available under the [Elastic License 
 
 ## The CLA
 
-You must agree to the [Contributor License Agreement](CLA.md) before a pull request can be merged. A bot comments on your first
-pull request; reply with the sentence it asks for. You sign once. This lets the project keep one clean licence and change it later.
+You must agree to the [Contributor License Agreement](CLA.md) before a pull request can be merged. Write this sentence in a comment on your first
+pull request: "I have read the CLA Document and I hereby sign the CLA". A maintainer records it. You sign once. This lets the project keep one clean licence and change it later.
 
 ## Run it
 
