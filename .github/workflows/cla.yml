@@ -9,7 +9,10 @@ on:
     types: [opened, closed, synchronize]
 
 permissions:
-  contents: read
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
 
 jobs:
   cla:
@@ -17,4 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: echo bisect
+      - uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: signatures/cla.json
+          path-to-document: https://github.com/${{ github.repository }}/blob/main/CLA.md
+          branch: cla-signatures
+          allowlist: agkomyint,dependabot[bot],github-actions[bot]
