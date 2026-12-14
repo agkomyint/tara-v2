@@ -145,7 +145,10 @@ impl Interpreter {
         let heading = rules::title(heading)?;
         let pair = rules::pair(pair)?;
         let mut tx = self.db.begin().await?;
-        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE").bind(account).execute(&mut *tx).await?;
+        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
         let made: Option<Uuid> = sqlx::query_scalar("SELECT id FROM core.interp_project WHERE account_id = $1 AND once = $2")
             .bind(account)
             .bind(once)
@@ -154,11 +157,10 @@ impl Interpreter {
         if let Some(id) = made {
             return Ok(id);
         }
-        let today: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM core.interp_project WHERE account_id = $1 AND created_at > now() - interval '1 day'")
-                .bind(account)
-                .fetch_one(&mut *tx)
-                .await?;
+        let today: i64 = sqlx::query_scalar("SELECT count(*) FROM core.interp_project WHERE account_id = $1 AND created_at > now() - interval '1 day'")
+            .bind(account)
+            .fetch_one(&mut *tx)
+            .await?;
         if today >= rules::PROJECTS_PER_DAY {
             return Err(Error(StatusCode::TOO_MANY_REQUESTS, "That is enough new projects for one day".into()));
         }
@@ -299,7 +301,10 @@ impl Interpreter {
         if added.rows_affected() == 0 {
             return self.made(account, once).await?.ok_or_else(missing);
         }
-        sqlx::query("UPDATE core.interp_project SET updated_at = now() WHERE id = $1").bind(project).execute(&mut *tx).await?;
+        sqlx::query("UPDATE core.interp_project SET updated_at = now() WHERE id = $1")
+            .bind(project)
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         tracing::info!(project = %project, account = %account, source, language = %heard.language, "interpreter piece kept");
         Ok(json!({

@@ -113,14 +113,38 @@ impl Argus {
             Ok((_, tokens)) => (true, *tokens, None),
             Err(problem) => (false, None, Some(problem.as_str())),
         };
-        self.record(db, &claimed, "model", "Read the picture", Some(&self.model), ok, timer.elapsed().as_millis() as i32, tokens, 0, error).await;
+        self.record(
+            db,
+            &claimed,
+            "model",
+            "Read the picture",
+            Some(&self.model),
+            ok,
+            timer.elapsed().as_millis() as i32,
+            tokens,
+            0,
+            error,
+        )
+        .await;
         let saved = match outcome {
             Ok((reading, _)) => {
-                        let timer = std::time::Instant::now();
+                let timer = std::time::Instant::now();
                 let wrote = reading.findings.len().min(MAX_FINDINGS) as i32;
                 let saved = self.save(db, &claimed, reading).await;
                 let failed = saved.as_ref().err().map(|error| error.1.clone());
-                self.record(db, &claimed, "code", "Check and keep observations", None, saved.is_ok(), timer.elapsed().as_millis() as i32, None, wrote, failed.as_deref()).await;
+                self.record(
+                    db,
+                    &claimed,
+                    "code",
+                    "Check and keep observations",
+                    None,
+                    saved.is_ok(),
+                    timer.elapsed().as_millis() as i32,
+                    None,
+                    wrote,
+                    failed.as_deref(),
+                )
+                .await;
                 saved
             }
             Err(problem) => {
@@ -193,7 +217,9 @@ impl Argus {
             (Some(a), Some(b)) => Some((a as i32, b as i32)),
             _ => None,
         };
-        parse(text).map(|reading| (reading, tokens)).ok_or_else(|| "The model did not answer in the expected form".to_string())
+        parse(text)
+            .map(|reading| (reading, tokens))
+            .ok_or_else(|| "The model did not answer in the expected form".to_string())
     }
 
     /// Records one step. A step that cannot be written is only logged: reading a picture never fails because of it.

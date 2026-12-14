@@ -110,6 +110,7 @@ function One({ id, bar, onBack }: Bar & { id: string; onBack: () => void }) {
   const [text, setText] = useState("");
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const finishRef = useRef<() => Promise<void>>(async () => undefined);
   const [sending, setSending] = useState(false);
   const { busy, problem, act } = useAct(() => setAgain((count) => count + 1));
   const rec = useRef<{ stop: () => Promise<Float32Array[]> } | null>(null);
@@ -135,7 +136,12 @@ function One({ id, bar, onBack }: Bar & { id: string; onBack: () => void }) {
     node.onaudioprocess = (event) => { parts.push(new Float32Array(event.inputBuffer.getChannelData(0))); };
     source.connect(node);
     node.connect(context.destination);
-    const clock = setInterval(() => setSeconds((value) => value + 1), 1000);
+    let elapsed = 0;
+    const clock = setInterval(() => {
+      elapsed += 1;
+      setSeconds(elapsed);
+      if (elapsed >= MAX_SECONDS) void finishRef.current();
+    }, 1000);
     const stop = async () => {
       clearInterval(clock);
       node.disconnect();
@@ -159,7 +165,7 @@ function One({ id, bar, onBack }: Bar & { id: string; onBack: () => void }) {
       try { await interpreterClient.sound(id, wav(parts, RATE), crypto.randomUUID()); } finally { setSending(false); }
     });
   };
-  useEffect(() => { if (recording && seconds >= MAX_SECONDS) void finish(); }, [seconds]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { finishRef.current = finish; });
 
   const send = () => act(async () => {
     await interpreterClient.text(id, text, crypto.randomUUID());
