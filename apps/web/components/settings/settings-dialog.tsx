@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Gauge, KeyRound, MessagesSquare, Plug, SlidersHorizontal, UserRound } from "lucide-react";
+import { Gauge, KeyRound, Sparkles, MessagesSquare, Plug, SlidersHorizontal, UserRound } from "lucide-react";
 
 import { AccountSection } from "@/components/settings/account-section";
 import { ApiKeysSection } from "@/components/settings/api-keys-section";
 import { AppearanceSection } from "@/components/settings/appearance-section";
 import { ChatStyleSection } from "@/components/settings/chat-style-section";
+import { GeniusSection } from "@/components/settings/genius-section";
 import { McpSection } from "@/components/settings/mcp-section";
 import { UsageSection } from "@/components/settings/usage-section";
 import { Button } from "@tara/ui/ui/button";
@@ -21,7 +22,8 @@ export type SettingsSectionId =
   | "api-keys"
   | "mcp"
   | "appearance"
-  | "chat";
+  | "chat"
+  | "genius";
 
 export const SETTINGS_SECTIONS: Array<{ id: SettingsSectionId; label: string; icon: typeof UserRound }> = [
   { id: "account", label: "Account", icon: UserRound },
@@ -30,6 +32,7 @@ export const SETTINGS_SECTIONS: Array<{ id: SettingsSectionId; label: string; ic
   { id: "mcp", label: "Tara MCP", icon: Plug },
   { id: "appearance", label: "Appearance", icon: SlidersHorizontal },
   { id: "chat", label: "Chat thread", icon: MessagesSquare },
+  { id: "genius", label: "Genius Mode", icon: Sparkles },
 ];
 
 /** Account settings, carried over from v1: a dialog everywhere, fullscreen on phones. */
@@ -76,6 +79,7 @@ export function SettingsDialog({
                   {section === "mcp" ? <McpSection /> : null}
                   {section === "appearance" ? <AppearanceSection /> : null}
                   {section === "chat" ? <ChatStyleSection /> : null}
+                  {section === "genius" ? <GeniusSection /> : null}
                 </>
               ) : null}
               {viewer.status === "guest" ? (
