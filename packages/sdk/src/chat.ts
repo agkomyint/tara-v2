@@ -163,7 +163,7 @@ export function createTaraChat({ baseUrl, token, fetch: send = (input, init) => 
      */
     send: async (
       chatId: string,
-      message: { id: string; text: string; model: string; effort?: ChatEffort; ask?: boolean; images?: ChatUpload[]; device?: ChatDevice },
+      message: { id: string; text: string; model: string; effort?: ChatEffort; ask?: boolean; images?: ChatUpload[]; device?: ChatDevice; genius?: boolean },
     ) =>
       void (await request(`${chat(chatId)}/turns`, "POST", message)),
     /** What the session had open in Orbit, as the app that saved it wrote it; null when nothing was. */
