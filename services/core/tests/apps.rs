@@ -53,6 +53,7 @@ fn app_on(db: PgPool) -> Router {
     ));
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
     // ARGUS's own database is not connected here; refusals come before it is needed.
+    let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), None).with_auth(auth.clone());
     let argus = tara_argus::Argus::new(None, Storage::Off, gateway.clone(), None).with_auth(auth.clone());
     let pictures = tara_argus::router(argus.clone());
     apps::router(
@@ -89,6 +90,7 @@ fn app_on(db: PgPool) -> Router {
             design: tara_design::Design::new(db.clone(), None),
             lsi: tara_lsi::Lsi::new(None),
             argus,
+            interpreter,
             crafts: tara_crafts::Crafts::open(),
             distributors: tara_distributors::Distributors::new(db.clone()),
             platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
@@ -164,6 +166,8 @@ async fn nobody_and_bad_tokens_are_refused() {
         ("POST", "/v1/apps/gather/meet"),
         ("POST", "/v1/apps/crafts/search"),
         ("POST", "/v1/apps/crafts/read"),
+        ("POST", "/v1/apps/interpreter/projects"),
+        ("POST", "/v1/apps/interpreter/create"),
         ("POST", "/v1/apps/argus/projects"),
         ("POST", "/v1/apps/argus/create"),
         ("POST", "/v1/apps/argus/review"),

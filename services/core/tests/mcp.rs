@@ -70,6 +70,7 @@ fn app_on(db: PgPool) -> Router {
         design: tara_design::Design::new(db.clone(), None),
         lsi: tara_lsi::Lsi::new(None),
         argus: tara_argus::Argus::new(None, tara_spaces::Storage::Off, gateway.clone(), None),
+        interpreter: tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), None),
         crafts: tara_crafts::Crafts::open(),
         distributors: tara_distributors::Distributors::new(db.clone()),
         platform: Platform::new(db, client, auth.clone(), gateway),
