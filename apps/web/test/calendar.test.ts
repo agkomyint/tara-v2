@@ -38,6 +38,9 @@ describe("Calendar", () => {
     store.getState().appChanged("calendar");
     expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "calendar"], changed: 1 });
     store.getState().reveal({ app: "calendar", id: "" }, true);
+    expect(store.getState()).toMatchObject({ active: "notes" });
+    store.getState().home();
+    store.getState().reveal({ app: "calendar", id: "" }, true);
     expect(store.getState()).toMatchObject({ active: "calendar", open: true });
     expect(parseView({ tabs: ["calendar"], active: "calendar" }).active).toBe("calendar");
   });

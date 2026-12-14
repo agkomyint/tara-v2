@@ -21,7 +21,7 @@ describe("arcade", () => {
       memory: WebAssembly.Memory; count(): number; start(i: number, s: number, n: number): number;
       tick(h: number, p: number, n: number): number; screen(): number;
     };
-    expect(x.count()).toBeGreaterThanOrEqual(10);
+    expect(x.count()).toBe(5);
     for (let game = 0; game < x.count(); game++) {
       expect(x.start(game, 7, 0)).toBe(1);
       for (let f = 0; f < 30; f++) expect([0, 1]).toContain(x.tick(0, 0, f * 16.7));

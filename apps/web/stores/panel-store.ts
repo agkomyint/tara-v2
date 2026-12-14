@@ -240,6 +240,12 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
           get().closeTab(app);
           return;
         }
+        // A change Tara made (no `open`) never takes the screen from someone who is looking at an app: the app is added
+        // behind it and its list is refreshed, and the note, thread or file being read stays as it is.
+        if (!action && get().active !== null) {
+          get().appChanged(app);
+          return;
+        }
         // Only opening: what was selected stays unless something else is named.
         if (id || !action) {
           if (app === "spaces" && id && id.length <= 60) set({ space: id });

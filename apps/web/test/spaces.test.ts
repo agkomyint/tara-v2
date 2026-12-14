@@ -51,7 +51,7 @@ describe("what an action shows", () => {
     const narrow = createPanelStore(() => undefined, () => undefined);
     narrow.getState().reveal({ app: "spaces", id: "wall" }, false);
     expect(narrow.getState()).toMatchObject({ tabs: ["spaces"], active: "spaces", space: "wall", open: false });
-    narrow.getState().reveal({ app: "spaces", id: "wall" }, true);
+    narrow.getState().reveal({ app: "spaces", id: "wall", action: "open" }, true);
     expect(narrow.getState().open).toBe(true);
   });
 

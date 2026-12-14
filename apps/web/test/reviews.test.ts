@@ -17,9 +17,11 @@ describe("Reviews", () => {
     store.getState().launch("notes");
     store.getState().appChanged("reviews");
     expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "reviews"], changed: 1 });
+    store.getState().home();
     store.getState().reveal({ app: "reviews", id: "food-sakura" }, true);
     expect(store.getState()).toMatchObject({ active: "reviews", item: "food-sakura", open: true });
     // A taken-down review has no page: the person's own list is shown.
+    store.getState().home();
     store.getState().reveal({ app: "reviews", id: "" }, true);
     expect(store.getState().item).toBe("");
     expect(parseView({ tabs: ["reviews"], active: "reviews", item: "" }).item).toBe("");

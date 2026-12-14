@@ -18,7 +18,21 @@ describe("Notes", () => {
     store.getState().reveal({ app: "notes", id: "n1" }, true);
     expect(store.getState()).toMatchObject({ active: "notes", note: "n1", open: true });
     store.getState().reveal({ app: "notes", id: "" }, true);
-    expect(store.getState().note).toBeNull();
+    expect(store.getState().note).toBe("n1");
+  });
+
+  test("a note Tara writes never moves someone who is reading another, or in another app", () => {
+    const store = fresh();
+    store.getState().reveal({ app: "notes", id: "n1" }, true);
+    store.getState().reveal({ app: "notes", id: "n2" }, true);
+    expect(store.getState()).toMatchObject({ active: "notes", note: "n1" });
+    store.getState().launch("calendar");
+    store.getState().reveal({ app: "notes", id: "n3" }, true);
+    expect(store.getState()).toMatchObject({ active: "calendar", note: "n1" });
+    expect(store.getState().tabs).toContain("notes");
+    // Asked to open it, the person gets it.
+    store.getState().reveal({ app: "notes", id: "n3", action: "open" }, true);
+    expect(store.getState()).toMatchObject({ active: "notes", note: "n3" });
   });
 });
 

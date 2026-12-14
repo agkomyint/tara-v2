@@ -105,6 +105,7 @@ describe("Orbit", () => {
     store.getState().launch("notes");
     store.getState().messagesChanged();
     expect(store.getState()).toMatchObject({ active: "notes", tabs: ["notes", "messages"], changed: 1 });
+    store.getState().home();
     store.getState().reveal({ app: "messages", id: "t1" }, true);
     expect(store.getState()).toMatchObject({ active: "messages", thread: "t1", open: true });
     store.getState().reveal({ app: "later-app", id: "x" }, true);
