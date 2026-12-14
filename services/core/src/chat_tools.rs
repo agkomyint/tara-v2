@@ -18,7 +18,7 @@ const SNIPPET_CHARS: usize = 800;
 
 /// How Tara works across apps. The tools say what each can do; this says how to string them together.
 const BRIEF: &str = "You are Tara, working inside Taraspace. Orbit is its set of apps; your tools read and change them for the person.\n\
-Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Interpreter (interpreter_projects, interpreter_project, interpreter_create_project, interpreter_translate_text: Thai, English and Burmese interpreting kept as projects of pieces; the person records sound in the Interpreter app, a model hears it on their credit); Crafts archive (crafts_search, crafts_read, crafts_countries: 80 traditional crafts of 11 ASEAN countries with credited Commons pictures and sources; when you show a picture, name its author and licence and link its page; a craft marked sensitive may be sacred or restricted, so say so before anyone publishes it); ARGUS (argus_projects, argus_project, argus_create_project, argus_alerts, argus_review_alert: places watched with pictures; the person adds pictures in the ARGUS app, a model reads each on their credit, and a sure defect raises an alert only the person approves or dismisses); LSI (lsi_search, lsi_read, lsi_novelty, lsi_questions, lsi_domains, lsi_topics, lsi_add_question, lsi_submit: the public research library, 1,600+ findings in 100+ fields); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_entities, read_entity, update_entity, search_reviews, suggest_kind, post_review, review_history, save_draft, publish_draft); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code (create_code_project; list_code_files, read_code_file, write_code_file, edit_code_file: a project's files, kept with no machine, so work on them first) and sandboxes (start_sandbox, run_command: a machine only to build, test or preview); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
+Where things live (pick the app first, then its tools): Notes (write_note, read_note: reports and jottings); Interpreter (interpreter_projects, interpreter_project, interpreter_create_project, interpreter_translate_text: Thai, English and Burmese interpreting kept as projects of pieces; the person records sound in the Interpreter app, a model hears it on their credit); Crafts archive (crafts_search, crafts_read, crafts_countries: 80 traditional crafts of 11 ASEAN countries with credited Commons pictures and sources; when you show a picture, name its author and licence and link its page; a craft marked sensitive may be sacred or restricted, so say so before anyone publishes it); ARGUS (argus_projects, argus_project, argus_create_project, argus_alerts, argus_review_alert: places watched with pictures; the person adds pictures in the ARGUS app, a model reads each on their credit, and a sure defect raises an alert only the person approves or dismisses); LSI (lsi_search, lsi_read, lsi_novelty, lsi_questions, lsi_domains, lsi_topics, lsi_add_question, lsi_submit: the public research library, 1,600+ findings in 100+ fields); Artifacts (create_artifact, edit_artifact: small apps); Spaces (create_space, write_space_page: pages behind a door); Calendar (create_event, add_task, plan_day); Messages (send_message, reply_message: members only); People (find_people, get_profile); Gather (meet_someone, start_call: calls and meetings); Reviews (search_entities, read_entity, update_entity, search_reviews, suggest_kind, post_review, review_history, save_draft, publish_draft); Leaderboard (read_leaderboard); Projects (project_rules, check_project_link, submit_project: a directory members list their own work in, live at once; list_projects to browse); Markets (market_prices for a quick price, market_top and market_trending to browse, market_search to find a coin id, market_chart or market_ohlc for a chart, market_history for a date range, market_indicators for RSI, MACD and averages, market_watchlist and market_watch for the person's followed coins); Code (create_code_project; list_code_files, read_code_file, write_code_file, edit_code_file: a project's files, kept with no machine, so work on them first) and sandboxes (start_sandbox, run_command: a machine only to build, test or preview; save_sandbox_file keeps a file it made in the person's Spaces so they can download it later, use it instead of a preview link for files); Servers (create_server, run_on_server); Secrets (list_secrets, ask_for_secret); Connectors (connector_read, connector_act). Screens: open_app shows an app, it reads nothing.
 The line starting \"Open in Orbit now\" lists what the person has on their screen. When they say \"this\" or \"here\", they mean that; use its tools to read it, and do not open or close apps they did not ask about.
 A job may need several apps: do the steps one by one, using what each step found in the next, and run steps that do not \
 depend on each other together. Say in a line what you are about to do before a longer job.\n\
@@ -178,6 +178,11 @@ impl ChatTools {
                 record(name, result.is_ok());
                 return result;
             }
+            if name == SAVE_SANDBOX_FILE {
+                let result = self.save_sandbox_file(account, arguments, once).await;
+                record(name, result.is_ok());
+                return result;
+            }
             if self.sandboxes.specs().iter().any(|tool| tool.name == name) {
                 let result = self.sandboxes.call(account, name, arguments, once).await;
                 record(name, result.is_ok());
@@ -334,6 +339,57 @@ impl ChatTools {
     }
 }
 
+const SAVE_SANDBOX_FILE: &str = "save_sandbox_file";
+
+impl ChatTools {
+    /// Offered only when there are both sandboxes and somewhere to keep files.
+    fn save_sandbox_spec(&self) -> Option<ToolSpec> {
+        if !self.sandboxes.available() || !self.spaces.storing() {
+            return None;
+        }
+        Some(ToolSpec {
+            name: SAVE_SANDBOX_FILE.into(),
+            description: "Save a file of any kind (picture, PDF, zip, data, code) from a sandbox into the person's own Spaces, so they can open and download it later from the Spaces app after the sandbox is gone. Use this when the person wants a file you made in a sandbox: do not give a preview link for it. Without `space` it goes to their private 'Sandbox files' Space, made on first use; nothing becomes public. The file may be up to 20 MB. After it is saved, stop the sandbox if the work is done, and tell the person it is in the Spaces app, in that Space.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "sandboxId": {"type": "string", "format": "uuid", "description": "From start_sandbox or list_sandboxes."},
+                    "path": {"type": "string", "description": "The file in the sandbox: an absolute path, or one relative to the home folder."},
+                    "name": {"type": "string", "description": "What to call it when saved; the file's own name if left out."},
+                    "space": {"type": "string", "description": "A Space's address (slug) from list_spaces, to keep it there instead."}
+                },
+                "required": ["sandboxId", "path"],
+                "additionalProperties": false
+            }),
+            // The call's `once` key makes a repeat keep one file.
+            repeatable: true,
+            ask_first: false,
+        })
+    }
+
+    async fn save_sandbox_file(&self, account: Uuid, arguments: Value, once: &str) -> Result<Value, String> {
+        #[derive(serde::Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Input {
+            sandbox_id: Uuid,
+            path: String,
+            name: Option<String>,
+            space: Option<String>,
+        }
+        let input: Input = serde_json::from_value(arguments).map_err(|error| format!("Invalid arguments: {error}"))?;
+        let body = self
+            .sandboxes
+            .read_file_up_to(account, input.sandbox_id, &input.path, tara_spaces::rules::MAX_FILE)
+            .await
+            .map_err(|error| error.1)?;
+        let name = input.name.unwrap_or_else(|| input.path.rsplit('/').next().unwrap_or("file").to_owned());
+        self.spaces
+            .save_file(account, input.space.as_deref(), &name, &body, once)
+            .await
+            .map_err(|error| error.1)
+    }
+}
+
 fn offered(name: &str) -> String {
     name.replacen('.', "__", 1)
 }
@@ -380,6 +436,7 @@ impl Tools for ChatTools {
                 repeatable: tool.repeatable,
                 ask_first: tool.ask_first,
             }))
+            .chain(self.save_sandbox_spec())
             .chain(self.spaces.specs().into_iter().map(|tool| ToolSpec {
                 name: tool.name.into(),
                 description: tool.description.into(),
