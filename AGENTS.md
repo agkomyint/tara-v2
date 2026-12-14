@@ -537,7 +537,7 @@ that browser, and it is moved to the account only when the person presses the bu
 
 ## Orchestration (design only)
 
-`docs/orchestration.md` is the white paper for Tara as orchestrator: a flat roster (only Tara starts agents), agents on cheaper models with their own budget slice, a mailbox for requests to Tara, and permissions as grants (read, answer, stop, pass on) that only narrow and cascade on revoke, under five layers of rule (platform, person, charter, delegation, For You lens). **None of it is built**; what exists is `spawn_agent` (one level, same model, text task, no budget per agent). Treat the paper as intent, and change it before changing the code that departs from it.
+`docs/orchestration.md` is the white paper for Tara as orchestrator: a flat roster (only Tara starts agents), agents on cheaper models with their own budget slice, a mailbox for requests to Tara, and permissions as grants (read, answer, stop, pass on) that only narrow and cascade on revoke, under five layers of rule (platform, person, charter, delegation, For You lens). Agents work under contracts (deadline, spend, a code-checked deliverable) that code enforces, firing and replacing those that break them, and Tara reads only the reports she gave agents the right to send her. Known gap today: a stop works at the next step, and if a caller hangs up the gateway still reads and bills the rest of the model call (`crates/gateway/src/chat.rs`); what AWS does on a closed stream is unmeasured. **None of it is built**; what exists is `spawn_agent` (one level, same model, text task, no budget per agent). Treat the paper as intent, and change it before changing the code that departs from it.
 
 ## Tara across apps
 
