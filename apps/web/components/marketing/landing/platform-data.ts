@@ -19,7 +19,7 @@ export const founder = {
   website: "https://aungkomyint.site",
   name: "Aungkomyint",
   role: "Solo founder",
-  github: "https://github.com/agkomyint",
+  github: "https://github.com/taraspace",
   x: "https://x.com/itsrealakm",
   linkedin: "https://www.linkedin.com/in/akm3/",
   email: "aungkomyint@taraspace.space",

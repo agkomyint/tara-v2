@@ -34,7 +34,7 @@ Compose fills in (`DOMAIN`, `DATABASE_URL`, `POSTGRES_PASSWORD`, `BETTER_AUTH_SE
 other one goes to `core.env`, which the core reads. So a new core setting is just a new secret, with no change to the
 workflow. GitHub never shows a value again, only lets it be replaced, and masks it in logs.
 
-- **Change or add one:** `gh secret set NAME --env beta -R agkomyint/tara-v2` (it reads the value from the prompt or
+- **Change or add one:** `gh secret set NAME --env beta -R taraspace/tara-v2` (it reads the value from the prompt or
   stdin), or the web page; then run the Deploy workflow. Non-secret ones are variables: `gh variable set ... --env beta`.
 - **Turn a feature off:** delete its secret and deploy.
 - `BACKUP_*` secrets go to `backup.env`, which only `backup.sh` reads; the app never holds the backup key.
@@ -65,7 +65,7 @@ merge. Then, without anyone touching the server:
 2. When it passes, `.github/workflows/deploy.yml` compares the commit with the last one that deployed and builds
    only the images whose code changed (`apps/web/` only: the web image; `crates/`: core; `packages/` or
    `bun.lock`: web and API). Unchanged images are the last ones, tagged again in seconds. A change to docs alone
-   deploys nothing. Images go to GitHub's registry, private to the repo: `ghcr.io/agkomyint/tara-v2/{core,api,web}`,
+   deploys nothing. Images go to GitHub's registry, private to the repo: `ghcr.io/taraspace/tara-v2/{core,api,web}`,
    tagged with the commit and `beta`; builds are cached in GitHub Actions.
 3. Writes `.env`, `core.env` and `backup.env` from the `beta` environment, and copies them and the deploy files to
    the machine over SSH with a key made only for this (not anyone's own key).
@@ -82,7 +82,7 @@ built without cache takes longer than 2 minutes, so they have their own limits (
 
 ## GitHub settings
 
-In the repo `agkomyint/tara-v2`, Settings > Secrets and variables > Actions:
+In the repo `taraspace/tara-v2`, Settings > Secrets and variables > Actions:
 
 | Name | Kind | What |
 |---|---|---|
