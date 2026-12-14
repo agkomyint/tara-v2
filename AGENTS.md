@@ -535,6 +535,10 @@ notes a person a day, 40,000 characters each. It is where Tara puts the result o
 it later. On the web it is an Orbit app (`apps/web/components/panel/notes-app.tsx`); signed out, one note stays in
 that browser, and it is moved to the account only when the person presses the button. Gap: no desktop screen.
 
+## Orchestration (design only)
+
+`docs/orchestration.md` is the white paper for Tara as orchestrator: a flat roster (only Tara starts agents), agents on cheaper models with their own budget slice, a mailbox for requests to Tara, and permissions as grants (read, answer, stop, pass on) that only narrow and cascade on revoke, under five layers of rule (platform, person, charter, delegation, For You lens). **None of it is built**; what exists is `spawn_agent` (one level, same model, text task, no budget per agent). Treat the paper as intent, and change it before changing the code that departs from it.
+
 ## Tara across apps
 
 - Tara chains apps inside one reply (30 steps at most). The main reply is told how in `Tools::brief`
