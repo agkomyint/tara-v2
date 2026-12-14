@@ -224,6 +224,18 @@ async fn steps(chat: &Chat, claimed: &Claimed, run: &Run) -> Result<Outcome> {
         if messages.last().is_some_and(|m| m["role"] == "assistant") {
             return Ok(Outcome::Done);
         }
+        // Genius: a helper past its step limit is stopped by the core, and may be replaced.
+        if let (true, Some(limit)) = (claimed.parent.is_some() && claimed.genius, claimed.max_steps) {
+            let steps = messages.iter().filter(|m| m["role"] == "assistant").count() as i32;
+            if let Some(why) = crate::genius::broken(crate::genius::State {
+                secs_left: f64::MAX,
+                steps,
+                max_steps: limit,
+            }) {
+                store::fire(&chat.db, claimed.turn, why).await?;
+                return Ok(Outcome::Stopped);
+            }
+        }
         if messages.iter().filter(|m| m["role"] == "assistant").count() >= MAX_STEPS {
             return Ok(Outcome::Failed("The reply took too many steps.".into()));
         }
@@ -267,6 +279,26 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
             if let Some(brief) = chat.tools.brief() {
                 system.push(json!({"role": "system", "content": brief}));
             }
+        }
+    }
+    // Genius Mode: the work habits, and for a helper its own limits. Fixed text, so it stays in the stable start.
+    if claimed.genius {
+        let text = match (claimed.parent, claimed.max_steps) {
+            (Some(_), Some(steps)) => crate::genius::helper_brief(
+                crate::store::budget_secs(&chat.db, claimed.turn).await.unwrap_or(crate::genius::DEFAULT_SECS),
+                steps,
+            ),
+            (Some(_), None) => String::new(),
+            (None, _) => crate::genius::BRIEF.to_owned(),
+        };
+        if !text.is_empty() {
+            system.push(json!({"role": "system", "content": text}));
+        }
+        if claimed.parent.is_none()
+            && let Ok((helpers, fired)) = claimed.genius_counts(&chat.db).await
+            && helpers > 0
+        {
+            system.push(json!({"role": "system", "content": crate::genius::cost_card(helpers, fired, 0)}));
         }
     }
     // What the person has on screen, so "this" and "here" mean something. A helper works on its own task.
@@ -385,6 +417,15 @@ fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
                             include everything it needs.",
             "parameters": {"type": "object", "properties": {"task": {"type": "string"}}, "required": ["task"]},
         }}));
+        // Genius Mode: the helper gets a contract the core enforces.
+        if claimed.genius
+            && let Some(spawn) = tools.last_mut()
+        {
+            spawn["function"]["parameters"]["properties"]["deadline_secs"] =
+                json!({"type": "integer", "description": "Seconds the helper has. It is stopped at the deadline. 30 to 1800, default 300."});
+            spawn["function"]["parameters"]["properties"]["max_steps"] =
+                json!({"type": "integer", "description": "Model steps the helper may take. 1 to 40, default 12."});
+        }
     }
     tools
 }
@@ -642,7 +683,7 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) 
             return Ok(Some(Outcome::Lost));
         }
     }
-    let mut new = Vec::new();
+    let mut new: Vec<(String, String, crate::genius::Contract)> = Vec::new();
     for call in &agents {
         if let Some((ok, content)) = claimed.agent_result(&chat.db, &call.id).await? {
             if !answer(chat, claimed, run, call, ok, &content).await? {
@@ -650,11 +691,14 @@ async fn run_tools(chat: &Chat, claimed: &Claimed, run: &Run, calls: Vec<Call>) 
             }
             continue;
         }
-        let task = serde_json::from_str::<Value>(&call.arguments)
-            .ok()
-            .and_then(|a| a["task"].as_str().map(|t| t.trim().to_owned()));
+        let arguments = serde_json::from_str::<Value>(&call.arguments).ok();
+        let task = arguments.as_ref().and_then(|a| a["task"].as_str().map(|t| t.trim().to_owned()));
+        let contract = crate::genius::Contract::new(
+            arguments.as_ref().and_then(|a| a["deadline_secs"].as_i64()),
+            arguments.as_ref().and_then(|a| a["max_steps"].as_i64()),
+        );
         match task.filter(|task| !task.is_empty()) {
-            Some(task) => new.push((call.id.clone(), task)),
+            Some(task) => new.push((call.id.clone(), task, contract)),
             None => {
                 if !answer(chat, claimed, run, call, false, "A helper needs a task.").await? {
                     return Ok(Some(Outcome::Lost));
