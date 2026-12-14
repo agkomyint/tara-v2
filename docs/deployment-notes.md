@@ -8,14 +8,14 @@ the Docker files are `deploy/` (`deploy/README.md`). Never put a secret's value 
 | | |
 |---|---|
 | Address | https://taraspace.space, live with real members since 2026-12-12 (v2-beta.taraspace.space and www redirect to it) |
-| Machine | 170.23.67.13, `taraspace-compute-e67281`, not AWS |
+| Machine | <server IP>, `taraspace-compute-e67281`, not AWS |
 | Size | 4 vCPU, 7.3 GB RAM, 4 GB swap, 181 GB disk, x86_64 |
 | System | Ubuntu 24.04.5 LTS, Docker 29, Compose v5 |
 | Login | `ubuntu` with a key (password login is off; root login refused) |
 | Firewall | ufw, set up by the owner: 22, 80, 443 |
 | App folder | `/opt/tara` (owned by `ubuntu`) |
 | Database | Postgres 17 in Docker on the same machine (`--profile db`), volume `tara_db-data`; dumped nightly to R2 |
-| DNS | Vercel DNS: `taraspace.space` and `v2-beta.taraspace.space` both point at 170.23.67.13 |
+| DNS | Vercel DNS: `taraspace.space` and `v2-beta.taraspace.space` both point at <server IP> |
 
 On the machine, `/opt/tara` holds:
 
@@ -86,7 +86,7 @@ In the repo `agkomyint/tara-v2`, Settings > Secrets and variables > Actions:
 
 | Name | Kind | What |
 |---|---|---|
-| `DEPLOY_HOST` | secret | 170.23.67.13 |
+| `DEPLOY_HOST` | secret | <server IP> |
 | `DEPLOY_USER` | secret | ubuntu |
 | `DEPLOY_SSH_KEY` | secret | private half of the deploy key (`github-actions-deploy@tara-v2`); the public half is in the machine's `~/.ssh/authorized_keys` |
 | `DEPLOY_KNOWN_HOSTS` | secret | the machine's host key, so the job refuses a different machine |
@@ -116,7 +116,7 @@ The deploy key exists only in GitHub and the machine; to replace it, make a new 
 ## Log of what was done (2026-12-06)
 
 1. Logged in as `ubuntu` with the owner's key; read the machine's size.
-2. Vercel DNS: added `A v2-beta.taraspace.space → 170.23.67.13` (the domain's other records untouched).
+2. Vercel DNS: added `A v2-beta.taraspace.space → <server IP>` (the domain's other records untouched).
 3. Installed Docker from get.docker.com, put `ubuntu` in the `docker` group, added a 4 GB swap file, made `/opt/tara`.
 4. Made the deploy key, added its public half to `authorized_keys`, put the private half in GitHub, then deleted the local copy.
 5. Wrote `/opt/tara/.env` and `core.env` on the machine with generated secrets; `SERVERS_ENV=beta`.

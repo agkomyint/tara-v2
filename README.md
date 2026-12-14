@@ -26,3 +26,7 @@ The CLI uses `TARA_API_URL`, and `TARA_CORE_URL` when the core answers elsewhere
 `connect-src` in `apps/desktop/src-tauri/tauri.conf.json`.
 
 The core (tools for now) is separate: `CORE_API_KEY=some-long-development-key bun run dev:core`.
+
+## Licence
+
+Tara is source-available under the [Elastic License 2.0](LICENSE): you may read, use, modify and self-host it, but you may not offer it to others as a hosted or managed service, or remove its licence-key checks. Folders that carry their own `LICENSE` (`pentool`, `tarafold`, `ringos`, `taralab`, `doorway`) keep it.
