@@ -42,7 +42,7 @@ function LiveTail({ id, look, working }: { id: string; look: ThreadStyle; workin
   const shown = live ? liveParts(live, look) : undefined;
   return <>
     {shown ? <LiveReply parts={shown} look={look} /> : null}
-    <ThinkingStatus label={shown ? shown.status : "Tuning in…"} active={working} />
+    <ThinkingStatus label={shown ? shown.status : "Tuning in…"} active={working} progress={live ? `${live.text.length}:${live.reasoning.length}:${live.steps.map((step) => step.state).join()}` : ""} />
   </>;
 }
 

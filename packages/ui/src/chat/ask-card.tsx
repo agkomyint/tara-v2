@@ -49,6 +49,17 @@ export function AskCard({ ask, onReply }: { ask: ChatAsk; onReply: (reply: ChatR
 
   if (ask.kind === "device" && BROWSER_TOOLS[ask.tool]) return <BrowserCall ask={ask} title={title} />;
 
+  // Once decided, an approval or question shrinks to one line; the full arguments stay one click away.
+  if (ask.kind !== "device" && ask.state !== "open") {
+    return <details aria-label={title} className="rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+      <summary className="cursor-pointer break-words select-none">
+        <span className="font-medium text-foreground">{ask.kind === "question" ? ask.question : ask.tool.replace("__", ".")}</span>
+        {` · ${outcome[ask.state]}${ask.answer ? `: ${ask.answer}` : ""}`}
+      </summary>
+      {ask.kind !== "question" ? <ScrollArea className="mt-2 max-h-60 rounded-lg bg-muted/50"><pre className="p-3 text-xs break-words whitespace-pre-wrap">{JSON.stringify(ask.arguments, null, 2)}</pre></ScrollArea> : null}
+    </details>;
+  }
+
   return <section aria-label={title} className="space-y-3 rounded-xl border border-border bg-card px-4 py-3 text-sm">
     <p className="font-medium break-words whitespace-pre-wrap">{title}</p>
     {/* All of it, so nobody says yes to what they cannot see. */}

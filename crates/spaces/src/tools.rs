@@ -12,6 +12,8 @@ use crate::{
 };
 
 const MAX_PAGE_CHARS: usize = 60_000;
+/// The private Space that `save_file` uses when none is named.
+const SANDBOX_SPACE: &str = "Sandbox files";
 
 pub struct Spec {
     /// The tool's name in a chat.
@@ -188,6 +190,38 @@ impl Spaces {
             settings.remove("linkKey");
         }
         Ok(view)
+    }
+
+    /// Keeps a file made elsewhere (a sandbox) in one of the person's own Spaces. With no `space`, it goes to their
+    /// private "Sandbox files" Space, made on first use. Nothing opens a door: a new Space is private.
+    pub async fn save_file(&self, account: Uuid, space: Option<&str>, name: &str, body: &[u8], once: &str) -> tara_db::Result<Value> {
+        if !self.storing() {
+            return Err(tara_db::bad("Saving files is not set up on this server"));
+        }
+        let space = match space {
+            Some(slug) => data::owned(&self.db, slug, account).await?,
+            None => {
+                let slug: Option<String> =
+                    sqlx::query_scalar("SELECT slug FROM core.space WHERE owner_id = $1 AND name = $2 AND archived_at IS NULL ORDER BY created_at LIMIT 1")
+                        .bind(account)
+                        .bind(SANDBOX_SPACE)
+                        .fetch_optional(&self.db)
+                        .await?;
+                match slug {
+                    Some(slug) => data::owned(&self.db, &slug, account).await?,
+                    None => {
+                        let new = data::New {
+                            name: SANDBOX_SPACE.into(),
+                            summary: "Files Tara saved from your sandboxes.".into(),
+                            ..Default::default()
+                        };
+                        data::create(&self.db, account, new, None).await?
+                    }
+                }
+            }
+        };
+        let file = self.add_file(&space, OWNER, account, name, body, Some(once)).await?;
+        Ok(json!({"saved": file.name, "fileId": file.id, "size": file.size, "space": space.name, "spaceSlug": space.slug}))
     }
 
     async fn write_page(&self, account: Uuid, input: Page, once: &str) -> tara_db::Result<Value> {

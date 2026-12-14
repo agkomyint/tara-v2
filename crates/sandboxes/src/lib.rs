@@ -609,6 +609,12 @@ impl Sandboxes {
         self.envd(account, id).await?.read(path).await
     }
 
+    /// A file of any kind, up to `most` bytes, to be kept somewhere else (the person's Spaces). Not offered to people directly.
+    pub async fn read_file_up_to(&self, account: Uuid, id: Uuid, path: &str, most: usize) -> Result<bytes::Bytes> {
+        check_path(path)?;
+        self.envd(account, id).await?.read_up_to(path, most).await
+    }
+
     /// Returns the path that was written.
     pub async fn write_file(&self, account: Uuid, id: Uuid, path: &str, body: bytes::Bytes) -> Result<String> {
         check_path(path)?;
