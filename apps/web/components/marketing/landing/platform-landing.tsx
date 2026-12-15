@@ -7,7 +7,7 @@ import { ArrowLeftRight, Box, CalendarClock, CalendarDays, Code2, Cpu, Database,
 import { FeatureVisual } from "@/components/marketing/landing/feature-visual";
 import { LandingInteractions } from "@/components/marketing/landing/landing-interactions";
 import { explore, orbitApps, partners, providers } from "@/components/marketing/landing/platform-data";
-import { AwsLogo, NirvanaLogo, NvidiaLogo } from "@/components/marketing/landing/partner-logos";
+import { AwsLogo, E2bLogo, NirvanaLogo, NvidiaLogo } from "@/components/marketing/landing/partner-logos";
 import { Button } from "@tara/ui/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -190,7 +190,7 @@ export function PlatformLanding() {
           <h2 id="partners-heading" className={cn(heading, "max-w-2xl")}>Powered <em>by.</em></h2>
           <ul className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {partners.map((partner) => {
-              const Logo = partner.logo === "nvidia" ? NvidiaLogo : partner.logo === "aws" ? AwsLogo : NirvanaLogo;
+              const Logo = partner.logo === "nvidia" ? NvidiaLogo : partner.logo === "aws" ? AwsLogo : partner.logo === "e2b" ? E2bLogo : NirvanaLogo;
               return (
                 <li key={partner.key} className="flex flex-col">
                   <a href={partner.href} {...externalProps(partner.href)} aria-label={partner.name} className="self-start rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">

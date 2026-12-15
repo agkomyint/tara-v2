@@ -67,9 +67,24 @@ pub struct Policy {
 impl Policy {
     pub fn for_surface(surface: Surface) -> Self {
         match surface {
-            Surface::Tara => Policy { sources: vec![], tools: 24, context: 8, skills: 4 },
-            Surface::Subagent => Policy { sources: vec![], tools: 8, context: 4, skills: 2 },
-            Surface::Person => Policy { sources: vec![], tools: 0, context: 20, skills: 0 },
+            Surface::Tara => Policy {
+                sources: vec![],
+                tools: 24,
+                context: 8,
+                skills: 4,
+            },
+            Surface::Subagent => Policy {
+                sources: vec![],
+                tools: 8,
+                context: 4,
+                skills: 2,
+            },
+            Surface::Person => Policy {
+                sources: vec![],
+                tools: 0,
+                context: 20,
+                skills: 0,
+            },
         }
     }
 
@@ -80,7 +95,12 @@ impl Policy {
             (true, false) => parent.sources.clone(),
             (false, false) => self.sources.iter().filter(|s| parent.sources.contains(s)).cloned().collect(),
         };
-        Policy { sources, tools: self.tools.min(parent.tools), context: self.context.min(parent.context), skills: self.skills.min(parent.skills) }
+        Policy {
+            sources,
+            tools: self.tools.min(parent.tools),
+            context: self.context.min(parent.context),
+            skills: self.skills.min(parent.skills),
+        }
     }
 }
 
@@ -100,7 +120,11 @@ pub struct Bundle {
 }
 
 fn words(text: &str) -> Vec<String> {
-    text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 2).map(str::to_owned).collect()
+    text.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() > 2)
+        .map(str::to_owned)
+        .collect()
 }
 
 fn score(task: &[String], lens: &Lens, c: &Candidate) -> (f32, String) {
@@ -159,7 +183,15 @@ mod tests {
     use super::*;
 
     fn c(kind: Kind, id: &str, source: &str, text: &str, open: bool) -> Candidate {
-        Candidate { kind, id: id.into(), source: source.into(), title: id.into(), text: text.into(), recency: 0.5, open_now: open }
+        Candidate {
+            kind,
+            id: id.into(),
+            source: source.into(),
+            title: id.into(),
+            text: text.into(),
+            recency: 0.5,
+            open_now: open,
+        }
     }
 
     #[test]
@@ -179,27 +211,54 @@ mod tests {
     #[test]
     fn a_muted_source_never_shows_and_a_lens_only_reorders() {
         let all = vec![c(Kind::Context, "a", "reviews", "hotel", false), c(Kind::Context, "b", "notes", "hotel", false)];
-        let lens = Lens { mute: vec!["reviews".into()], ..Lens::default() };
+        let lens = Lens {
+            mute: vec!["reviews".into()],
+            ..Lens::default()
+        };
         let b = bundle("hotel", &lens, &Policy::for_surface(Surface::Person), all.clone());
         assert_eq!(b.context.iter().map(|p| p.candidate.id.as_str()).collect::<Vec<_>>(), ["b"]);
-        let lens = Lens { prefer: vec!["reviews".into()], ..Lens::default() };
+        let lens = Lens {
+            prefer: vec!["reviews".into()],
+            ..Lens::default()
+        };
         let b = bundle("hotel", &lens, &Policy::for_surface(Surface::Person), all);
         assert_eq!(b.context[0].candidate.id, "a");
     }
 
     #[test]
     fn a_child_never_sees_more_than_its_parent() {
-        let parent = Policy { sources: vec!["notes".into(), "calendar".into()], tools: 5, context: 3, skills: 1 };
-        let child = Policy { sources: vec!["calendar".into(), "spaces".into()], tools: 8, context: 4, skills: 2 };
+        let parent = Policy {
+            sources: vec!["notes".into(), "calendar".into()],
+            tools: 5,
+            context: 3,
+            skills: 1,
+        };
+        let child = Policy {
+            sources: vec!["calendar".into(), "spaces".into()],
+            tools: 8,
+            context: 4,
+            skills: 2,
+        };
         let got = child.within(&parent);
-        assert_eq!(got, Policy { sources: vec!["calendar".into()], tools: 5, context: 3, skills: 1 });
+        assert_eq!(
+            got,
+            Policy {
+                sources: vec!["calendar".into()],
+                tools: 5,
+                context: 3,
+                skills: 1
+            }
+        );
         let open = Policy::for_surface(Surface::Subagent).within(&parent);
         assert_eq!(open.sources, parent.sources);
     }
 
     #[test]
     fn a_task_that_matches_nothing_gets_a_short_bundle() {
-        let all = vec![Candidate { recency: 0.0, ..c(Kind::Context, "x", "notes", "unrelated", false) }];
+        let all = vec![Candidate {
+            recency: 0.0,
+            ..c(Kind::Context, "x", "notes", "unrelated", false)
+        }];
         assert_eq!(bundle("zebra", &Lens::default(), &Policy::for_surface(Surface::Tara), all), Bundle::default());
     }
 }
