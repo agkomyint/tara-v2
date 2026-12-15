@@ -134,6 +134,9 @@ struct NewMessage {
     images: Vec<ImagePart>,
     /// The person's computer, where this app runs `local_` tools in one folder: `{folder, os, shell}`.
     device: Option<Value>,
+    /// Genius Mode, opt in: helpers work under contracts the core enforces. Left out, the reply is made as before.
+    #[serde(default)]
+    genius: bool,
 }
 
 /// One attached image: where it is stored, and what the model is shown.
@@ -160,12 +163,20 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
             }));
         }
     }
+    // Genius Mode thinks as hard as the model allows, unless the sender chose a level.
+    let effort = input.effort.as_deref().or_else(|| {
+        if input.genius {
+            crate::genius::top_effort(&chat.gateway.efforts(&input.model))
+        } else {
+            None
+        }
+    });
     let device = input.device.as_ref().map(crate::device::checked).transpose().map_err(bad)?;
     // While the message is saved and picked up, the connection to the model's provider is opened.
     chat.gateway.warm(&input.model);
     let sent = store::Sent {
         model: &input.model,
-        effort: input.effort.as_deref(),
+        effort,
         text: &input.text,
         can_ask: input.ask,
         images: &input
@@ -177,6 +188,7 @@ async fn send(State(chat): State<Chat>, headers: HeaderMap, Path(id): Path<Uuid>
             })
             .collect::<Vec<_>>(),
         device: device.as_ref(),
+        genius: input.genius,
     };
     store::send(&chat.db, user.id, id, input.id, &sent).await?;
     chat.wake.notify_one();

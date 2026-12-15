@@ -72,6 +72,8 @@ pub struct Sent<'a> {
     pub images: &'a [Image<'a>],
     /// The person's computer, checked by `device::checked`, when the app runs tools there.
     pub device: Option<&'a Value>,
+    /// Genius Mode: opt in per message.
+    pub genius: bool,
 }
 
 /// One attached image: where it is stored, and what the model is shown.
@@ -108,6 +110,7 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
         can_ask,
         images,
         device,
+        genius,
     } = *message;
     if effort.is_some_and(|effort| !EFFORTS.contains(&effort)) {
         return Err(bad("No such effort"));
@@ -165,7 +168,7 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
     if waiting.get::<i64, _>("chat") >= MAX_WAITING_PER_CHAT || waiting.get::<i64, _>("account") >= MAX_WAITING_PER_ACCOUNT {
         return Err(Error(StatusCode::TOO_MANY_REQUESTS, "Too many messages are waiting for a reply".into()));
     }
-    sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, can_ask, effort, device) VALUES ($1, $2, $3, $4, $5, $6, $7)")
+    sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, can_ask, effort, device, genius) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)")
         .bind(turn)
         .bind(chat)
         .bind(account)
@@ -173,6 +176,7 @@ pub async fn send(db: &PgPool, account: Uuid, chat: Uuid, turn: Uuid, message: &
         .bind(can_ask)
         .bind(effort)
         .bind(device)
+        .bind(genius)
         .execute(&mut *tx)
         .await?;
     add(&mut tx, turn, &user_message(text, images)).await?;
@@ -265,6 +269,10 @@ pub struct Claimed {
     pub can_ask: bool,
     /// The person's computer, when the app that sent the message runs tools there. Never set for a subagent.
     pub device: Option<Value>,
+    /// Genius Mode: set on a reply sent with it and on its helpers.
+    pub genius: bool,
+    /// A Genius helper's step limit.
+    pub max_steps: Option<i32>,
     /// How much Tara asks this account before acting. Read once, when the turn is claimed.
     pub approval: Approval,
 }
@@ -353,7 +361,7 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
              lease_until = now() + make_interval(secs => $2)
          FROM next WHERE t.id = next.id
          RETURNING t.id, t.chat_id, t.account_id, t.seq, t.model, t.epoch, t.attempts, t.parent_id, t.stop_requested,
-             t.can_ask, t.effort, t.device, extract(epoch FROM now() - greatest(t.created_at,
+             t.can_ask, t.effort, t.device, t.genius, t.max_steps, extract(epoch FROM now() - greatest(t.created_at,
                  (SELECT max(a.answered_at) FROM core.ask a WHERE a.turn_id = t.id)))::float8 AS age",
     )
     .bind(per_account)
@@ -380,6 +388,8 @@ pub async fn claim(db: &PgPool, per_account: i64, lease: Duration) -> Result<Opt
         age: row.get("age"),
         can_ask: row.get("can_ask"),
         device: row.get("device"),
+        genius: row.get("genius"),
+        max_steps: row.get("max_steps"),
         approval,
     }))
 }
@@ -499,7 +509,7 @@ impl Claimed {
 
     /// Starts a subagent for each `(call, task)` not started yet, and puts this turn aside until they finish.
     /// Answers with the calls that were over the limit. `None`: the turn is no longer this worker's, or was stopped.
-    pub async fn spawn(&self, db: &PgPool, tasks: &[(String, String)]) -> Result<Option<Vec<String>>> {
+    pub async fn spawn(&self, db: &PgPool, tasks: &[(String, String, crate::genius::Contract)]) -> Result<Option<Vec<String>>> {
         let Some(mut tx) = self.mine(db).await? else { return Ok(None) };
         let stopped: bool = sqlx::query_scalar("SELECT stop_requested FROM core.turn WHERE id = $1")
             .bind(self.turn)
@@ -513,22 +523,30 @@ impl Claimed {
             .fetch_one(&mut *tx)
             .await?;
         let mut refused = Vec::new();
-        for (call, task) in tasks {
+        for (call, task, contract) in tasks {
             if count >= MAX_AGENTS {
                 refused.push(call.clone());
                 continue;
             }
             let id = Uuid::new_v4();
-            sqlx::query("INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call, effort) VALUES ($1, $2, $3, $4, $5, $6, $7)")
-                .bind(id)
-                .bind(self.chat)
-                .bind(self.account)
-                .bind(&self.model)
-                .bind(self.turn)
-                .bind(call)
-                .bind(&self.effort)
-                .execute(&mut *tx)
-                .await?;
+            // A helper of a Genius reply works under a contract; any other is made exactly as before.
+            sqlx::query(
+                "INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call, effort, genius, task, budget_secs, max_steps, deadline_at)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CASE WHEN $8 THEN now() + make_interval(secs => $10) END)",
+            )
+            .bind(id)
+            .bind(self.chat)
+            .bind(self.account)
+            .bind(&self.model)
+            .bind(self.turn)
+            .bind(call)
+            .bind(&self.effort)
+            .bind(self.genius)
+            .bind(self.genius.then_some(task.as_str()))
+            .bind(self.genius.then_some(contract.secs as i32))
+            .bind(self.genius.then_some(contract.steps))
+            .execute(&mut *tx)
+            .await?;
             add(&mut tx, id, &json!({"role": "user", "content": task})).await?;
             count += 1;
         }
@@ -609,25 +627,47 @@ impl Claimed {
 
     /// What the subagent started by `call` came to: whether it worked, and what to tell the model.
     pub async fn agent_result(&self, db: &PgPool, call: &str) -> Result<Option<(bool, String)>> {
+        // A replacement is `call#1`, `call#2`: the newest of them is the one that counts.
         let row = sqlx::query(
-            "SELECT t.status, t.error,
+            "SELECT t.status, t.error, t.fired,
                     (SELECT m.body->>'content' FROM core.message m WHERE m.turn_id = t.id AND m.body->>'role' = 'assistant'
                      ORDER BY m.id DESC LIMIT 1) AS answer
-             FROM core.turn t WHERE t.parent_id = $1 AND t.parent_call = $2",
+             FROM core.turn t WHERE t.parent_id = $1 AND (t.parent_call = $2 OR t.parent_call LIKE $2 || '#%')
+             ORDER BY t.tries DESC, t.created_at DESC LIMIT 1",
         )
         .bind(self.turn)
         .bind(call)
         .fetch_optional(db)
         .await?;
+        let genius = self.genius;
         Ok(row.and_then(|row| match row.get::<String, _>("status").as_str() {
-            "done" => Some((true, row.get::<Option<String>, _>("answer").unwrap_or_default())),
+            "done" => {
+                let answer = row.get::<Option<String>, _>("answer").unwrap_or_default();
+                // Genius: the parent reads a report, not the whole of the helper's work.
+                Some((true, if genius { crate::genius::report(&answer) } else { answer }))
+            }
             "failed" => Some((
                 false,
                 format!("The helper failed: {}", row.get::<Option<String>, _>("error").unwrap_or_default()),
             )),
-            "stopped" => Some((false, "The helper was stopped.".into())),
+            "stopped" => Some((
+                false,
+                match row.get::<Option<String>, _>("fired") {
+                    Some(fired) => crate::genius::failed_note(&fired),
+                    None => "The helper was stopped.".into(),
+                },
+            )),
             _ => None,
         }))
+    }
+
+    /// Genius: this reply's helpers and how many were stopped by the contract, for the parent's cost card.
+    pub async fn genius_counts(&self, db: &PgPool) -> Result<(i64, i64)> {
+        let row = sqlx::query("SELECT count(*) AS n, count(*) FILTER (WHERE fired IS NOT NULL) AS fired FROM core.turn WHERE parent_id = $1")
+            .bind(self.turn)
+            .fetch_one(db)
+            .await?;
+        Ok((row.get("n"), row.get("fired")))
     }
 
     /// This turn's messages so far.
@@ -1307,6 +1347,98 @@ pub async fn status(db: &PgPool, account: Uuid, turn: Uuid) -> Result<(String, O
         .await?
         .ok_or_else(missing)?;
     Ok((row.get("status"), row.get("error")))
+}
+
+/// The seconds a Genius helper was given.
+pub async fn budget_secs(db: &PgPool, turn: Uuid) -> Result<i64> {
+    let secs: Option<i32> = sqlx::query_scalar("SELECT budget_secs FROM core.turn WHERE id = $1")
+        .bind(turn)
+        .fetch_one(db)
+        .await?;
+    Ok(secs.map_or(crate::genius::DEFAULT_SECS, i64::from))
+}
+
+/// Genius Mode's referee, run on every core copy every few seconds. A helper past its deadline is stopped
+/// (a waiting or queued one at once; a running one at its next heartbeat) and replaced while the limits allow.
+/// Every row is locked and rechecked, so copies never both act. Only times and a reason are written, never content.
+pub async fn referee(db: &PgPool) -> Result<u64> {
+    let mut acted = 0;
+    let late: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM core.turn WHERE genius AND parent_id IS NOT NULL AND fired IS NULL
+           AND status IN ('queued', 'running', 'waiting') AND deadline_at <= now() LIMIT 50",
+    )
+    .fetch_all(db)
+    .await?;
+    for id in late {
+        if fire(db, id, crate::genius::Fired::DeadlinePassed).await? {
+            acted += 1;
+        }
+    }
+    Ok(acted)
+}
+
+/// Stops one helper for breaking its contract and starts its replacement, in one transaction.
+/// False when it was already ended or fired by someone else.
+pub async fn fire(db: &PgPool, id: Uuid, why: crate::genius::Fired) -> Result<bool> {
+    let mut tx = db.begin().await?;
+    let row = sqlx::query(
+        "SELECT chat_id, account_id, model, effort, parent_id, parent_call, task, budget_secs, max_steps, tries
+         FROM core.turn WHERE id = $1 AND genius AND fired IS NULL AND status IN ('queued', 'running', 'waiting') FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else { return Ok(false) };
+    // A queued or waiting helper has no worker, so it ends here; a running one ends at its next heartbeat.
+    sqlx::query(
+        "UPDATE core.turn SET fired = $2, stop_requested = true,
+             status = CASE WHEN status = 'running' THEN status ELSE 'stopped' END,
+             lease_until = CASE WHEN status = 'running' THEN lease_until ELSE NULL END
+         WHERE id = $1",
+    )
+    .bind(id)
+    .bind(why.as_str())
+    .execute(&mut *tx)
+    .await?;
+    let parent: Uuid = row.get("parent_id");
+    let tries: i32 = row.get("tries");
+    let respawned: i64 = sqlx::query_scalar("SELECT count(*) FROM core.turn WHERE parent_id = $1 AND replaces IS NOT NULL")
+        .bind(parent)
+        .fetch_one(&mut *tx)
+        .await?;
+    let task: Option<String> = row.get("task");
+    if let (true, Some(task)) = (crate::genius::replacement(tries, respawned), task) {
+        let call: String = row.get("parent_call");
+        let base = call.split('#').next().unwrap_or(&call).to_owned();
+        let secs: Option<i32> = row.get("budget_secs");
+        let new = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO core.turn (id, chat_id, account_id, model, parent_id, parent_call, effort, genius, task, budget_secs, max_steps, deadline_at, tries, replaces)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, true, $8, $9, $10, now() + make_interval(secs => $9), $11, $12)",
+        )
+        .bind(new)
+        .bind(row.get::<Uuid, _>("chat_id"))
+        .bind(row.get::<Uuid, _>("account_id"))
+        .bind(row.get::<String, _>("model"))
+        .bind(parent)
+        .bind(format!("{base}#{}", tries + 1))
+        .bind(row.get::<Option<String>, _>("effort"))
+        .bind(&task)
+        .bind(secs.unwrap_or(crate::genius::DEFAULT_SECS as i32))
+        .bind(row.get::<Option<i32>, _>("max_steps"))
+        .bind(tries + 1)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        add(
+            &mut tx,
+            new,
+            &json!({"role": "user", "content": crate::genius::retry_note(&task, why.as_str(), tries)}),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(true)
 }
 
 #[cfg(test)]

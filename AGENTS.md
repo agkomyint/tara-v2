@@ -27,7 +27,7 @@ runs only the GGUF reader's tests, since the engines need a GPU; `taraference/cr
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
 (who is calling: sign-in tokens and API keys), `crates/wallet` (the only code that writes credit),
-`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/people` (profiles, finding members, blocks), `crates/messages` (conversations between members), `crates/calendar` (events, invitations, tasks), `crates/reviews` (what members wrote about places and things), `crates/gather` (calls, and meeting someone now), `crates/notes` (a person's own written pages), `crates/leaderboard` (who does the most), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
+`crates/gateway` (model calls and their billing), `crates/chat` (chats and the jobs that make replies), `crates/artifacts` (the small apps people and Tara make), `crates/sandboxes` (Linux machines that run code, billed by the second), `crates/spaces` (places that hold files behind a door), `crates/people` (profiles, finding members, blocks), `crates/messages` (conversations between members), `crates/calendar` (events, invitations, tasks), `crates/reviews` (what members wrote about places and things), `crates/gather` (calls, and meeting someone now), `crates/notes` (a person's own written pages), `crates/leaderboard` (who does the most), `crates/foryou` (For You: the task-shaped bundle of tools, context and skills an agent or person sees, `docs/foryou.md`; contract only so far), `crates/cloud` (what is rented from a cloud provider and sold on: Servers), `crates/hq` (staff, roles, audit log), `services/core` (server, tools, account routes). A new area
 gets its own crate when it exists, not before.
 
 The direction is one public API in the Rust core, with TypeScript kept only for Better Auth. So a product feature
@@ -546,6 +546,14 @@ Writing one needs no yes (nobody else reads it), changing or archiving one does,
 notes a person a day, 40,000 characters each. It is where Tara puts the result of a longer job, so any app can read
 it later. On the web it is an Orbit app (`apps/web/components/panel/notes-app.tsx`); signed out, one note stays in
 that browser, and it is moved to the account only when the person presses the button. Gap: no desktop screen.
+
+## Orchestration and Genius Mode
+
+`docs/orchestration.md` is the white paper for Tara as orchestrator (flat roster, grants, layers of rule, contracts, reports, cost). **Genius Mode is the first part built, and it is opt in:** a message sent with `genius: true` (`NewMessage`, `core.turn.genius`, `0048_genius.sql`) gets it; every other message is made exactly as before (a test holds this). What it does, in `crates/chat/src/genius.rs` (rules, no database) and `store.rs` (`referee`, `fire`):
+- The reply defaults to the model's strongest `effort` when the sender named none, and is given a fixed brief (plan first, parallel helpers, code for what code can answer, read reports, verify before answering). This cannot make a model think longer than it does; it asks for habits that keep long work steady.
+- `spawn_agent` takes `deadline_secs` (30 to 1800, default 300) and `max_steps` (1 to 40, default 12). A helper is told its limits and finishes with a report of at most 1500 characters; the parent reads only that report.
+- A referee (`genius_watch`, every 5 s on each core copy, rows locked and rechecked) stops a helper past its deadline; a helper past its step limit stops itself at its next step. A stopped helper is replaced up to 2 times (10 per reply), told why by code, and the parent is told when none is made (`core.turn.fired`, `replaces`, `tries`).
+Gaps, so none of the rest is claimed: per-agent spend slices, stall detection, held-out deliverable checks, rewards and `agent_record`, the mailbox, grants, a `run_code` tool, and a desktop switch (the CLI has `/genius`, `/settings` and `--genius`; the web has Settings → Genius Mode, saved in the browser). Whether it makes answers better has **not** been measured with a real model; only that the rules hold (`crates/chat/tests/genius.rs`, and a test in `chat.rs` with a stand-in model). A stop works at the next step, and if a caller hangs up the gateway still reads and bills the rest of the model call (`crates/gateway/src/chat.rs`); what AWS does on a closed stream is unmeasured.
 
 ## Tara across apps
 

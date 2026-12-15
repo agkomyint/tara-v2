@@ -198,6 +198,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(servers.clone().watch());
     // Takes back what is left of promotion credit once its time ends.
     tokio::spawn(tara_promotions::watch(db.clone()));
+    tokio::spawn(tara_chat::genius_watch(db.clone()));
     // Without storage, Spaces work but take no files.
     let storage = Storage::read(storage_client, var);
     if matches!(storage, Storage::Off) {

@@ -28,6 +28,7 @@ tara-argus = { path = "crates/argus" }
 tara-artifacts = { path = "crates/artifacts" }
 tara-auth = { path = "crates/auth" }
 tara-calendar = { path = "crates/calendar" }
+tara-foryou = { path = "crates/foryou" }
 tara-reviews = { path = "crates/reviews" }
 tara-gather = { path = "crates/gather" }
 tara-lsi = { path = "crates/lsi" }
