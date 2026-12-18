@@ -139,8 +139,8 @@ impl Nexteditor {
                 break;
             }
         }
-        lessons.sort_by(|a, b| b.1.cmp(&a.1));
-        playlists.sort_by(|a, b| b.1.cmp(&a.1));
+        lessons.sort_by_key(|a| std::cmp::Reverse(a.1));
+        playlists.sort_by_key(|a| std::cmp::Reverse(a.1));
         Ok(json!({
             "query": phrase,
             "playlists": playlists.into_iter().take(6).map(|(item, _)| item).collect::<Vec<_>>(),
@@ -171,7 +171,7 @@ impl Nexteditor {
     pub async fn playlist(&self, slug: &str) -> Result<Value> {
         let slug = rules::slug(slug).ok_or_else(|| bad("That is not a course slug"))?;
         let answer = self.get(&format!("/api/playlists/{slug}"), &[]).await?;
-        let mut playlist = rules::playlist(&answer).ok_or_else(|| unavailable())?;
+        let mut playlist = rules::playlist(&answer).ok_or_else(unavailable)?;
         let lessons: Vec<Value> = answer["lessons"].as_array().into_iter().flatten().filter_map(rules::lesson).take(200).collect();
         let course = json!({"slug": playlist["slug"], "title": playlist["title"], "url": playlist["url"]});
         let lessons: Vec<Value> = lessons
