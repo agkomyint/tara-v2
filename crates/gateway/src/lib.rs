@@ -8,6 +8,7 @@ mod config;
 pub mod embed;
 mod health;
 mod image;
+mod nexus;
 mod nvidia;
 mod record;
 mod request;
@@ -216,6 +217,7 @@ impl Gateway {
                 Api::Exa => "Exa",
                 Api::Meta => "Meta",
                 Api::Searxng => "Tara",
+                _ if route.provider == nexus::PROVIDER => nexus::MAKER,
                 _ => config::maker(&route.upstream_model),
             };
             let mut model = json!({"id": alias, "object": "model", "created": 0, "owned_by": maker,
@@ -247,6 +249,8 @@ impl Gateway {
                     bedrock::efforts(&route.upstream_model)
                 } else if route.provider == nvidia::PROVIDER {
                     nvidia::efforts(&route.upstream_model)
+                } else if route.provider == nexus::PROVIDER {
+                    nexus::efforts(&route.upstream_model)
                 } else {
                     &[]
                 })

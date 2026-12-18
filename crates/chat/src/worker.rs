@@ -257,6 +257,17 @@ async fn steps(chat: &Chat, claimed: &Claimed, run: &Run) -> Result<Outcome> {
         if !claimed.save(&chat.db, &message).await? {
             return Ok(Outcome::Lost);
         }
+        let usage = &message["tara_meta"]["usage"];
+        if let Err(error) = crate::report::record_step_usage(
+            &chat.db,
+            claimed.turn,
+            usage.get("prompt_tokens").and_then(Value::as_i64),
+            usage.get("completion_tokens").and_then(Value::as_i64),
+        )
+        .await
+        {
+            tracing::warn!(error = %error.1, "could not record a context step's usage");
+        }
         run.profile.mark("saved", json!({}));
         *run.shown() = Unsaved::default();
         run.out.say(&json!({"type": "saved"}));
@@ -270,7 +281,13 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
     let db = |error: Error| Outcome::Retry { why: error.1, busy: false };
     let budget = context::budget(&claimed.model);
     let earlier_room = (budget as f64 * context::EARLIER_SHARE) as u64;
-    let found = claimed.history(&chat.db, earlier_room).await.map_err(db)?;
+    // "Compact now" and carried-over summaries keep the turns they cover out even when they would still fit.
+    let saved_digest = claimed.chat_digest(&chat.db).await.map_err(db)?;
+    let manual_upto = saved_digest
+        .as_ref()
+        .filter(|digest| digest.manual && digest.upto >= 0)
+        .map(|digest| digest.upto);
+    let found = claimed.history(&chat.db, earlier_room, manual_upto).await.map_err(db)?;
     let mut system = Vec::new();
     // A helper has its own brief.
     match found.system {
@@ -308,31 +325,48 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
     {
         system.push(json!({"role": "system", "content": note}));
     }
+    let instructions_tokens = context::tokens(&system);
+    let mut chat_summary_tokens = 0u64;
     let mut digested = 0u32;
+    // Compactions to record against the step snapshot once it is written.
+    let mut events: Vec<(&'static str, Value)> = Vec::new();
     if let Some(newest_left_out) = found.left_out {
-        let saved = claimed.chat_digest(&chat.db).await.map_err(db)?;
-        let (upto, text) = match saved {
-            Some((upto, text)) if upto >= newest_left_out => (upto, Some(text)),
+        let (upto, text) = match saved_digest.clone() {
+            Some(digest) if digest.upto >= newest_left_out => (digest.upto, Some(digest.text)),
             saved => {
-                let after = saved.as_ref().map_or(-1, |(upto, _)| *upto);
+                let after = saved.as_ref().map_or(-1, |digest| digest.upto);
                 let part = claimed.turns_between(&chat.db, after, newest_left_out).await.map_err(db)?;
-                let request = context::digest_request(saved.as_ref().map(|(_, text)| text.as_str()), &part);
+                let request = context::digest_request(saved.as_ref().map(|digest| digest.text.as_str()), &part);
                 match summarise(chat, user, &claimed.model, request).await {
                     Some(text) => {
                         digested += 1;
-                        claimed.save_chat_digest(&chat.db, newest_left_out, &text).await.map_err(db)?;
+                        let manual = saved.as_ref().is_some_and(|digest| digest.manual);
+                        claimed.save_chat_digest(&chat.db, newest_left_out, &text, manual).await.map_err(db)?;
+                        let covered = crate::store::turns_up_to(&chat.db, claimed.chat, newest_left_out)
+                            .await
+                            .unwrap_or(newest_left_out + 1);
+                        events.push((
+                            "chat_digest",
+                            json!({"upto": newest_left_out, "turns": covered, "chars": text.len(), "manual": manual}),
+                        ));
                         (newest_left_out, Some(text))
                     }
-                    None => (after, saved.map(|(_, text)| text)),
+                    None => (after, saved.map(|digest| digest.text)),
                 }
             }
         };
         if let Some(text) = text {
-            system.push(
-                json!({"role": "system", "content": format!("Earlier in this chat (turns 1 to {}), as summarised by Tara to save room:
-{text}", upto + 1)}),
-            );
+            let covered = crate::store::turns_up_to(&chat.db, claimed.chat, upto).await.unwrap_or(upto + 1);
+            let message =
+                json!({"role": "system", "content": format!("Earlier in this chat (turns 1 to {covered}), as summarised by Tara to save room:\n{text}")});
+            chat_summary_tokens = context::tokens(std::slice::from_ref(&message));
+            system.push(message);
         }
+    } else if let Some(digest) = saved_digest.as_ref().filter(|digest| digest.seed) {
+        // A fresh chat carried over from another one: its opening summary is always sent.
+        let message = json!({"role": "system", "content": format!("Earlier in this chat (carried over from another session), as summarised by Tara to save room:\n{}", digest.text)});
+        chat_summary_tokens = context::tokens(std::slice::from_ref(&message));
+        system.push(message);
     }
     let room = budget.saturating_sub(context::tokens(&system) + context::tokens(&found.earlier));
     let mut digest = claimed.digest(&chat.db).await.map_err(db)?;
@@ -352,6 +386,8 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
                         if !claimed.save_digest(&chat.db, upto, &text).await.map_err(db)? {
                             return Err(Outcome::Lost);
                         }
+                        let steps = found.current[from..upto].iter().filter(|message| message["role"] == "assistant").count();
+                        events.push(("turn_digest", json!({"from": from, "upto": upto, "steps": steps, "chars": text.len()})));
                         digest = Some((upto, text));
                     }
                     None => {
@@ -363,18 +399,61 @@ async fn fit(chat: &Chat, claimed: &Claimed, user: &User, run: &Run) -> std::res
             }
         }
     };
+    let current_tokens = context::tokens(&current);
+    let turn_summary_tokens = digest.as_ref().map_or(0, |(_, text)| {
+        context::tokens(std::slice::from_ref(
+            &json!({"role": "user", "content": format!("Tara's working notes: {text}")}),
+        ))
+    });
+    let earlier_tokens = context::tokens(&found.earlier);
     let mut history = system;
     history.extend(found.earlier);
     history.extend(current);
+    let history_tokens = context::tokens(&history);
     run.profile.mark(
         "history",
-        json!({"n": history.len(), "tokens": context::tokens(&history), "budget": budget, "digests": digested}),
+        json!({"n": history.len(), "tokens": history_tokens, "budget": budget, "digests": digested}),
     );
+    // One snapshot per step, saved with the rest of the timeline for the Context panel.
+    let tools = tools_offered(chat, claimed);
+    let snapshot = json!({
+        "instructions": instructions_tokens,
+        "tools": context::tokens(&tools),
+        "chat_summary": chat_summary_tokens,
+        "earlier": earlier_tokens,
+        "current": current_tokens,
+        "turn_summary": turn_summary_tokens,
+        "used": history_tokens,
+    });
+    match crate::report::record_step(
+        &chat.db,
+        crate::report::StepRecord {
+            turn: claimed.turn,
+            chat: claimed.chat,
+            model: &claimed.model,
+            window: context::window(&claimed.model),
+            budget,
+            tokens: &snapshot,
+            tools: tools.len(),
+            digests: digested,
+        },
+    )
+    .await
+    {
+        Ok(step) => {
+            for (kind, detail) in events {
+                if let Err(error) = crate::report::record_event(&chat.db, claimed.chat, Some(claimed.turn), Some(step), kind, detail).await {
+                    tracing::warn!(error = %error.1, "could not record a context event");
+                }
+            }
+        }
+        Err(error) => tracing::warn!(error = %error.1, "could not record a context step"),
+    }
     Ok(history)
 }
 
 /// One plain call for a digest. Nothing is streamed or shown; a failure only means no digest this time.
-async fn summarise(chat: &Chat, user: &User, model: &str, messages: Vec<Value>) -> Option<String> {
+pub(crate) async fn summarise(chat: &Chat, user: &User, model: &str, messages: Vec<Value>) -> Option<String> {
     let target = crate::upstream::target(chat, user.id).await.ok()?;
     let body = json!({"model": model, "stream": false, "max_tokens": DIGEST_TOKENS, "messages": messages});
     let response = crate::upstream::complete(&target, body).await.ok()?;
@@ -383,7 +462,7 @@ async fn summarise(chat: &Chat, user: &User, model: &str, messages: Vec<Value>) 
     (!text.is_empty()).then(|| text.to_owned())
 }
 
-fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
+pub(crate) fn tools_offered(chat: &Chat, claimed: &Claimed) -> Vec<Value> {
     // Yolo runs approvals through, so even tools that would ask are offered where nothing can be asked.
     let offered = claimed.can_ask || claimed.approval == store::Approval::Yolo;
     let mut tools: Vec<Value> = chat

@@ -76,6 +76,17 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
+        // The page artifacts run in is served by the app itself, so it opens at once, offline, and without the
+        // app's own page rules (which forbid the inline scripts artifacts need). The frame is sandboxed with
+        // allow-scripts only, so its code never reaches the app or the sign-in.
+        .register_uri_scheme_protocol("tararunner", |_app, _request| {
+            tauri::http::Response::builder()
+                .header("content-type", "text/html; charset=utf-8")
+                .header("cache-control", "max-age=86400")
+                .header("content-security-policy", "base-uri 'none'; object-src 'none'")
+                .body(include_bytes!("../runner-host.html").to_vec())
+                .unwrap()
+        })
         .invoke_handler(tauri::generate_handler![token_get, token_set, token_clear])
         .setup(move |app| {
             let open = MenuItem::with_id(app, "open", "Open Tara", true, None::<&str>)?;

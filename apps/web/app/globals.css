@@ -45,10 +45,59 @@ body.tara-dashboard-shell {
   --orbit-shop-to: #AE4136;
   --orbit-noise-from: #4F8A8B;
   --orbit-noise-to: #2C5560;
+  --orbit-live-from: #B5435A;
+  --orbit-live-to: #6D233A;
+  --orbit-argus-from: #8A5A28;
+  --orbit-argus-to: #503113;
+  --orbit-interpreter-from: #A16A2C;
+  --orbit-interpreter-to: #613C11;
+  --orbit-lsi-from: #2C7E70;
+  --orbit-lsi-to: #114B43;
+  --orbit-arcade-from: #E05672;
+  --orbit-arcade-to: #97274A;
+  --orbit-local-ai-from: #2E9E75;
+  --orbit-local-ai-to: #0E5B43;
+  --orbit-projects-from: #8659D8;
+  --orbit-projects-to: #462A86;
+  --orbit-crafts-from: #A55B38;
+  --orbit-crafts-to: #5E2A1A;
+  --orbit-markets-from: #1F9F9F;
+  --orbit-markets-to: #0B5B5B;
+  --orbit-code-from: #3A79D2;
+  --orbit-code-to: #1B488B;
+  --orbit-secrets-from: #7E4A5E;
+  --orbit-secrets-to: #431F30;
+  --orbit-servers-from: #5D6E80;
+  --orbit-servers-to: #2A394A;
+  --orbit-support-from: #2D9C8D;
+  --orbit-support-to: #12665B;
+  --orbit-announcements-from: #D58A32;
+  --orbit-announcements-to: #8A4B14;
+  --orbit-storage-from: #9C6C3E;
+  --orbit-storage-to: #56381C;
+  --orbit-databases-from: #3C8FC5;
+  --orbit-databases-to: #165A86;
+  --orbit-runners-from: #4C9C63;
+  --orbit-runners-to: #1E5B36;
+  --orbit-email-from: #CF515E;
+  --orbit-email-to: #8A2836;
+  --orbit-models-from: #775BD3;
+  --orbit-models-to: #3D2C92;
+  --orbit-connectors-from: #4A8EC5;
+  --orbit-connectors-to: #1D5379;
+  --orbit-recs-from: #B5732B;
+  --orbit-recs-to: #714610;
+  --orbit-distributor-from: #BF5C3E;
+  --orbit-distributor-to: #772F1B;
+  --orbit-erp-from: #6A5BB9;
+  --orbit-erp-to: #372F7C;
 }
 
-/* Variables, not fixed values, so the nearest choice wins: Settings previews other choices inside Orbit. */
+/* Variables, not fixed values, so the nearest choice wins: Settings previews other choices inside Orbit.
+   The neutral fallback keeps a white glyph readable if an app is added before its colour is. */
 .orbit-icon {
+  --orbit-tint: var(--orbit-settings-from);
+  --orbit-gradient: linear-gradient(160deg, var(--orbit-settings-from), var(--orbit-settings-to));
   border-radius: var(--orbit-radius, 27%);
   background-color: var(--orbit-fill);
   background-image: var(--orbit-image, var(--orbit-gradient));
@@ -73,6 +122,29 @@ body.tara-dashboard-shell {
 .orbit-icon-gather { --orbit-tint: var(--orbit-gather-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-gather-from), var(--orbit-gather-to)); }
 .orbit-icon-shop { --orbit-tint: var(--orbit-shop-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-shop-from), var(--orbit-shop-to)); }
 .orbit-icon-noise { --orbit-tint: var(--orbit-noise-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-noise-from), var(--orbit-noise-to)); }
+.orbit-icon-live { --orbit-tint: var(--orbit-live-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-live-from), var(--orbit-live-to)); }
+.orbit-icon-argus { --orbit-tint: var(--orbit-argus-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-argus-from), var(--orbit-argus-to)); }
+.orbit-icon-interpreter { --orbit-tint: var(--orbit-interpreter-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-interpreter-from), var(--orbit-interpreter-to)); }
+.orbit-icon-lsi { --orbit-tint: var(--orbit-lsi-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-lsi-from), var(--orbit-lsi-to)); }
+.orbit-icon-arcade { --orbit-tint: var(--orbit-arcade-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-arcade-from), var(--orbit-arcade-to)); }
+.orbit-icon-local-ai { --orbit-tint: var(--orbit-local-ai-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-local-ai-from), var(--orbit-local-ai-to)); }
+.orbit-icon-projects { --orbit-tint: var(--orbit-projects-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-projects-from), var(--orbit-projects-to)); }
+.orbit-icon-crafts { --orbit-tint: var(--orbit-crafts-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-crafts-from), var(--orbit-crafts-to)); }
+.orbit-icon-markets { --orbit-tint: var(--orbit-markets-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-markets-from), var(--orbit-markets-to)); }
+.orbit-icon-code { --orbit-tint: var(--orbit-code-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-code-from), var(--orbit-code-to)); }
+.orbit-icon-secrets { --orbit-tint: var(--orbit-secrets-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-secrets-from), var(--orbit-secrets-to)); }
+.orbit-icon-servers { --orbit-tint: var(--orbit-servers-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-servers-from), var(--orbit-servers-to)); }
+.orbit-icon-support { --orbit-tint: var(--orbit-support-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-support-from), var(--orbit-support-to)); }
+.orbit-icon-announcements { --orbit-tint: var(--orbit-announcements-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-announcements-from), var(--orbit-announcements-to)); }
+.orbit-icon-storage { --orbit-tint: var(--orbit-storage-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-storage-from), var(--orbit-storage-to)); }
+.orbit-icon-databases { --orbit-tint: var(--orbit-databases-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-databases-from), var(--orbit-databases-to)); }
+.orbit-icon-runners { --orbit-tint: var(--orbit-runners-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-runners-from), var(--orbit-runners-to)); }
+.orbit-icon-email { --orbit-tint: var(--orbit-email-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-email-from), var(--orbit-email-to)); }
+.orbit-icon-models { --orbit-tint: var(--orbit-models-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-models-from), var(--orbit-models-to)); }
+.orbit-icon-connectors { --orbit-tint: var(--orbit-connectors-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-connectors-from), var(--orbit-connectors-to)); }
+.orbit-icon-recs { --orbit-tint: var(--orbit-recs-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-recs-from), var(--orbit-recs-to)); }
+.orbit-icon-distributor { --orbit-tint: var(--orbit-distributor-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-distributor-from), var(--orbit-distributor-to)); }
+.orbit-icon-erp { --orbit-tint: var(--orbit-erp-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-erp-from), var(--orbit-erp-to)); }
 
 /* The accent a person picked for Orbit, taken from the app colours. "tara" leaves the theme's own. */
 :root { --orbit-tara-accent: var(--accent); }
@@ -89,6 +161,16 @@ body.tara-dashboard-shell {
 .orbit-swatch-orange { background-color: var(--orbit-notes-from); }
 [data-orbit-accent="red"] { --accent: var(--orbit-calendar-from); --accent-foreground: var(--orbit-glyph); --ring: var(--orbit-calendar-from); }
 .orbit-swatch-red { background-color: var(--orbit-calendar-from); }
+[data-orbit-accent="aqua"] { --accent: #22D3EE; --accent-foreground: #052A31; --ring: #22D3EE; }
+.orbit-swatch-aqua { background-color: #22D3EE; }
+[data-orbit-accent="lime"] { --accent: #A3E635; --accent-foreground: #14240A; --ring: #A3E635; }
+.orbit-swatch-lime { background-color: #A3E635; }
+[data-orbit-accent="gold"] { --accent: #FACC15; --accent-foreground: #2A1F00; --ring: #FACC15; }
+.orbit-swatch-gold { background-color: #FACC15; }
+[data-orbit-accent="magenta"] { --accent: #E879F9; --accent-foreground: #2B0B2E; --ring: #E879F9; }
+.orbit-swatch-magenta { background-color: #E879F9; }
+[data-orbit-accent="coral"] { --accent: #FF7F6E; --accent-foreground: #2E0D08; --ring: #FF7F6E; }
+.orbit-swatch-coral { background-color: #FF7F6E; }
 
 /* The person's choices, set on Orbit and nowhere else. */
 [data-orbit-icons="colour"] { --orbit-blur: initial; --orbit-image: initial; --orbit-fill: initial; --orbit-ink: initial; --orbit-edge: initial; }
@@ -110,6 +192,49 @@ body.tara-dashboard-shell {
 @media (prefers-reduced-transparency: reduce) {
   [data-orbit-icons="glass"] .orbit-icon { backdrop-filter: none; background-image: var(--orbit-gradient); }
 }
+/* Neon: dark tile, glowing tinted rim and glyph. */
+[data-orbit-icons="neon"] {
+  --orbit-blur: initial;
+  --orbit-image: none;
+  --orbit-fill: color-mix(in oklab, var(--background) 88%, var(--orbit-tint));
+  --orbit-ink: color-mix(in oklab, var(--orbit-tint) 78%, white);
+  --orbit-edge: inset 0 0 0 1px color-mix(in oklab, var(--orbit-tint) 80%, transparent), 0 0 10px color-mix(in oklab, var(--orbit-tint) 60%, transparent);
+}
+/* Outline: just the tint's line and glyph. */
+[data-orbit-icons="outline"] {
+  --orbit-blur: initial;
+  --orbit-image: none;
+  --orbit-fill: transparent;
+  --orbit-ink: var(--orbit-tint);
+  --orbit-edge: inset 0 0 0 1.5px color-mix(in oklab, var(--orbit-tint) 85%, transparent);
+}
+/* Pop: flat bright tile with a chunky bottom edge. */
+[data-orbit-icons="pop"] {
+  --orbit-blur: initial;
+  --orbit-image: none;
+  --orbit-fill: var(--orbit-tint);
+  --orbit-ink: var(--orbit-glyph);
+  --orbit-edge: inset 0 -3px 0 color-mix(in oklab, black 25%, transparent), inset 0 1px 0 color-mix(in oklab, white 35%, transparent);
+}
+/* Sticker: the app's gradient with a thick die-cut ring and a little lift. */
+[data-orbit-icons="sticker"] {
+  --orbit-blur: initial;
+  --orbit-image: initial;
+  --orbit-fill: initial;
+  --orbit-ink: initial;
+  --orbit-edge: 0 0 0 2px var(--background), 0 0 0 4px color-mix(in oklab, var(--orbit-tint) 75%, var(--foreground)), 0 4px 0 color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+/* Holo: a slow shifting rainbow built around the app's tint. */
+[data-orbit-icons="holo"] {
+  --orbit-blur: initial;
+  --orbit-image: linear-gradient(115deg, var(--orbit-tint), color-mix(in oklab, var(--orbit-tint) 45%, #ff6ad5), color-mix(in oklab, var(--orbit-tint) 45%, #5ce1e6), var(--orbit-tint));
+  --orbit-fill: initial;
+  --orbit-ink: var(--orbit-glyph);
+  --orbit-edge: inset 0 1px 0 color-mix(in oklab, white 45%, transparent), 0 3px 10px color-mix(in oklab, var(--orbit-tint) 40%, transparent);
+}
+[data-orbit-icons="holo"] .orbit-icon { background-size: 300% 300%; animation: orbit-holo 6s ease-in-out infinite; }
+@keyframes orbit-holo { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { [data-orbit-icons="holo"] .orbit-icon { animation: none; } }
 [data-orbit-shape="squircle"] { --orbit-radius: 27%; }
 [data-orbit-shape="circle"] { --orbit-radius: 50%; }
 [data-orbit-shape="square"] { --orbit-radius: 10%; }

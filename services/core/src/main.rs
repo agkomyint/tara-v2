@@ -268,6 +268,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argus = tara_argus::Argus::new(argus_db, storage.clone(), gateway.clone(), var("ARGUS_MODEL")).with_auth(auth.clone());
     tokio::spawn(argus.clone().work());
     let crafts = tara_crafts::Crafts::open();
+    // Swarm is a hosted app: its origin and shared action secret come from the environment; without both it is off.
+    let swarm = tara_swarm::Swarm::new(var("SWARM_ORIGIN"), var("SWARM_ACTION_SECRET"));
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
     let platform = Platform::new(db.clone(), reqwest::Client::new(), auth.clone(), gateway.clone());
@@ -305,6 +307,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             argus: argus.clone(),
             lsi: lsi.clone(),
             crafts: crafts.clone(),
+            swarm: swarm.clone(),
             code: code.clone(),
             erp: erp.clone(),
             platform: platform.clone(),
@@ -347,6 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 lsi,
                 argus,
                 crafts,
+                swarm,
                 code,
                 erp,
                 distributors,

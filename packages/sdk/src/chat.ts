@@ -86,6 +86,8 @@ export type ChatTurn = {
   asks: ChatAsk[];
   model: string;
   effort: ChatEffort | null;
+  /** Kept verbatim in the context by the person; auto-summary never folds it away. */
+  pinned?: boolean;
   created_at: string;
   finished_at: string | null;
 };

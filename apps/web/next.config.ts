@@ -31,6 +31,9 @@ const DOCS_MOVES: [string, string][] = [
   ["api/:path*", "build/models-api"],
 ];
 
+/** Where the first hosted Orbit app lives (Swarm, on its own deployment): only this list lets Tara frame it besides E2B previews. */
+const SWARM_ORIGIN = (process.env.NEXT_PUBLIC_SWARM_ORIGIN ?? "https://swarmgg.vercel.app").replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Docker images (deploy/web.Dockerfile) run the standalone server; traced from the repository root, so the SDK comes along.
@@ -106,14 +109,25 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: "/:path*",
+        source: "/:path((?!runner/host\\.html$).*)",
         headers: [
           { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+          { key: "Content-Security-Policy", value: `frame-ancestors 'none'; frame-src 'self' https://*.e2b.app ${SWARM_ORIGIN}; base-uri 'self'; form-action 'self'; object-src 'none'` },
+        ],
+      },
+      {
+        // The desktop app frames this one page to run artifacts: every other page refuses framing.
+        source: "/runner/host.html",
+        headers: [
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "public, max-age=3600" },
+          { key: "Content-Security-Policy", value: "frame-ancestors http://tauri.localhost https://tauri.localhost tauri://localhost; base-uri 'none'; object-src 'none'" },
         ],
       },
     ];

@@ -92,6 +92,7 @@ fn app_on(db: PgPool) -> Router {
             argus,
             interpreter,
             crafts: tara_crafts::Crafts::open(),
+            swarm: tara_swarm::Swarm::new(None, None),
             distributors: tara_distributors::Distributors::new(db.clone()),
             platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
             erp: tara_erp::Erp::new(),

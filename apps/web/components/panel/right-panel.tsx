@@ -13,6 +13,7 @@ import { CalendarApp } from "@/components/panel/calendar-app";
 import { CodeApp } from "@/components/panel/code-app";
 import { SecretsApp } from "@/components/panel/secrets-app";
 import { GatherApp } from "@/components/panel/gather-app";
+import { HostedAppFrame } from "@/components/panel/hosted-app-frame";
 import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
@@ -34,7 +35,7 @@ import { ActionsApp } from "@/components/panel/actions-app";
 import { DistributorApp } from "@/components/panel/distributor-app";
 import { ConnectorsApp } from "@/components/panel/connectors-app";
 import { ModelsApp } from "@/components/panel/models-app";
-import { OrbitRail, OrbitSwitcher } from "@/components/panel/orbit-dock";
+import { OrbitRail, OrbitSwitcher, OrbitTabs } from "@/components/panel/orbit-dock";
 import { OrbitHome } from "@/components/panel/orbit-home";
 import { PaintApp } from "@/components/panel/paint-app";
 import { CreditLine } from "@/components/panel/photo-credit";
@@ -97,9 +98,17 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
   };
   // How many AppBars are drawn in the header now: with none, Orbit draws its own ⋯ for its actions.
   const [claims, setClaims] = useState(0);
-  const claim = useCallback(() => {
+  // How many of them have something for the wide-screen header (tabs layout hides a root app's empty bar).
+  const [desktopClaims, setDesktopClaims] = useState(0);
+  // In tabs layout a root app whose header row is hidden puts its own menu here, in the top bar.
+  const [topSlot, setTopSlot] = useState<HTMLDivElement | null>(null);
+  const claim = useCallback((desktop = true) => {
     setClaims((count) => count + 1);
-    return () => setClaims((count) => count - 1);
+    if (desktop) setDesktopClaims((count) => count + 1);
+    return () => {
+      setClaims((count) => count - 1);
+      if (desktop) setDesktopClaims((count) => count - 1);
+    };
   }, []);
   const items = useMemo<AppAction[]>(() => [
     ...(active ? [{ label: `Close ${ORBIT_APPS[active].name}`, icon: X, onSelect: () => close(active) }] : []),
@@ -108,7 +117,10 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
   // close and closeEvery only read the store's functions.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [active, tabs, setOpen]);
-  const orbitMenu = useMemo(() => ({ items, claim }), [items, claim]);
+  const orbitMenu = useMemo(
+    () => ({ items, claim, tabs: prefs.railLayout === "tabs", appName: active ? ORBIT_APPS[active].name : null, topSlot }),
+    [items, claim, prefs.railLayout, active, topSlot],
+  );
   const dock = { tabs, active, unseen, onLaunch: launch, onHome: toHome, onCloseAll: closeEvery };
 
   const setLayout = (next: Layout) => {
@@ -224,18 +236,19 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
       <span className={`absolute inset-y-0 w-0.5 transition-colors group-hover:bg-ring group-focus-visible:bg-ring ${dragging ? "bg-ring" : "bg-transparent"} ${layout.side === "right" ? "left-0" : "right-0"}`} />
     </div>
     {dragging ? <div className="fixed inset-0 z-[60] cursor-col-resize" aria-hidden="true" /> : null}
+    {prefs.railLayout === "tabs" && prefs.tabPosition !== "bottom" ? <OrbitTabs {...dock} position="top" side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} onNewTab={toHome} onBrowse={browse} setTopSlot={setTopSlot} /> : null}
     <div className="flex min-h-0 flex-1">
-      <OrbitRail {...dock} side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} expanded onToggle={() => setOpen(false, true)} />
+      {prefs.railLayout === "rail" ? <OrbitRail {...dock} side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} expanded onToggle={() => setOpen(false, true)} /> : null}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The shown app's header: its name, then its main buttons and menu. Orbit's own controls are in the rail, and
             on small screens at the end of the ⋯ menu. One row that wraps: views drop to a full row of their own. */}
-        <div data-orbit-header className="@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-1.5 py-0.5">
+        <div data-orbit-header className={`@container relative flex min-h-12 shrink-0 flex-wrap items-center gap-1 px-1.5 py-0.5 ${prefs.railLayout === "tabs" && desktopClaims === 0 ? "lg:hidden" : ""}`}>
           {/* Phones: inside an app the first button goes back to All apps; on the home screen it is only a title.
               Closing is its own button at the end, so no control does two things. */}
           {active ? <Button type="button" variant="ghost" className="h-10 shrink-0 gap-1 rounded-lg px-2 text-sm font-medium text-muted-foreground hover:text-foreground lg:hidden [&_svg]:size-4" aria-label="Back to all apps" onClick={browse}>
             <ChevronLeft aria-hidden="true" />All apps
           </Button> : <span className="flex h-10 items-center gap-2 px-2 text-sm font-medium text-muted-foreground lg:hidden"><OrbitIcon className="size-4" strokeWidth={2} aria-hidden="true" />Orbit</span>}
-          {active ? <span className="orbit-current hidden h-5 min-w-0 items-center leading-none lg:flex" aria-current="page">
+          {active && prefs.railLayout !== "tabs" ? <span className="orbit-current hidden h-5 min-w-0 items-center leading-none lg:flex" aria-current="page">
             <span className="flex h-5 items-center truncate text-sm leading-5 font-medium text-muted-foreground">{ORBIT_APPS[active].name}</span>
           </span> : null}
           {tabs.length ? <OrbitSwitcher {...dock} /> : null}
@@ -277,6 +290,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "interpreter" ? <InterpreterApp bar={active === app ? bar : null} />
               : app === "argus" ? <ArgusApp bar={active === app ? bar : null} />
               : app === "lsi" ? <LsiApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+              : app === "inswarmgen" ? <HostedAppFrame app={app} bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "linux" ? (active === app ? <LinuxApp /> : null)
               : app === "connectors" ? <ConnectorsApp />
               : app === "models" ? <ModelsApp />
@@ -290,6 +304,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
         </div>
       </div>
     </div>
+    {prefs.railLayout === "tabs" && prefs.tabPosition === "bottom" ? <OrbitTabs {...dock} position="bottom" side={layout.side} onClose={close} onSwap={() => setLayout({ ...layout, side: layout.side === "right" ? "left" : "right" })} onHide={() => setOpen(false, true)} onNewTab={toHome} onBrowse={browse} setTopSlot={setTopSlot} /> : null}
   </aside>
   </OrbitMenu.Provider>;
 }
