@@ -42,182 +42,182 @@
     "sam-3.1": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 20
+      "request_millicredits": 40
     },
     "muse-voice-transcribe-1.0": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 50
+      "request_millicredits": 100
     },
     "muse-image-1.0": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 100
+      "request_millicredits": 200
     },
     "polly-standard": {
-      "input_usd_per_million": "4.60",
+      "input_usd_per_million": "9.20",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "polly-neural": {
-      "input_usd_per_million": "18.40",
+      "input_usd_per_million": "36.80",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "polly-generative": {
-      "input_usd_per_million": "34.50",
+      "input_usd_per_million": "69.00",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "tara-search": {
-      "request_millicredits": 5
+      "request_millicredits": 10
     },
     "exa-search": {
-      "request_millicredits": 8
+      "request_millicredits": 16
     },
     "kimi-k3": {
-      "input_usd_per_million": "3.4500",
-      "output_usd_per_million": "17.2500",
+      "input_usd_per_million": "6.9000",
+      "output_usd_per_million": "34.5000",
       "request_millicredits": null
     },
     "kimi-k2.5": {
-      "input_usd_per_million": "0.6900",
-      "output_usd_per_million": "3.4500",
+      "input_usd_per_million": "1.3800",
+      "output_usd_per_million": "6.9000",
       "request_millicredits": null
     },
     "nova-micro": {
-      "input_usd_per_million": "0.0403",
-      "output_usd_per_million": "0.1610",
+      "input_usd_per_million": "0.0806",
+      "output_usd_per_million": "0.3220",
       "request_millicredits": null
     },
     "nova-lite": {
-      "input_usd_per_million": "0.0690",
-      "output_usd_per_million": "0.2760",
+      "input_usd_per_million": "0.1380",
+      "output_usd_per_million": "0.5520",
       "request_millicredits": null
     },
     "nova-pro": {
-      "input_usd_per_million": "0.9200",
-      "output_usd_per_million": "3.6800",
+      "input_usd_per_million": "1.8400",
+      "output_usd_per_million": "7.3600",
       "request_millicredits": null
     },
     "titan-embed-text-v2": {
-      "input_usd_per_million": "0.0230",
+      "input_usd_per_million": "0.0460",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "cohere-embed-english-v3": {
-      "input_usd_per_million": "0.1150",
+      "input_usd_per_million": "0.2300",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "cohere-embed-multilingual-v3": {
-      "input_usd_per_million": "0.1150",
+      "input_usd_per_million": "0.2300",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "cohere-embed-v4": {
-      "input_usd_per_million": "0.1380",
+      "input_usd_per_million": "0.2760",
       "output_usd_per_million": "0",
       "request_millicredits": null
     },
     "cohere-rerank-3.5": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 3
+      "request_millicredits": 6
     },
     "stable-image-remove-background": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-erase-object": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-inpaint": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-outpaint": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 69
+      "request_millicredits": 138
     },
     "stable-image-search-replace": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-search-recolor": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-style-transfer": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 92
+      "request_millicredits": 184
     },
     "stable-image-fast-upscale": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 35
+      "request_millicredits": 70
     },
     "stable-image-conservative-upscale": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 460
+      "request_millicredits": 920
     },
     "stable-image-creative-upscale": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 690
+      "request_millicredits": 1380
     },
     "stable-image-control-sketch": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-control-structure": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "stable-image-style-guide": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 81
+      "request_millicredits": 162
     },
     "nemotron-3-ultra-550b": {
-      "input_usd_per_million": "0.5750",
-      "output_usd_per_million": "2.5300",
+      "input_usd_per_million": "1.1500",
+      "output_usd_per_million": "5.0600",
       "request_millicredits": null
     },
     "nemotron-3.5-super-vl-120b": {
-      "input_usd_per_million": "0.1725",
-      "output_usd_per_million": "0.5750",
+      "input_usd_per_million": "0.3450",
+      "output_usd_per_million": "1.1500",
       "request_millicredits": null
     },
     "gemini-flash-lite-image": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
-      "request_millicredits": 44
+      "request_millicredits": 88
     },
     "muse-spark-1.3": {
-      "input_usd_per_million": "1.0000",
-      "output_usd_per_million": "4.0000",
+      "input_usd_per_million": "2.0000",
+      "output_usd_per_million": "8.0000",
       "request_millicredits": null
     },
     "gemini-interpreter": {
-      "input_usd_per_million": "1.0000",
-      "output_usd_per_million": "4.0000",
+      "input_usd_per_million": "2.0000",
+      "output_usd_per_million": "8.0000",
       "request_millicredits": null
     },
     "nexus-auto": {
-      "input_usd_per_million": "1.0000",
-      "output_usd_per_million": "4.0000",
+      "input_usd_per_million": "2.0000",
+      "output_usd_per_million": "8.0000",
       "request_millicredits": null
     }
   },
