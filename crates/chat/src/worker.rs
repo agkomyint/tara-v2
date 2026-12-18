@@ -711,9 +711,14 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, ru
         run.profile.mark("empty_reply", json!({"finish_reason": finish_reason}));
         // Cut off by the output limit while still thinking: the same step would do it again, so say so.
         if finish_reason == "length" {
-            return Err(Outcome::Failed("The model used up its output limit while thinking and never answered. Try a lower Effort or a shorter ask.".into()));
+            return Err(Outcome::Failed(
+                "The model used up its output limit while thinking and never answered. Try a lower Effort or a shorter ask.".into(),
+            ));
         }
-        return Err(Outcome::Retry { why: "The model sent no answer.".into(), busy: false });
+        return Err(Outcome::Retry {
+            why: "The model sent no answer.".into(),
+            busy: false,
+        });
     }
     let mut message = assistant(&text, &reasoning);
     let reasoned_ms = reasoned_ms.or_else(|| reasoned_from.map(|from| from.elapsed().as_millis() as u64));

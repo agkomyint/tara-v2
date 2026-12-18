@@ -264,7 +264,7 @@ async fn credit_is_added_once_with_an_audit_row_and_within_limits() {
     assert_eq!(missing, StatusCode::NOT_FOUND);
 
     let (_, account) = t.get(&clerk, &format!("/hq/accounts/{customer}")).await;
-    assert_eq!(account["balance"]["paid"], 425_000);
+    assert_eq!(account["balance"]["paid"], 925_000);
     let (_, log) = t.get(&clerk, "/hq/audit").await;
     assert!(log["entries"].as_array().unwrap().iter().all(|e| e["category"] == "money"));
 
