@@ -22,7 +22,7 @@ Cargo workspace), `services/api` (Better Auth and booking, TypeScript), `service
 `ci.yml` skips such pushes; `crates/design` and `crates/tarafold` still call the first two as programs, `PENTOOL_BIN`
 and `TARAFOLD_BIN`; taraference, the CUDA and wgpu inference engine `tarafer`, is not called by the core yet and its CI
 runs only the GGUF reader's tests, since the engines need a GPU; `taraference/crates/web` builds it for browsers, header and tokenizer anywhere and Qwen2 text on WebGPU, see `taraference/web/wasm/README.md`; RingOS's kernel builds only for UEFI, so its CI lints and tests the rest), `config/routes.json` (providers, and the first routes and prices; the database holds them after that).
-`tarac/` is **Tarac**, Tara's C-native training stack (see Tarac below; plain C11, its own `build.sh`, not in the Bun or Cargo workspaces).
+`ml/` is the **ML lab** (Python; see ML lab below). `tarac/` is **Tarac**, Tara's C-native training stack (see Tarac below; plain C11, its own `build.sh`, not in the Bun or Cargo workspaces).
 `doorway/` is **Tara Doorway** (brought in from `localtoprod` with its history): reach your own computer from a browser, with a terminal, files and the screen, end-to-end encrypted. `doorway/agent` is a Rust program on the computer (its own Cargo workspace) and `doorway/web` a Bun relay and page. It still runs on its own relay; moving the relay into the core, an Orbit screen and Tara's use of it are not built yet. The labels `localtoprod/v1` and `localtoprod-update-v1`, the releases it updates from and its settings folder keep the old name so installed agents keep working.
 
 The core is split into crates, one job each: `crates/db` (connection, `core` migrations, errors), `crates/auth`
@@ -161,6 +161,10 @@ account's. Limits: 1 MB a file, 500 a root, 100 MB an account; no `.git`, `node_
 Gaps: the machine does not load or save these yet (open and save still use the snapshot, GitHub or pause home), the
 web editor still reads through a running machine, no GitHub import or push from them, text only (no R2 for big or
 binary files), no history, no `/v1` routes, and the DB tests need `TEST_DATABASE_URL`.
+
+## ML lab
+
+`ml/` (`tara_ml`, `uv`, not in the Bun or Cargo workspaces): Python for making small models, never for serving them. Models are trained in PyTorch and leave as ONNX, or as one dependency-free C header (`tara-ml to-c`, dense Gemm/ReLU/Tanh networks only, anything else is refused). Today: a numpy pendulum (same constants as `tarac pendulum`) and cart-pole with expert controllers (PD, LQR), DAgger imitation training, ONNX inspect, bench (microseconds per decision on one CPU thread) and closed-loop rollout, and tests (experts succeed, doing nothing fails, a trained model balances inside onnxruntime, the C header matches onnxruntime). Measured once: both tasks reach 100% success from imitation; a Tarac-trained pendulum model also balances in the Python simulator; the cart-pole policy takes about 15 microseconds per call in onnxruntime. Python belongs here and in tests and tools; **the core, wallet, gateway and anything a screen calls stay Rust**, and a Python result reaches the product only as a model file or a Rust crate. Gaps: no reinforcement learning (PPO) yet, only two easy tasks, no noise or randomised physics so nothing is shown about sim-to-real, no CI workflow (it would run only when `ml/` changes), no core crate or Orbit screen, and the C header runs plain float loops with no quantisation or SIMD.
 
 ## Tarac
 
