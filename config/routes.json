@@ -33,6 +33,9 @@
     "google": {
       "api": "google",
       "base_url": "https://generativelanguage.googleapis.com/v1beta"
+    },
+    "nexus": {
+      "base_url": "https://api.fireworks.ai/inference/v1"
     }
   },
   "prices": {
@@ -228,6 +231,11 @@
       "request_millicredits": null
     },
     "gemini-interpreter": {
+      "input_usd_per_million": "1.0000",
+      "output_usd_per_million": "4.0000",
+      "request_millicredits": null
+    },
+    "nexus-auto": {
       "input_usd_per_million": "1.0000",
       "output_usd_per_million": "4.0000",
       "request_millicredits": null
@@ -798,6 +806,18 @@
           "label": "Google Gemini API: about $0.0336 per 1K image (1,120 image tokens at $30 per million; third-party price lists, 2026-12-12, check ai.google.dev/pricing)",
           "input": "0",
           "output": "0"
+        }
+      ]
+    },
+    {
+      "alias": "nexus-auto",
+      "provider": "nexus",
+      "upstream_model": "auto",
+      "priority": 0,
+      "enabled": true,
+      "provider_costs": [
+        {
+          "label": "Fireworks Nexus Auto (api.fireworks.ai/inference/v1, NEXUS_API_KEY); PLACEHOLDER price, not yet measured against a real key. `auto` picks a Fireworks open model, or an Anthropic/OpenAI model when those credentials are supplied."
         }
       ]
     }

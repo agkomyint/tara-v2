@@ -680,7 +680,7 @@ impl Claimed {
 
     /// What the model may be shown: earlier answered turns within `earlier_room` tokens, newest kept, then
     /// this one whole (`context::plan_turn` fits it). A subagent is shown only its task and its own work.
-    pub async fn history(&self, db: &PgPool, earlier_room: u64) -> Result<History> {
+    pub async fn history(&self, db: &PgPool, earlier_room: u64, manual_upto: Option<i64>) -> Result<History> {
         if self.parent.is_some() {
             let current = self
                 .messages(db)
@@ -697,7 +697,7 @@ impl Claimed {
             });
         }
         let rows = sqlx::query(
-            "SELECT t.id, t.seq, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+            "SELECT t.id, t.seq, t.pinned, m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
              WHERE t.chat_id = $1 AND t.parent_id IS NULL AND t.seq <= $2
                AND (t.id = $3 OR t.status = 'done'
                     OR EXISTS (SELECT 1 FROM core.message a WHERE a.turn_id = t.id AND a.body->>'role' = 'assistant'))
@@ -708,25 +708,27 @@ impl Claimed {
         .bind(self.turn)
         .fetch_all(db)
         .await?;
-        let mut turns: Vec<(Uuid, i64, Vec<Value>)> = Vec::new();
+        let mut turns: Vec<(Uuid, i64, bool, Vec<Value>)> = Vec::new();
         for row in rows {
             let id: Uuid = row.get("id");
-            if turns.last().is_none_or(|(last, _, _)| *last != id) {
-                turns.push((id, row.get("seq"), Vec::new()));
+            if turns.last().is_none_or(|(last, _, _, _)| *last != id) {
+                turns.push((id, row.get("seq"), row.get("pinned"), Vec::new()));
             }
-            turns.last_mut().expect("just pushed").2.push(row.get("body"));
+            turns.last_mut().expect("just pushed").3.push(row.get("body"));
         }
         let current = match turns.pop() {
-            Some((id, _, messages)) if id == self.turn => messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect(),
+            Some((id, _, _, messages)) if id == self.turn => messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect(),
             Some(other) => {
                 turns.push(other);
                 Vec::new()
             }
             None => Vec::new(),
         };
-        // Whole turns are kept or dropped, newest first, so a tool answer never loses its call.
-        let (mut tokens, mut count, mut kept, mut left_out) = (0, 0, Vec::new(), None);
-        for (id, seq, mut messages) in turns.into_iter().rev() {
+        // Whole turns are kept or dropped, newest first, so a tool answer never loses its call. Pinned turns stay
+        // whole even past the room or a manual compact; `turns_between` leaves pinned turns out of digests, so
+        // nothing is repeated.
+        let (mut tokens, mut count, mut kept, mut left_out, mut past) = (0u64, 0usize, Vec::new(), None, false);
+        for (id, seq, pinned, mut messages) in turns.into_iter().rev() {
             // A turn that was stopped or failed may have asked for tools that never answered. A model refuses
             // such a history, so each such call gets an answer here.
             if id != self.turn {
@@ -736,12 +738,23 @@ impl Claimed {
             }
             // Measured as it is sent, so saved reasoning does not push older turns out.
             let messages: Vec<Value> = messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect();
-            tokens += crate::context::tokens(&messages);
-            count += messages.len();
-            if tokens > earlier_room || count > MAX_HISTORY_MESSAGES {
-                left_out = Some(seq);
-                break;
+            let size = crate::context::tokens(&messages);
+            if pinned {
+                tokens += size;
+                count += messages.len();
+                kept.push(messages);
+                continue;
             }
+            let manual = manual_upto.is_some_and(|upto| seq <= upto);
+            if past || manual || tokens + size > earlier_room || count + messages.len() > MAX_HISTORY_MESSAGES {
+                if left_out.is_none() {
+                    left_out = Some(seq);
+                }
+                past = true;
+                continue;
+            }
+            tokens += size;
+            count += messages.len();
             kept.push(messages);
         }
         kept.reverse();
@@ -773,39 +786,102 @@ impl Claimed {
         Ok(done.rows_affected() == 1)
     }
 
-    /// The chat's digest: the last turn it covers, and its text.
-    pub async fn chat_digest(&self, db: &PgPool) -> Result<Option<(i64, String)>> {
-        let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.chat WHERE id = $1")
-            .bind(self.chat)
-            .fetch_one(db)
-            .await?;
-        Ok(found.and_then(|d| Some((d["upto"].as_i64()?, d["text"].as_str()?.to_owned()))))
+    /// The chat's digest: the last turn it covers, its text, and how it came to be.
+    pub async fn chat_digest(&self, db: &PgPool) -> Result<Option<ChatDigest>> {
+        chat_digest(db, self.chat).await
     }
 
     /// Never moves back: two workers of the same chat cannot both be here, but a slow one must not undo a newer one.
-    pub async fn save_chat_digest(&self, db: &PgPool, upto: i64, text: &str) -> Result<()> {
-        sqlx::query("UPDATE core.chat SET digest = $3 WHERE id = $1 AND coalesce((digest->>'upto')::bigint, -1) < $2")
-            .bind(self.chat)
-            .bind(upto)
-            .bind(clean(&json!({"upto": upto, "text": text})))
-            .execute(db)
-            .await?;
-        Ok(())
+    pub async fn save_chat_digest(&self, db: &PgPool, upto: i64, text: &str, manual: bool) -> Result<()> {
+        save_chat_digest(db, self.chat, upto, text, manual).await
     }
 
     /// The main turns after `after` up to `upto`, as the model saw them, for the chat's digest.
     pub async fn turns_between(&self, db: &PgPool, after: i64, upto: i64) -> Result<Vec<Value>> {
-        let rows: Vec<Value> = sqlx::query_scalar(
-            "SELECT m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
-             WHERE t.chat_id = $1 AND t.parent_id IS NULL AND t.seq > $2 AND t.seq <= $3 ORDER BY t.seq, m.id",
-        )
-        .bind(self.chat)
-        .bind(after)
-        .bind(upto)
-        .fetch_all(db)
-        .await?;
-        Ok(rows.iter().map(for_model).collect())
+        turns_between(db, self.chat, after, upto).await
     }
+}
+
+/// The chat's summary of earlier turns: written automatically when they no longer fit, by "Compact now", or
+/// carried into a new chat by "Continue in a new chat".
+#[derive(Clone, Debug)]
+pub struct ChatDigest {
+    /// The last main turn (seq) the summary covers. -1 for a seed carried into a fresh chat.
+    pub upto: i64,
+    pub text: String,
+    /// Chosen by the person (or carried over): turns up to `upto` stay out even when they would still fit.
+    pub manual: bool,
+    /// A summary carried into a fresh chat; there are no turns of its own to cover yet.
+    pub seed: bool,
+}
+
+pub async fn chat_digest(db: &PgPool, chat: Uuid) -> Result<Option<ChatDigest>> {
+    let found: Option<Value> = sqlx::query_scalar("SELECT digest FROM core.chat WHERE id = $1")
+        .bind(chat)
+        .fetch_one(db)
+        .await?;
+    Ok(found.and_then(|d| {
+        Some(ChatDigest {
+            upto: d["upto"].as_i64()?,
+            text: d["text"].as_str()?.to_owned(),
+            manual: d["manual"].as_bool().unwrap_or(false),
+            seed: d["seed"].as_bool().unwrap_or(false),
+        })
+    }))
+}
+
+/// Never moves back: a slow worker must not undo a newer summary. `manual` keeps the cutoff chosen by the person.
+pub async fn save_chat_digest(db: &PgPool, chat: Uuid, upto: i64, text: &str, manual: bool) -> Result<()> {
+    sqlx::query("UPDATE core.chat SET digest = $3 WHERE id = $1 AND coalesce((digest->>'upto')::bigint, -1) < $2")
+        .bind(chat)
+        .bind(upto)
+        .bind(clean(&json!({"upto": upto, "text": text, "manual": manual})))
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// The main turns after `after` up to `upto`, as the model saw them, for the chat's digest. Pinned turns are
+/// kept verbatim in the context instead, so the summary leaves them out.
+pub async fn turns_between(db: &PgPool, chat: Uuid, after: i64, upto: i64) -> Result<Vec<Value>> {
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT m.body FROM core.turn t JOIN core.message m ON m.turn_id = t.id
+         WHERE t.chat_id = $1 AND t.parent_id IS NULL AND NOT t.pinned AND t.seq > $2 AND t.seq <= $3
+         ORDER BY t.seq, m.id",
+    )
+    .bind(chat)
+    .bind(after)
+    .bind(upto)
+    .fetch_all(db)
+    .await?;
+    Ok(rows.iter().map(for_model).collect())
+}
+
+/// How many main turns of this chat are at or before `upto` (the local count shown to people; `seq` is global).
+pub async fn turns_up_to(db: &PgPool, chat: Uuid, upto: i64) -> Result<i64> {
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL AND seq <= $2")
+        .bind(chat)
+        .bind(upto)
+        .fetch_one(db)
+        .await?;
+    Ok(count)
+}
+
+/// Keeps a turn verbatim in the context (`pinned`) or releases it back to auto-summary.
+pub async fn set_pinned(db: &PgPool, account: Uuid, turn: Uuid, pinned: bool) -> Result<()> {
+    let done = sqlx::query(
+        "UPDATE core.turn AS t SET pinned = $3 FROM core.chat AS c
+         WHERE t.id = $1 AND t.chat_id = c.id AND c.account_id = $2 AND t.parent_id IS NULL",
+    )
+    .bind(turn)
+    .bind(account)
+    .bind(pinned)
+    .execute(db)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(Error(StatusCode::NOT_FOUND, "No such turn".into()));
+    }
+    Ok(())
 }
 
 /// What `history` found; `left_out` is the newest earlier turn that did not fit.
@@ -1172,7 +1248,7 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
         })
         .collect();
     let turns = sqlx::query(
-        "SELECT id, status, error, model, effort, to_char(created_at AT TIME ZONE 'UTC', $2) AS created_at,
+        "SELECT id, status, error, model, effort, pinned, to_char(created_at AT TIME ZONE 'UTC', $2) AS created_at,
                 to_char(finished_at AT TIME ZONE 'UTC', $2) AS finished_at
          FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL ORDER BY seq DESC LIMIT 20",
     )
@@ -1216,6 +1292,7 @@ pub async fn read(db: &PgPool, account: Uuid, chat: Uuid) -> Result<Value> {
             let asks: Vec<Value> = asks.iter().filter(|a| a.get::<Uuid, _>("turn_id") == id).map(shown_ask).collect();
             json!({"id": id, "status": row.get::<String, _>("status"), "error": row.get::<Option<String>, _>("error"), "agents": agents, "asks": asks,
                 "model": row.get::<String, _>("model"), "effort": row.get::<Option<String>, _>("effort"),
+                "pinned": row.get::<bool, _>("pinned"),
                 "created_at": row.get::<String, _>("created_at"), "finished_at": row.get::<Option<String>, _>("finished_at")})
         })
         .collect();

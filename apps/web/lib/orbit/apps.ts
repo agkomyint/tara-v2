@@ -1,8 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { Cpu, Eye, Languages, FlaskConical, Gamepad2, Landmark, AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Cpu, Eye, Languages, FlaskConical, Gamepad2, Landmark, AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Clapperboard, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor" | "live" | "crafts" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter";
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor" | "live" | "crafts" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter" | "inswarmgen";
 
 export type OrbitApp = {
   name: string;
@@ -41,6 +41,8 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   argus: { name: "ARGUS", note: "Watch places with pictures: what is seen, and alerts to review", icon: Eye, needsAccount: true, group: "more" },
   interpreter: { name: "Interpreter", note: "Record or type Thai, English or Burmese: exact words, translation and who spoke", icon: Languages, needsAccount: true, group: "everyday" },
   lsi: { name: "LSI research", note: "A public library of research findings, and questions waiting for answers", icon: FlaskConical, needsAccount: true, group: "more" },
+  // A hosted app: its own stack and its own sign-in, shown in a sandboxed frame (`lib/orbit/hosted.ts`). Viewable signed out.
+  inswarmgen: { name: "Swarm", note: "A live feed of interfaces people make, made personal to you", icon: Clapperboard, needsAccount: false, group: "people" },
   arcade: { name: "RingOS Arcade", note: "Small games to play free, in your browser", icon: Gamepad2, needsAccount: false, group: "more" },
   "local-ai": { name: "On-device AI", note: "A small AI that runs on your own graphics card, private and free", icon: Cpu, needsAccount: false, group: "more" },
   noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false, group: "more" },

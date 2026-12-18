@@ -188,6 +188,12 @@ const APPS: &[Manifest] = &[
         keywords: &["monitor", "inspect", "camera", "picture", "defect", "alert", "vision", "watch"],
     },
     Manifest {
+        app: "inswarmgen",
+        name: "Swarm",
+        description: "A live feed of small interactive interfaces people make, made personal to you. A hosted app with its own sign-in and database; the person's profile and who can see each artifact (anyone, their followers, or only them) are managed from here",
+        keywords: &["swarm", "feed", "artifacts", "interfaces", "followers", "profile", "persona", "audience", "publish", "private"],
+    },
+    Manifest {
         app: "lsi",
         name: "LSI",
         description: "A public research library: 1,600+ findings that answer open questions. Search it, check an idea is new, read a finding, add a question or publish one",
@@ -313,6 +319,7 @@ pub(crate) enum Kind {
     Lsi,
     Argus,
     Crafts,
+    Swarm,
     Markets,
     Projects,
     Code,
@@ -347,6 +354,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 pub const SCREENS: &[&str] = &[
     "models",
     "crafts",
+    "inswarmgen",
     "lsi",
     "markets",
     "projects",
@@ -489,6 +497,9 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "interpreter_translate_text" | "interpreter_change_project" => ("interpreter", result["projectId"].as_str()),
         "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
         "argus_review_alert" => ("argus", result["projectId"].as_str()),
+            // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).
+            "swarm_artifact" => ("inswarmgen", result["artifact"]["slug"].as_str()),
+            "swarm_set_audience" => ("inswarmgen", result["artifact"]["slug"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),
         "update_note" => ("notes", result["noteId"].as_str()),
         "sale_record" => ("erp", result["id"].as_str()),
@@ -538,6 +549,8 @@ pub struct Services {
     pub argus: tara_argus::Argus,
     /// The ASEAN crafts archive, a read-only SQLite file inside the binary.
     pub crafts: Crafts,
+    /// A hosted Orbit app with its own stack and database: actions call its endpoint with a shared secret.
+    pub swarm: tara_swarm::Swarm,
     pub markets: Markets,
     pub projects: Projects,
     pub code: tara_code::Code,
@@ -629,6 +642,7 @@ impl Apps {
             "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
             "argus" => (Kind::Argus, actions!(services.argus.specs())),
             "crafts" => (Kind::Crafts, actions!(services.crafts.specs())),
+            "inswarmgen" => (Kind::Swarm, actions!(services.swarm.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
@@ -680,6 +694,7 @@ impl Apps {
             Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
             Kind::Argus => services.argus.run(user, tool, arguments, once).await,
             Kind::Crafts => services.crafts.run(user, tool, arguments).await,
+            Kind::Swarm => services.swarm.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,

@@ -2,6 +2,7 @@ import type { ActionShow } from "@tara/sdk";
 import { create } from "zustand";
 
 import { EMPTY_VIEW, isApp, parseView, type AppId, type OrbitView } from "@/lib/orbit/apps";
+import { isHostedApp } from "@/lib/orbit/hosted";
 import { MAX_PICTURES, type Picture } from "@/lib/pictures";
 
 export type { AppId };
@@ -34,6 +35,9 @@ export type PanelState = OrbitView & {
   /** A page Tara started on a machine, for the Code app to show. Never saved. */
   preview: { sandboxId: string; port: number } | null;
   setPreview: (preview: { sandboxId: string; port: number } | null) => void;
+  /** Where a hosted app is pointed when a URL names a path (`/inswarmgen/...`). Not part of a session's view. */
+  hostedPath: string;
+  setHostedPath: (app: AppId, path: string) => void;
   /** What is on the paint canvas, kept while the panel is shut. */
   painting: string | null;
   /** Goes up when artifacts, Spaces, messages, the calendar or reviews changed, so lists are read again. */
@@ -146,6 +150,10 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       painting: null,
       preview: null,
       setPreview: (preview) => set({ preview }),
+      hostedPath: "",
+      setHostedPath: (app, path) => {
+        if (isHostedApp(app)) set({ hostedPath: path.replace(/^\/+/, "").slice(0, 300) });
+      },
       changed: 0,
       unseen: false,
       said: null,
@@ -176,7 +184,13 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       },
       adopt: (session) => set({ session }),
       restore: (view) => set(viewOf(view)),
-      launch: (app) => set({ active: app, tabs: get().tabs.includes(app) ? get().tabs : [...get().tabs, app], unseen: app === "artifacts" ? false : get().unseen }),
+      launch: (app) => set((state) => ({
+        active: app,
+        tabs: state.tabs.includes(app) ? state.tabs : [...state.tabs, app],
+        unseen: app === "artifacts" ? false : state.unseen,
+        // Opening a hosted app from the launcher starts at its root; a URL that names a path sets it right after.
+        hostedPath: isHostedApp(app) && state.active !== app ? "" : state.hostedPath,
+      })),
       home: () => set({ active: null }),
       closeTab: (app) => {
         const tabs = get().tabs.filter((other) => other !== app);
@@ -271,7 +285,7 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       },
       reset: () => {
         setAttached([]);
-        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, unseen: false });
+        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, hostedPath: "", unseen: false });
       },
       openAll: () => set((state) => ({ allTick: state.allTick + 1 })),
       browse: () => {

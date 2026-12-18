@@ -13,6 +13,7 @@ import { AttachMenu } from "@/components/chat/attach-menu";
 import { isPicture, readTextFiles, withFiles, type TextFile } from "@/lib/chat/files";
 import { AskCard } from "@tara/ui/chat/ask-card";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
+import { ContextPopover } from "@/components/chat/context-popover";
 import { ThinkingStatus } from "@tara/ui/chat/thinking-status";
 import { ModelPicker } from "@/components/chat/model-picker";
 import { SignInCard } from "@/components/chat/sign-in-card";
@@ -175,7 +176,7 @@ ${said.text}` : said.text));
     composer.current?.focus({ preventScroll: true });
   };
 
-  const header = <header className="@container flex h-12 shrink-0 items-center gap-1.5 px-3 sm:px-4">
+  const header = <header className="@container relative flex h-12 shrink-0 items-center gap-1.5 px-3 sm:px-4">
     {guest ? <TaraLogo markClassName="size-6" className="shrink-0 [&>span]:hidden @md:[&>span]:inline" /> : <Button type="button" variant="ghost" size="icon-sm" className={`group/mark h-10 w-auto min-w-10 rounded-lg px-2 sm:h-8 sm:min-w-8 [&_svg]:size-3.5 ${sidebar.open ? "md:hidden" : ""}`} aria-label="Open sidebar" title="Open sidebar" onClick={sidebar.toggleSidebar}>
       <SidebarMark />
     </Button>}
@@ -186,6 +187,7 @@ ${said.text}` : said.text));
       <Button type="button" variant="outline" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign in</Button>
       <Button type="button" variant="accent" className="h-9 rounded-full px-4" onClick={() => setLoginOpen(true)}>Sign up</Button>
     </div> : <div className="ml-auto flex shrink-0 items-center gap-0.5">
+      {chat ? <ContextPopover chatId={chat.id} /> : null}
       {chat ? <ChatHeaderActions title={chat.title} messages={chat.messages} /> : null}
       {/* Desktop opens Orbit from the always-present rail; small screens have no rail, so the planet lives here. */}
       <span className="lg:hidden"><AppsButton onOpen={openApps} /></span>

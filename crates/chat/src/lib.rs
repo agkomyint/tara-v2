@@ -11,6 +11,7 @@ mod device;
 mod genius;
 mod live;
 mod profile;
+mod report;
 mod routes;
 mod store;
 mod style;
@@ -41,7 +42,9 @@ pub async fn genius_watch(db: PgPool) {
     }
 }
 pub use profile::report;
+pub use report::{chat_context, chat_context_history, continue_chat};
 pub use routes::router;
+pub use store::set_pinned;
 pub use worker::work;
 
 /// A tool the model may call.
