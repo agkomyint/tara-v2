@@ -781,6 +781,7 @@ mod tests {
                 "crafts",
                 "interpreter",
                 "argus",
+                "inswarmgen",
                 "lsi",
                 "design",
                 "tarafold",
