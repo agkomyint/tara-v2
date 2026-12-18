@@ -87,8 +87,17 @@ fn check_imports(files: &Files) -> Result<(), String> {
 fn allowed(name: &str) -> bool {
     matches!(
         name,
-        "react" | "react-dom" | "react-dom/client" | "recharts" | "tone" | "tara/beat" | "tara/mic" | "three"
-            | "@dimforge/rapier3d-compat" | "@dimforge/rapier2d-compat" | "cannon-es"
+        "react"
+            | "react-dom"
+            | "react-dom/client"
+            | "recharts"
+            | "tone"
+            | "tara/beat"
+            | "tara/mic"
+            | "three"
+            | "@dimforge/rapier3d-compat"
+            | "@dimforge/rapier2d-compat"
+            | "cannon-es"
     ) || (name.starts_with("three/addons/") && name.ends_with(".js") && !name.contains(".."))
 }
 
