@@ -63,7 +63,10 @@ impl Swarm {
     fn parts(&self) -> Result<(&str, &str)> {
         match (self.origin.as_deref(), self.secret.as_deref()) {
             (Some(origin), Some(secret)) => Ok((origin, secret)),
-            _ => Err(Error(StatusCode::SERVICE_UNAVAILABLE, "Swarm is off here: set SWARM_ORIGIN and SWARM_ACTION_SECRET".into())),
+            _ => Err(Error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Swarm is off here: set SWARM_ORIGIN and SWARM_ACTION_SECRET".into(),
+            )),
         }
     }
 

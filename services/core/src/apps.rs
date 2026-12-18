@@ -191,7 +191,18 @@ const APPS: &[Manifest] = &[
         app: "inswarmgen",
         name: "Swarm",
         description: "A live feed of small interactive interfaces people make, made personal to you. A hosted app with its own sign-in and database; the person's profile and who can see each artifact (anyone, their followers, or only them) are managed from here",
-        keywords: &["swarm", "feed", "artifacts", "interfaces", "followers", "profile", "persona", "audience", "publish", "private"],
+        keywords: &[
+            "swarm",
+            "feed",
+            "artifacts",
+            "interfaces",
+            "followers",
+            "profile",
+            "persona",
+            "audience",
+            "publish",
+            "private",
+        ],
     },
     Manifest {
         app: "lsi",
@@ -497,9 +508,9 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "interpreter_translate_text" | "interpreter_change_project" => ("interpreter", result["projectId"].as_str()),
         "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
         "argus_review_alert" => ("argus", result["projectId"].as_str()),
-            // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).
-            "swarm_artifact" => ("inswarmgen", result["artifact"]["slug"].as_str()),
-            "swarm_set_audience" => ("inswarmgen", result["artifact"]["slug"].as_str()),
+        // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).
+        "swarm_artifact" => ("inswarmgen", result["artifact"]["slug"].as_str()),
+        "swarm_set_audience" => ("inswarmgen", result["artifact"]["slug"].as_str()),
         "update_note" if result["archived"] == true => ("notes", Some("")),
         "update_note" => ("notes", result["noteId"].as_str()),
         "sale_record" => ("erp", result["id"].as_str()),

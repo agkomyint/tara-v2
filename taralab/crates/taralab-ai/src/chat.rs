@@ -47,7 +47,10 @@ impl ChatClient {
         if let Ok(m) = std::env::var("TARALAB_MODEL") {
             return Ok(m);
         }
-        Self::list_models(core, token)?.into_iter().next().ok_or_else(|| "The core lists no chat model.".to_string())
+        Self::list_models(core, token)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| "The core lists no chat model.".to_string())
     }
 
     /// Every chat model the core's `/v1/models` offers, in its order.
@@ -61,7 +64,13 @@ impl ChatClient {
         let v: Value = r.into_json().map_err(|e| e.to_string())?;
         Ok(v["data"]
             .as_array()
-            .map(|m| m.iter().filter(|m| m["kind"] == "chat").filter_map(|m| m["id"].as_str()).map(str::to_string).collect())
+            .map(|m| {
+                m.iter()
+                    .filter(|m| m["kind"] == "chat")
+                    .filter_map(|m| m["id"].as_str())
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default())
     }
 }
