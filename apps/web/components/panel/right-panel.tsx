@@ -18,6 +18,7 @@ import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { CraftsApp } from "@/components/panel/crafts-app";
+import { NexteditorApp } from "@/components/panel/nexteditor-app";
 import { MarketsApp } from "@/components/panel/markets-app";
 import { ProjectsApp } from "@/components/panel/projects-app";
 import { LinuxApp } from "@/components/panel/linux-app";
@@ -277,6 +278,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "leaderboard" ? <LeaderboardApp bar={active === app ? bar : null} />
               : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "settings" ? <SettingsApp />
+              : app === "nexteditor" ? <NexteditorApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "arcade" ? <ArcadeApp bar={active === app ? bar : null} />
               : app === "local-ai" ? <LocalAiApp bar={active === app ? bar : null} />
               : app === "interpreter" ? <InterpreterApp bar={active === app ? bar : null} />

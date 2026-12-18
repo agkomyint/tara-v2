@@ -3493,6 +3493,7 @@ dependencies = [
  "tara-lsi",
  "tara-markets",
  "tara-messages",
+ "tara-nexteditor",
  "tara-notes",
  "tara-orbit",
  "tara-people",
@@ -3734,6 +3735,19 @@ dependencies = [
  "tara-people",
  "tara-realtime",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "tara-nexteditor"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tara-db",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 
