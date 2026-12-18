@@ -97,6 +97,13 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
     setOpen(true);
   };
   const close = () => { setOpen(false); button.current?.focus(); };
+  // Keep the menu inside the window when the picker sits in a narrow column.
+  const place = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    node.style.right = "0px";
+    const left = node.getBoundingClientRect().left;
+    if (left < 8) node.style.right = `${left - 8}px`;
+  };
   const choose = (id: string) => {
     const next = models.find((option) => option.id === id)?.efforts;
     // The saved effort carries over only where the new model takes it; otherwise Auto.
@@ -129,7 +136,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
     else if (levels.length && active === featured.length) { setView("effort"); setActive(0); }
     else { setView("more"); setQuery(""); setActive(0); }
   };
-  const row = (on: boolean) => `flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm outline-none ${on ? "bg-muted text-foreground" : ""}`;
+  const row = (on: boolean) => `flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left text-sm outline-none ${on ? "bg-accent/15 text-foreground" : ""}`;
   const back = (label: string) => <button type="button" onClick={() => { setView("main"); setActive(0); }} className="flex h-9 w-full shrink-0 items-center gap-1.5 border-b border-border px-2.5 text-xs text-muted-foreground hover:text-foreground">
     <ChevronLeft className="size-3.5" aria-hidden="true" />{label}
   </button>;
@@ -150,7 +157,7 @@ export function ModelPicker({ disabled, className }: { disabled?: boolean; class
       {current?.owned_by ? <span className="hidden shrink-0 truncate text-[11px] text-muted-foreground @lg:inline">· {current.owned_by}</span> : null}
       <ChevronDown className={`size-3.5 shrink-0 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>
-    {open ? <div tabIndex={-1} ref={(node) => { if (node && view !== "more" && !node.contains(document.activeElement)) node.focus(); }} className="absolute right-0 bottom-full z-50 mb-1.5 flex max-h-[min(24rem,60dvh)] w-[min(18rem,calc(100vw-3rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none animate-in fade-in slide-in-from-bottom-1 duration-150">
+    {open ? <div tabIndex={-1} ref={(node) => { place(node); if (node && view !== "more" && !node.contains(document.activeElement)) node.focus(); }} className="absolute right-0 bottom-full z-50 mb-1.5 flex max-h-[min(24rem,60dvh)] w-[min(18rem,calc(100vw-3rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg outline-none animate-in fade-in slide-in-from-bottom-1 duration-150">
       {view === "main" ? <div role="menu" aria-label="Model" className="p-1.5">
         {featured.map((option, index) => <button
           key={option.id}
