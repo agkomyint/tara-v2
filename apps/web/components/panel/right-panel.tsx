@@ -18,6 +18,7 @@ import { LiveApp } from "@/components/panel/live-app";
 import { ReviewsApp } from "@/components/panel/reviews-app";
 import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { CraftsApp } from "@/components/panel/crafts-app";
+import { NexteditorApp } from "@/components/panel/nexteditor-app";
 import { MarketsApp } from "@/components/panel/markets-app";
 import { ProjectsApp } from "@/components/panel/projects-app";
 import { LinuxApp } from "@/components/panel/linux-app";

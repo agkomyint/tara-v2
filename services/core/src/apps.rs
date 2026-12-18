@@ -18,7 +18,6 @@ use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
 use tara_crafts::Crafts;
-use tara_nexteditor::Nexteditor;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
@@ -26,6 +25,7 @@ use tara_leaderboard::Leaderboard;
 use tara_lsi::Lsi;
 use tara_markets::Markets;
 use tara_messages::Messages;
+use tara_nexteditor::Nexteditor;
 use tara_notes::Notes;
 use tara_people::People;
 use tara_platform::Platform;
@@ -153,7 +153,9 @@ const APPS: &[Manifest] = &[
         app: "nexteditor",
         name: "NextEditor courses",
         description: "Live search of NextEditor's course catalog (narrated coding and career lessons, many in Burmese) to find what to study; each course and lesson opens on nexteditor.dev",
-        keywords: &["learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist"],
+        keywords: &[
+            "learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist",
+        ],
     },
     Manifest {
         app: "crafts",
@@ -791,6 +793,7 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "nexteditor",
                 "crafts",
                 "interpreter",
                 "argus",
