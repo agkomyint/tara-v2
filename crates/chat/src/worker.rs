@@ -176,6 +176,9 @@ async fn run(chat: Chat, claimed: Claimed, mut hand_back: watch::Receiver<bool>)
         Err(error) => tracing::error!(turn = %claimed.turn, error = %error.1, "could not record how a turn ended"),
     }
     chat.wake.notify_one();
+    if matches!(outcome, Outcome::Done) && claimed.parent.is_none() {
+        crate::brainnote::after_reply(&chat, claimed.chat);
+    }
     let Run { out, profile: timings, .. } = run;
     let pushes = out.finish().await;
     timings.mark("published", json!({}));

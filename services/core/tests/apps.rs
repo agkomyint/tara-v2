@@ -70,6 +70,7 @@ fn app_on(db: PgPool) -> Router {
             streams: tara_streams::Streams::new(db.clone(), Storage::Off),
             leaderboard,
             notes,
+            brain: tara_brain::Brain::new(db.clone()),
             // Off: no keys, so none of these reach an outside service here.
             code: tara_code::Code::new(
                 db.clone(),
