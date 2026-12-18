@@ -76,7 +76,19 @@ exports.stopMic = function () {
 `;
 /** Tone.js for music (synths, drums, effects, a beat clock), loaded only when the code imports it. */
 export const TONE = "https://cdnjs.cloudflare.com/ajax/libs/tone/15.5.73/Tone.js";
-const IMPORT_MAP = { imports: { three: `${THREE_ROOT}build/three.module.min.js`, "three/addons/": `${THREE_ROOT}examples/jsm/` } };
+/** Physics for games, loaded only when the code imports them: Rapier (3D and 2D, the wasm is inside the file) and cannon-es. Pinned like three; the CSP opens just these folders. */
+export const RAPIER_3D_ROOT = "https://cdn.jsdelivr.net/npm/@dimforge/rapier3d-compat@0.14.0/";
+export const RAPIER_2D_ROOT = "https://cdn.jsdelivr.net/npm/@dimforge/rapier2d-compat@0.14.0/";
+export const CANNON_ROOT = "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/";
+const IMPORT_MAP = {
+  imports: {
+    three: `${THREE_ROOT}build/three.module.min.js`,
+    "three/addons/": `${THREE_ROOT}examples/jsm/`,
+    "@dimforge/rapier3d-compat": `${RAPIER_3D_ROOT}rapier.es.js`,
+    "@dimforge/rapier2d-compat": `${RAPIER_2D_ROOT}rapier.es.js`,
+    "cannon-es": `${CANNON_ROOT}dist/cannon-es.js`,
+  },
+};
 
 /**
  * JSON that is safe inside an inline <script>: no closing tag, and no U+2028/U+2029 line separators
@@ -123,7 +135,7 @@ export function buildRunnerHtml(files: ArtifactFiles, siteOrigin = ""): string {
   const usesTailwind = usesBeat || paths.some((path) => !path.endsWith(".css") && /class(Name)?\s*=/.test(files[path]));
   const csp = [
     "default-src 'none'",
-    `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com${own ? ` ${own}` : ""} ${THREE_ROOT}`,
+    `script-src 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.tailwindcss.com${own ? ` ${own}` : ""} ${THREE_ROOT} ${RAPIER_3D_ROOT} ${RAPIER_2D_ROOT} ${CANNON_ROOT}`,
     "style-src 'unsafe-inline'",
     "img-src data: blob:",
     "media-src data: blob:",
@@ -157,7 +169,7 @@ ${usesTailwind ? tailwindTag(own) : ""}${styles}
   var SOURCES = ${scriptJson(sources)};
   var tonePromise = null;
   var chartsPromise = null;
-  var ONLY = "Only react, react-dom, recharts, tone, tara/beat, tara/mic, three and three/addons/... are available.";
+  var ONLY = "Only react, react-dom, recharts, tone, tara/beat, tara/mic, three, three/addons/..., @dimforge/rapier3d-compat, @dimforge/rapier2d-compat and cannon-es are available.";
   function childDir(path) { var i = path.lastIndexOf("/"); return i < 0 ? "" : path.slice(0, i); }
   function resolveLocal(from, name) {
     if (name.slice(0, 2) !== "./" && name.slice(0, 3) !== "../") return null;
@@ -185,7 +197,7 @@ ${usesTailwind ? tailwindTag(own) : ""}${styles}
     new Function("require", "module", "exports", ${scriptJson(micSource)})(function () { throw new Error("tara/mic imports nothing."); }, mod, mod.exports);
     return mod.exports;
   }
-  function isThree(name) { return name === "three" || (name.indexOf("three/addons/") === 0 && name.indexOf("..") < 0 && /\\.js$/.test(name)); }
+  function isThree(name) { return name === "three" || name === "@dimforge/rapier3d-compat" || name === "@dimforge/rapier2d-compat" || name === "cannon-es" || (name.indexOf("three/addons/") === 0 && name.indexOf("..") < 0 && /\\.js$/.test(name)); }
   try {
     if (!window.React || !window.ReactDOM || !window.Babel) throw new Error("The preview libraries did not load. Check your connection.");
     var TRANSFORMED = {};
