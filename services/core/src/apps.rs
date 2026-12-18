@@ -18,6 +18,7 @@ use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
 use tara_crafts::Crafts;
+use tara_nexteditor::Nexteditor;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
@@ -147,6 +148,12 @@ const APPS: &[Manifest] = &[
         name: "Notes",
         description: "Your own notes, and the reports Tara writes for you",
         keywords: &["note", "write", "report", "research", "document", "save"],
+    },
+    Manifest {
+        app: "nexteditor",
+        name: "NextEditor courses",
+        description: "Live search of NextEditor's course catalog (narrated coding and career lessons, many in Burmese) to find what to study; each course and lesson opens on nexteditor.dev",
+        keywords: &["learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist"],
     },
     Manifest {
         app: "crafts",
@@ -330,6 +337,7 @@ pub(crate) enum Kind {
     Lsi,
     Argus,
     Crafts,
+    Nexteditor,
     Swarm,
     Markets,
     Projects,
@@ -365,6 +373,7 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 pub const SCREENS: &[&str] = &[
     "models",
     "crafts",
+    "nexteditor",
     "inswarmgen",
     "lsi",
     "markets",
@@ -560,6 +569,8 @@ pub struct Services {
     pub argus: tara_argus::Argus,
     /// The ASEAN crafts archive, a read-only SQLite file inside the binary.
     pub crafts: Crafts,
+    /// NextEditor's public course catalog, read live and kept a few minutes.
+    pub nexteditor: Nexteditor,
     /// A hosted Orbit app with its own stack and database: actions call its endpoint with a shared secret.
     pub swarm: tara_swarm::Swarm,
     pub markets: Markets,
@@ -653,6 +664,7 @@ impl Apps {
             "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
             "argus" => (Kind::Argus, actions!(services.argus.specs())),
             "crafts" => (Kind::Crafts, actions!(services.crafts.specs())),
+            "nexteditor" => (Kind::Nexteditor, actions!(services.nexteditor.specs())),
             "inswarmgen" => (Kind::Swarm, actions!(services.swarm.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
@@ -705,6 +717,7 @@ impl Apps {
             Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
             Kind::Argus => services.argus.run(user, tool, arguments, once).await,
             Kind::Crafts => services.crafts.run(user, tool, arguments).await,
+            Kind::Nexteditor => services.nexteditor.run(user, tool, arguments).await,
             Kind::Swarm => services.swarm.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,

@@ -277,6 +277,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "leaderboard" ? <LeaderboardApp bar={active === app ? bar : null} />
               : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "settings" ? <SettingsApp />
+              : app === "nexteditor" ? <NexteditorApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "arcade" ? <ArcadeApp bar={active === app ? bar : null} />
               : app === "local-ai" ? <LocalAiApp bar={active === app ? bar : null} />
               : app === "interpreter" ? <InterpreterApp bar={active === app ? bar : null} />

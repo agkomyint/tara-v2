@@ -59,6 +59,7 @@ fn app_on(db: PgPool) -> Router {
         ),
         connectors,
         secrets: tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
+        nexteditor: tara_nexteditor::Nexteditor::new(None),
         markets: tara_markets::Markets::new(
             db.clone(),
             client.clone(),

@@ -33,6 +33,7 @@ tara-reviews = { path = "crates/reviews" }
 tara-gather = { path = "crates/gather" }
 tara-lsi = { path = "crates/lsi" }
 tara-crafts = { path = "crates/crafts" }
+tara-nexteditor = { path = "crates/nexteditor" }
 tara-swarm = { path = "crates/swarm" }
 tara-notes = { path = "crates/notes" }
 tara-interpreter = { path = "crates/interpreter" }
