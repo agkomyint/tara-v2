@@ -233,6 +233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let brain = tara_brain::Brain::new(db.clone());
     // The interpreter hears and translates through Tara Gateway on the member's credit; `INTERPRETER_MODEL` may name another route.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), var("INTERPRETER_MODEL")).with_auth(auth.clone());
     // The `tarafold` program (TARAFOLD_BIN) does the work; without it the app lists but refuses to run.
@@ -319,6 +320,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         limits,
     );
+    tokio::spawn(tara_chat::brain_watch(chat.clone()));
     let worker = tokio::spawn(tara_chat::work(chat.clone()));
 
     let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());
@@ -346,6 +348,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markets,
                 projects,
                 notes,
+                brain,
                 interpreter,
                 tarafold,
                 design,

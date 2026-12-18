@@ -3370,6 +3370,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tara-brain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
+ "uuid",
+]
+
+[[package]]
 name = "tara-calendar"
 version = "0.1.0"
 dependencies = [
@@ -3475,6 +3486,7 @@ dependencies = [
  "tara-argus",
  "tara-artifacts",
  "tara-auth",
+ "tara-brain",
  "tara-calendar",
  "tara-chat",
  "tara-cloud",

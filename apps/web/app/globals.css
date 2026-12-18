@@ -91,6 +91,8 @@ body.tara-dashboard-shell {
   --orbit-distributor-to: #772F1B;
   --orbit-erp-from: #6A5BB9;
   --orbit-erp-to: #372F7C;
+  --orbit-brain-from: #F0A272;
+  --orbit-brain-to: #A8512A;
 }
 
 /* Variables, not fixed values, so the nearest choice wins: Settings previews other choices inside Orbit.
@@ -145,6 +147,7 @@ body.tara-dashboard-shell {
 .orbit-icon-recs { --orbit-tint: var(--orbit-recs-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-recs-from), var(--orbit-recs-to)); }
 .orbit-icon-distributor { --orbit-tint: var(--orbit-distributor-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-distributor-from), var(--orbit-distributor-to)); }
 .orbit-icon-erp { --orbit-tint: var(--orbit-erp-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-erp-from), var(--orbit-erp-to)); }
+.orbit-icon-brain { --orbit-tint: var(--orbit-brain-from); --orbit-gradient: linear-gradient(160deg, var(--orbit-brain-from), var(--orbit-brain-to)); }
 
 /* The accent a person picked for Orbit, taken from the app colours. "tara" leaves the theme's own. */
 :root { --orbit-tara-accent: var(--accent); }
