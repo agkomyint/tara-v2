@@ -75,16 +75,6 @@
     "exa-search": {
       "request_millicredits": 8
     },
-    "glm-5": {
-      "input_usd_per_million": "1.1500",
-      "output_usd_per_million": "3.6800",
-      "request_millicredits": null
-    },
-    "glm-4.7-flash": {
-      "input_usd_per_million": "0.0805",
-      "output_usd_per_million": "0.4600",
-      "request_millicredits": null
-    },
     "kimi-k3": {
       "input_usd_per_million": "3.4500",
       "output_usd_per_million": "17.2500",
@@ -93,11 +83,6 @@
     "kimi-k2.5": {
       "input_usd_per_million": "0.6900",
       "output_usd_per_million": "3.4500",
-      "request_millicredits": null
-    },
-    "nova-2-lite": {
-      "input_usd_per_million": "0.3795",
-      "output_usd_per_million": "3.1625",
       "request_millicredits": null
     },
     "nova-micro": {
@@ -213,11 +198,6 @@
     "nemotron-3.5-super-vl-120b": {
       "input_usd_per_million": "0.1725",
       "output_usd_per_million": "0.5750",
-      "request_millicredits": null
-    },
-    "nemotron-3.5-lightning-30b": {
-      "input_usd_per_million": "0.0920",
-      "output_usd_per_million": "0.2300",
       "request_millicredits": null
     },
     "gemini-flash-lite-image": {
@@ -371,34 +351,6 @@
       ]
     },
     {
-      "alias": "glm-5",
-      "provider": "bedrock",
-      "upstream_model": "zai.glm-5",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
-          "input": "1.00",
-          "output": "3.20"
-        }
-      ]
-    },
-    {
-      "alias": "glm-4.7-flash",
-      "provider": "bedrock",
-      "upstream_model": "zai.glm-4.7-flash",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
-          "input": "0.07",
-          "output": "0.40"
-        }
-      ]
-    },
-    {
       "alias": "kimi-k3",
       "provider": "bedrock",
       "upstream_model": "global.moonshotai.kimi-k3",
@@ -423,20 +375,6 @@
           "label": "AWS Bedrock on-demand, us-east-1 (AWS Price List API, checked 2026-12-01)",
           "input": "0.60",
           "output": "3.00"
-        }
-      ]
-    },
-    {
-      "alias": "nova-2-lite",
-      "provider": "bedrock",
-      "upstream_model": "global.amazon.nova-2-lite-v1:0",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "AWS Bedrock on-demand, us-east-1 (checked 2026-11-24)",
-          "input": "0.33",
-          "output": "2.75"
         }
       ]
     },
@@ -770,20 +708,6 @@
       "alias": "nemotron-3.5-super-vl-120b",
       "provider": "nvidia",
       "upstream_model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "priority": 0,
-      "enabled": true,
-      "provider_costs": [
-        {
-          "label": "NVIDIA build.nvidia.com hosted trial endpoint, no per-token price listed; billed at the 1 millicredit minimum (checked 2026-11-24)",
-          "input": "0.00",
-          "output": "0.00"
-        }
-      ]
-    },
-    {
-      "alias": "nemotron-3.5-lightning-30b",
-      "provider": "nvidia",
-      "upstream_model": "nvidia/nemotron-3.5-lightning-30b-a3b",
       "priority": 0,
       "enabled": true,
       "provider_costs": [
