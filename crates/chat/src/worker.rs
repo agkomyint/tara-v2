@@ -706,6 +706,20 @@ async fn ask(chat: &Chat, claimed: &Claimed, user: User, history: Vec<Value>, ru
     if !finished {
         return Err(broke());
     }
+    // Thinking with no answer and no tool call is a model glitch, not a finished reply: try the step again.
+    if calls.is_empty() && text.trim().is_empty() {
+        run.profile.mark("empty_reply", json!({"finish_reason": finish_reason}));
+        // Cut off by the output limit while still thinking: the same step would do it again, so say so.
+        if finish_reason == "length" {
+            return Err(Outcome::Failed(
+                "The model used up its output limit while thinking and never answered. Try a lower Effort or a shorter ask.".into(),
+            ));
+        }
+        return Err(Outcome::Retry {
+            why: "The model sent no answer.".into(),
+            busy: false,
+        });
+    }
     let mut message = assistant(&text, &reasoning);
     let reasoned_ms = reasoned_ms.or_else(|| reasoned_from.map(|from| from.elapsed().as_millis() as u64));
     message["tara_meta"] = json!({"finish_reason": finish_reason, "usage": usage, "request_id": request_id,
