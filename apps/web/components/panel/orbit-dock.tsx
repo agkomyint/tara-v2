@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, ChevronDown, Ellipsis, House, LayoutGrid, Orbit, PanelLeftClose, PanelRightClose, Plus, X } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Ellipsis, House, LayoutGrid, MessageSquare, Orbit, PanelLeftClose, PanelRightClose, Plus, X } from "lucide-react";
 
 import { Button } from "@tara/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tara/ui/ui/dropdown-menu";
@@ -46,11 +46,20 @@ function DockItems({ tabs, active, unseen, onLaunch, onHome, onCloseAll }: DockP
   </>;
 }
 
+export type ChatToggle = { hidden: boolean; onToggle: () => void };
+
+function ChatButton({ chat, className, icon }: { chat: ChatToggle; className: string; icon: string }) {
+  const label = chat.hidden ? "Show chat" : "Hide chat";
+  return <button type="button" aria-label={label} title={chat.hidden ? "Show chat" : "Hide chat to focus on this app"} aria-pressed={!chat.hidden} onClick={chat.onToggle} className={`${className} ${chat.hidden ? "text-foreground/75 hover:text-foreground" : "text-foreground"}`}><MessageSquare className={icon} strokeWidth={2} aria-hidden="true" /></button>;
+}
+
 type RailProps = DockProps & {
   side: "left" | "right";
   onClose: (app: AppId) => void;
   onSwap: () => void;
   onHide: () => void;
+  /** Hides or shows the chat beside Orbit (wide screens, only while Orbit is open). */
+  chat?: ChatToggle;
   /** False while Orbit is closed: the rail stays, and its planet reopens Orbit. */
   expanded?: boolean;
   onToggle?: () => void;
@@ -59,7 +68,7 @@ type RailProps = DockProps & {
 const RAIL_BUTTON = "grid place-items-center rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 /** Wide screens: Orbit's own controls, down its side. All apps, the open apps, then moving and hiding Orbit. */
-export function OrbitRail({ tabs, active, unseen, onLaunch, onHome, onCloseAll, side, onClose, onSwap, onHide, expanded = true, onToggle }: RailProps) {
+export function OrbitRail({ tabs, active, unseen, onLaunch, onHome, onCloseAll, side, onClose, onSwap, onHide, chat, expanded = true, onToggle }: RailProps) {
   const toggle = onToggle ?? onHide;
   const size = `${RAIL_BUTTON} size-9`;
   const Hide = side === "right" ? PanelRightClose : PanelLeftClose;
@@ -68,6 +77,7 @@ export function OrbitRail({ tabs, active, unseen, onLaunch, onHome, onCloseAll, 
     <div className="grid h-12 w-full shrink-0 place-items-center">
       <button type="button" aria-label={expanded ? "Hide Orbit" : "Open Orbit"} title={expanded ? "Hide Orbit" : "Open Orbit"} aria-expanded={expanded} onClick={toggle} className={`${size} bg-transparent ${expanded ? "text-foreground/75 hover:text-foreground" : "text-foreground"}`}><Orbit className="size-[18px] text-current" strokeWidth={2} aria-hidden="true" /></button>
     </div>
+    {chat ? <div className="grid w-full shrink-0 place-items-center"><ChatButton chat={chat} className={`${size} bg-transparent`} icon="size-[18px]" /></div> : null}
     <div className="grid w-full shrink-0 place-items-center">
       <button type="button" aria-label="Orbit home" title="Orbit home" aria-current={!active ? "page" : undefined} onClick={onHome} className={`${size} bg-transparent ${!active ? "text-foreground" : "text-foreground/75 hover:text-foreground"}`}><House className="size-[18px] text-current" strokeWidth={2} aria-hidden="true" /></button>
     </div>
@@ -111,6 +121,7 @@ type TabsProps = DockProps & {
   onClose: (app: AppId) => void;
   onSwap: () => void;
   onHide: () => void;
+  chat?: ChatToggle;
   /** A new tab: the home screen (search first when that layout is chosen). */
   onNewTab: () => void;
   onBrowse: () => void;
@@ -121,10 +132,11 @@ type TabsProps = DockProps & {
 };
 
 /** Wide screens, tabs layout: Orbit home, the open apps as horizontal tabs, adding another, and the options. */
-export function OrbitTabs({ tabs, active, unseen, onLaunch, onHome, onClose, onCloseAll, onNewTab, onBrowse, setTopSlot, position, side, onSwap, onHide }: TabsProps) {
+export function OrbitTabs({ tabs, active, unseen, onLaunch, onHome, onClose, onCloseAll, onNewTab, onBrowse, setTopSlot, position, side, onSwap, onHide, chat }: TabsProps) {
   const Hide = side === "right" ? PanelRightClose : PanelLeftClose;
   const quiet = "grid size-8 shrink-0 place-items-center rounded-lg bg-transparent text-foreground/75 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
   return <nav aria-label="Orbit tabs" className={`hidden h-10 shrink-0 items-center gap-1 bg-background px-1.5 lg:flex ${position === "bottom" ? "border-t" : "border-b"} border-foreground/15`}>
+    {chat ? <ChatButton chat={chat} className={`${quiet} bg-transparent`} icon="size-4" /> : null}
     <button type="button" aria-label="Orbit home" title="Orbit home" aria-current={!active ? "page" : undefined} onClick={onHome} className={`${quiet} ${!active ? "text-foreground" : ""}`}>
       <House className="size-4" aria-hidden="true" />
     </button>
