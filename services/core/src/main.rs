@@ -12,6 +12,7 @@ use tara_gather::{Gather, Video};
 use tara_leaderboard::Leaderboard;
 use tara_messages::Messages;
 use tara_notes::Notes;
+use tara_skills::Skills;
 use tara_people::People;
 use tara_platform::Platform;
 use tara_realtime::Realtime;
@@ -233,6 +234,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let skills = Skills::new(db.clone());
     // The interpreter hears and translates through Tara Gateway on the member's credit; `INTERPRETER_MODEL` may name another route.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), var("INTERPRETER_MODEL")).with_auth(auth.clone());
     // The `tarafold` program (TARAFOLD_BIN) does the work; without it the app lists but refuses to run.
@@ -312,6 +314,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             markets: markets.clone(),
             projects: projects.clone(),
             notes: notes.clone(),
+            skills: skills.clone(),
             interpreter: interpreter.clone(),
             argus: argus.clone(),
             lsi: lsi.clone(),
@@ -354,6 +357,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markets,
                 projects,
                 notes,
+                skills,
                 interpreter,
                 tarafold,
                 design,
