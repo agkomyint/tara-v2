@@ -115,21 +115,22 @@ impl Skills {
         let hash = format!("{:x}", Sha256::digest(text.as_bytes()));
 
         let mut tx = self.db.begin().await?;
-        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE").bind(account).execute(&mut *tx).await?;
-        let before: Option<(Uuid, String, bool)> =
-            sqlx::query_as("SELECT id, hash, archived FROM core.skill WHERE account_id = $1 AND source = $2")
-                .bind(account)
-                .bind(&source)
-                .fetch_optional(&mut *tx)
-                .await?;
+        sqlx::query("SELECT 1 FROM core.account WHERE id = $1 FOR UPDATE")
+            .bind(account)
+            .execute(&mut *tx)
+            .await?;
+        let before: Option<(Uuid, String, bool)> = sqlx::query_as("SELECT id, hash, archived FROM core.skill WHERE account_id = $1 AND source = $2")
+            .bind(account)
+            .bind(&source)
+            .fetch_optional(&mut *tx)
+            .await?;
         let id = match &before {
             Some((id, ..)) => *id,
             None => {
-                let today: i64 =
-                    sqlx::query_scalar("SELECT count(*) FROM core.skill WHERE account_id = $1 AND created_at > now() - interval '1 day'")
-                        .bind(account)
-                        .fetch_one(&mut *tx)
-                        .await?;
+                let today: i64 = sqlx::query_scalar("SELECT count(*) FROM core.skill WHERE account_id = $1 AND created_at > now() - interval '1 day'")
+                    .bind(account)
+                    .fetch_one(&mut *tx)
+                    .await?;
                 let held: i64 = sqlx::query_scalar("SELECT count(*) FROM core.skill WHERE account_id = $1 AND NOT archived")
                     .bind(account)
                     .fetch_one(&mut *tx)

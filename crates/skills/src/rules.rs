@@ -23,7 +23,13 @@ pub fn parse_source(source: &str) -> Result<(String, String, String)> {
 pub fn candidate_paths(repo: &str, slug: &str) -> Vec<String> {
     let mut paths: Vec<String> = ["skills", ".agents/skills", ".claude/skills", "."]
         .iter()
-        .map(|dir| if *dir == "." { format!("{slug}/SKILL.md") } else { format!("{dir}/{slug}/SKILL.md") })
+        .map(|dir| {
+            if *dir == "." {
+                format!("{slug}/SKILL.md")
+            } else {
+                format!("{dir}/{slug}/SKILL.md")
+            }
+        })
         .collect();
     if repo == slug {
         paths.push("SKILL.md".into());
@@ -38,7 +44,12 @@ pub struct Parsed {
 }
 
 fn one_line(text: &str, most: usize) -> String {
-    text.chars().filter(|c| !c.is_control() || *c == ' ').take(most).collect::<String>().trim().to_owned()
+    text.chars()
+        .filter(|c| !c.is_control() || *c == ' ')
+        .take(most)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 /// Frontmatter `name` and `description` (plain one-line values, quotes allowed), then the body.
@@ -69,7 +80,11 @@ pub fn parse_skill(text: &str, slug: &str) -> Result<Parsed> {
     if body.trim().is_empty() {
         return Err(bad("That skill has no text"));
     }
-    Ok(Parsed { name, description, body: body.to_owned() })
+    Ok(Parsed {
+        name,
+        description,
+        body: body.to_owned(),
+    })
 }
 
 /// What skills.sh answers, cut down to the fields we show; ids that are not `owner/repo/skill` are dropped.

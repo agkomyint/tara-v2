@@ -70,7 +70,14 @@ impl Skills {
                 &["skillId"],
                 true,
             ),
-            spec("skills_remove", "remove", "Remove an installed skill (it is archived, and can be installed again).", json!({"skillId": id}), &["skillId"], true),
+            spec(
+                "skills_remove",
+                "remove",
+                "Remove an installed skill (it is archived, and can be installed again).",
+                json!({"skillId": id}),
+                &["skillId"],
+                true,
+            ),
         ]
     }
 
