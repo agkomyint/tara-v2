@@ -38,6 +38,7 @@ fn app_on(db: PgPool) -> Router {
     let routing = parse_routing(r#"{"routes":[]}"#).unwrap();
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client.clone(), routing, HashMap::new()));
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None);
     let services = apps::Services {
         spaces: Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses"),
         // No keys, so no server can be bought here.
@@ -56,15 +57,11 @@ fn app_on(db: PgPool) -> Router {
             tara_sandboxes::Sandboxes::new(db.clone(), auth.clone(), client.clone(), tara_sandboxes::Config::read(|_| None)),
             Storage::Off,
             connectors.clone(),
+            secrets.clone(),
         ),
         connectors,
-        secrets: tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
-        markets: tara_markets::Markets::new(
-            db.clone(),
-            client.clone(),
-            tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
-            |_| None,
-        ),
+        secrets,
+        markets: tara_markets::Markets::new(db.clone(), client.clone(), |_| None),
         projects: tara_projects::Projects::without_looking(db.clone()),
         tarafold: tara_tarafold::Tarafold::new(db.clone(), None),
         design: tara_design::Design::new(db.clone(), None),
@@ -72,6 +69,9 @@ fn app_on(db: PgPool) -> Router {
         argus: tara_argus::Argus::new(None, tara_spaces::Storage::Off, gateway.clone(), None),
         interpreter: tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), None),
         crafts: tara_crafts::Crafts::open(),
+        audit: tara_audit::Audit::new(db.clone(), "test-salt"),
+        nexteditor: tara_nexteditor::Nexteditor::new(None),
+        brain: tara_brain::Brain::new(db.clone()),
         swarm: tara_swarm::Swarm::new(None, None),
         distributors: tara_distributors::Distributors::new(db.clone()),
         platform: Platform::new(db, client, auth.clone(), gateway),

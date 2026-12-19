@@ -6,6 +6,7 @@
 //! is watching right now; it is never the record. Nothing about a chat lives only in a process's memory.
 #![forbid(unsafe_code)]
 
+mod brainnote;
 mod context;
 mod device;
 mod genius;
@@ -41,6 +42,7 @@ pub async fn genius_watch(db: PgPool) {
         tokio::time::sleep(Duration::from_secs(genius::REFEREE_EVERY_SECS)).await;
     }
 }
+pub use brainnote::{note as brain_note, watch as brain_watch};
 pub use profile::report;
 pub use report::{chat_context, chat_context_history, continue_chat};
 pub use routes::router;

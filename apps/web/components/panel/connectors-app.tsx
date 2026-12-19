@@ -1,11 +1,10 @@
 "use client";
 
-/** Connectors: the person signs in to GitHub or Vercel once (or pastes a token), and Tara can use them in chat.
- * The core keeps the tokens; this screen only lists, starts a sign-in, takes a token and disconnects. Raw for now. */
+/** Connectors: the person signs in to GitHub or Vercel once, and Tara can use them in chat.
+ * The core keeps the tokens; this screen only lists, starts a sign-in and disconnects. Raw for now. */
 import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@tara/ui/ui/button";
-import { Input } from "@tara/ui/ui/input";
 import { ScrollArea } from "@tara/ui/ui/scroll-area";
 import { authorization, failure } from "@/lib/core";
 
@@ -14,10 +13,9 @@ type Connector = {
   name: string;
   description: string;
   connected: boolean;
-  how: "oauth" | "token" | null;
+  how: "oauth" | null;
   since: string | null;
   canSignIn: boolean;
-  paste: string | null;
 };
 
 async function send(path: string, init: RequestInit = {}) {
@@ -71,7 +69,6 @@ export function ConnectorsApp() {
 }
 
 function ConnectorRow({ connector, onChange, onError }: { connector: Connector; onChange: () => void; onError: (message: string) => void }) {
-  const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
 
   const run = async (work: () => Promise<unknown>) => {
@@ -100,29 +97,14 @@ function ConnectorRow({ connector, onChange, onError }: { connector: Connector; 
         <p className="text-sm font-medium">{connector.name}</p>
         <p className="text-xs text-muted-foreground">{connector.description}</p>
         {connector.connected
-          ? <p className="mt-1 text-xs text-muted-foreground">Connected {connector.how === "token" ? "with a token" : "by signing in"}</p>
+          ? <p className="mt-1 text-xs text-muted-foreground">Connected by signing in</p>
           : null}
       </div>
       {connector.connected
         ? <Button variant="outline" size="sm" disabled={busy} onClick={() => run(() => send(`/v1/connectors/${connector.id}`, { method: "DELETE" }))}>Disconnect</Button>
         : connector.canSignIn ? <Button variant="accent" size="sm" disabled={busy} onClick={signIn}>Connect</Button> : null}
     </div>
-    {!connector.connected && connector.paste
-      ? <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          run(async () => {
-            await send(`/v1/connectors/${connector.id}/token`, { method: "POST", body: JSON.stringify({ token }) });
-            setToken("");
-          });
-        }}
-      >
-        <Input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} placeholder={connector.paste} />
-        <Button type="submit" variant="outline" size="sm" disabled={busy || !token.trim()}>Save</Button>
-      </form>
-      : null}
-    {!connector.connected && !connector.canSignIn && !connector.paste
+    {!connector.connected && !connector.canSignIn
       ? <p className="text-xs text-muted-foreground">Not set up on this server yet.</p>
       : null}
   </li>;

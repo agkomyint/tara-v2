@@ -52,6 +52,7 @@ fn app_on(db: PgPool) -> Router {
         Default::default(),
     ));
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None);
     // ARGUS's own database is not connected here; refusals come before it is needed.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), None).with_auth(auth.clone());
     let argus = tara_argus::Argus::new(None, Storage::Off, gateway.clone(), None).with_auth(auth.clone());
@@ -76,15 +77,11 @@ fn app_on(db: PgPool) -> Router {
                 tara_sandboxes::Sandboxes::new(db.clone(), auth.clone(), client.clone(), tara_sandboxes::Config::read(|_| None)),
                 Storage::Off,
                 connectors.clone(),
+                secrets.clone(),
             ),
             connectors,
-            secrets: tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
-            markets: tara_markets::Markets::new(
-                db.clone(),
-                client.clone(),
-                tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None),
-                |_| None,
-            ),
+            secrets,
+            markets: tara_markets::Markets::new(db.clone(), client.clone(), |_| None),
             projects: tara_projects::Projects::without_looking(db.clone()),
             tarafold: tara_tarafold::Tarafold::new(db.clone(), None),
             design: tara_design::Design::new(db.clone(), None),
@@ -92,6 +89,9 @@ fn app_on(db: PgPool) -> Router {
             argus,
             interpreter,
             crafts: tara_crafts::Crafts::open(),
+            audit: tara_audit::Audit::new(db.clone(), "test-salt"),
+            nexteditor: tara_nexteditor::Nexteditor::new(None),
+            brain: tara_brain::Brain::new(db.clone()),
             swarm: tara_swarm::Swarm::new(None, None),
             distributors: tara_distributors::Distributors::new(db.clone()),
             platform: tara_platform::Platform::new(db, client, auth.clone(), gateway),
@@ -165,6 +165,10 @@ async fn nobody_and_bad_tokens_are_refused() {
         ("POST", "/v1/apps/notes/read"),
         ("POST", "/v1/apps/gather/start"),
         ("POST", "/v1/apps/gather/meet"),
+        ("POST", "/v1/apps/audit/run"),
+        ("POST", "/v1/apps/audit/deep"),
+        ("POST", "/v1/apps/audit/list"),
+        ("POST", "/v1/apps/audit/read"),
         ("POST", "/v1/apps/crafts/search"),
         ("POST", "/v1/apps/crafts/read"),
         ("POST", "/v1/apps/interpreter/projects"),
@@ -327,6 +331,30 @@ async fn only_a_signed_in_person_gets_a_live_pass_or_replay() {
 }
 
 #[tokio::test]
+async fn only_a_signed_in_person_reaches_a_projects_variables() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let sandboxes = tara_sandboxes::Sandboxes::new(db.clone(), auth.clone(), reqwest::Client::new(), tara_sandboxes::Config::read(|_| None));
+    let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None);
+    let code = tara_code::Code::new(db, sandboxes, Storage::Off, connectors, secrets);
+    let app = tara_core::code_env_routes::router(auth, code);
+    let id = "00000000-0000-4000-8000-000000000000";
+    for (method, path) in [
+        ("GET", format!("/v1/code/{id}/env")),
+        ("PUT", format!("/v1/code/{id}/env")),
+        ("DELETE", format!("/v1/code/{id}/env/API_KEY")),
+    ] {
+        assert_eq!(call(&app, None, method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
 async fn each_key_reaches_only_its_part() {
     let Some(db) = tara_db::testing::pool().await else { return };
     let app = app_on(db.clone());
@@ -449,4 +477,26 @@ async fn a_taraspace_key_hands_out_gateway_keys_only_when_scoped() {
     tara_auth::revoke_key(&auth, owner, manager_id).await.unwrap();
     let child = made["key"].as_str().unwrap();
     assert_eq!(call(&app, Some(child), "GET", "/v1/keys", &[], None).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_watches_a_design_or_uses_the_picture_routes() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let routing = tara_gateway::parse_routing(r#"{"routes":[]}"#).unwrap();
+    let gateway = Arc::new(tara_gateway::Gateway::new(db.clone(), auth.clone(), reqwest::Client::new(), routing, Default::default()));
+    let spaces = Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses");
+    let app = tara_core::image_routes::router(auth, gateway, spaces, db);
+    for (method, path, body) in [
+        ("GET", "/v1/designs/logo/events", None),
+        ("POST", "/v1/images/pen", Some(json!({"image": "", "steps": []}))),
+        ("POST", "/v1/images/edit", Some(json!({"tool": "prompt", "image": ""}))),
+    ] {
+        assert_eq!(call(&app, None, method, path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, path, &[], body).await.0, StatusCode::UNAUTHORIZED);
+    }
 }

@@ -1,8 +1,8 @@
 /** What an Orbit app is, and what a session remembers about the ones it has open. */
-import { Cpu, Eye, Languages, FlaskConical, Gamepad2, Landmark, AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Clapperboard, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
+import { GraduationCap, Cpu, Eye, Network, Languages, FlaskConical, Gamepad2, Landmark, ScanSearch, AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Clapperboard, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "secrets" | "markets" | "projects" | "erp" | "distributor" | "live" | "crafts" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter" | "inswarmgen";
+  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "editor" | "secrets" | "markets" | "brain" | "projects" | "erp" | "distributor" | "live" | "crafts" | "audit" | "nexteditor" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter" | "inswarmgen" | "images";
 
 export type OrbitApp = {
   name: string;
@@ -34,6 +34,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   gather: { name: "Gather", note: "Meet people on a call", icon: Users, needsAccount: true, group: "people" },
   bag: { name: "Bag", note: "Your credit and what you saved", icon: Backpack, needsAccount: true, group: "everyday" },
   shop: { name: "Shop", note: "Buy and sell for Tarapoints", icon: Store, needsAccount: false, group: "more" },
+  images: { name: "Images", note: "Make a picture from words, look at it, and keep it in your Spaces", icon: Sparkles, needsAccount: true, group: "everyday" },
   pictures: { name: "Pictures", note: "Upload and ask about them", icon: Images, needsAccount: false, group: "everyday" },
   paint: { name: "Paint", note: "Draw, or mark up a photo", icon: Brush, needsAccount: false, group: "everyday" },
   notes: { name: "Notes", note: "Jot things down, and read reports from Tara", icon: NotebookPen, needsAccount: false, group: "everyday" },
@@ -48,10 +49,14 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   noise: { name: "Noise classifier", note: "Hear what is around you, on this device", icon: AudioWaveform, needsAccount: false, group: "more" },
   settings: { name: "Settings", note: "Wallpaper, icons and text size", icon: Settings, needsAccount: false, group: "tara" },
   projects: { name: "Projects", note: "Things members made: try them, or list your own", icon: FolderKanban, needsAccount: true, group: "people" },
+  nexteditor: { name: "NextEditor courses", note: "Find a course or lesson to study, opened on nexteditor.dev", icon: GraduationCap, needsAccount: true, group: "more" },
+  audit: { name: "Site audit", note: "Paste a website's link: what a visitor meets, and what to fix", icon: ScanSearch, needsAccount: false, group: "more" },
   crafts: { name: "Crafts archive", note: "Traditional crafts of Southeast Asia, with credited pictures and sources", icon: Landmark, needsAccount: true, group: "more" },
+  brain: { name: "Brain", note: "Your chats and what Tara did in them, as a map", icon: Network, needsAccount: true, group: "everyday" },
   markets: { name: "Markets", note: "Live crypto prices and charts to study with Tara", icon: LineChart, needsAccount: true, group: "more" },
   // Core apps shown by the plain actions screen (`components/panel/actions-app.tsx`) until they get their own.
-  code: { name: "Code", note: "Projects Tara builds on a machine of their own", icon: Code2, needsAccount: true, group: "cloud" },
+  code: { name: "Code projects", note: "Your projects: import from GitHub, add, open in the Editor", icon: FolderKanban, needsAccount: true, group: "cloud" },
+  editor: { name: "Editor", note: "Open projects, one tab each: files, branches, commits, preview", icon: Code2, needsAccount: true, group: "cloud" },
   secrets: { name: "Secrets", note: "Your vault: keys and passwords Tara uses without seeing", icon: KeyRound, needsAccount: true, group: "cloud" },
   servers: { name: "Servers", note: "Linux servers you sign into with SSH", icon: Server, needsAccount: true, group: "cloud" },
   support: { name: "Support", note: "Ask the team for help", icon: LifeBuoy, needsAccount: true, group: "more" },

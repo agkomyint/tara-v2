@@ -233,6 +233,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let brain = tara_brain::Brain::new(db.clone());
     // The interpreter hears and translates through Tara Gateway on the member's credit; `INTERPRETER_MODEL` may name another route.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), var("INTERPRETER_MODEL")).with_auth(auth.clone());
     // The `tarafold` program (TARAFOLD_BIN) does the work; without it the app lists but refuses to run.
@@ -268,6 +269,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argus = tara_argus::Argus::new(argus_db, storage.clone(), gateway.clone(), var("ARGUS_MODEL")).with_auth(auth.clone());
     tokio::spawn(argus.clone().work());
     let crafts = tara_crafts::Crafts::open();
+    // The deep audit (screenshot, speed, a model's review on the member's credit) needs FIRECRAWL_API_KEY; PAGESPEED_API_KEY only lifts Google's limit.
+    let audit = tara_audit::Audit::new(db.clone(), &app.api_key).with_deep(tara_audit::Deep {
+        gateway: gateway.clone(),
+        firecrawl: var("FIRECRAWL_API_KEY"),
+        pagespeed: var("PAGESPEED_API_KEY"),
+        model: var("AUDIT_MODEL").unwrap_or_else(|| "muse-spark-1.3".into()),
+        client: reqwest::Client::new(),
+    });
+    let nexteditor = tara_nexteditor::Nexteditor::new(var("NEXTEDITOR_BASE"));
     // Swarm is a hosted app: its origin and shared action secret come from the environment; without both it is off.
     let swarm = tara_swarm::Swarm::new(var("SWARM_ORIGIN"), var("SWARM_ACTION_SECRET"));
     let distributors = tara_distributors::Distributors::new(db.clone());
@@ -277,11 +287,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
     let leaderboard = Leaderboard::new(db.clone());
     let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), var);
-    let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), secrets.clone(), var);
+    let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), var);
     markets.start();
     let projects = tara_projects::Projects::new(db.clone());
     // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
-    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage.clone(), connectors.clone());
+    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage.clone(), connectors.clone(), secrets.clone());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -303,10 +313,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             markets: markets.clone(),
             projects: projects.clone(),
             notes: notes.clone(),
+            design: design.clone(),
             interpreter: interpreter.clone(),
             argus: argus.clone(),
             lsi: lsi.clone(),
             crafts: crafts.clone(),
+            nexteditor: nexteditor.clone(),
             swarm: swarm.clone(),
             code: code.clone(),
             erp: erp.clone(),
@@ -317,6 +329,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         limits,
     );
+    tokio::spawn(tara_chat::brain_watch(chat.clone()));
     let worker = tokio::spawn(tara_chat::work(chat.clone()));
 
     let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());
@@ -344,12 +357,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markets,
                 projects,
                 notes,
+                brain,
                 interpreter,
                 tarafold,
                 design,
                 lsi,
                 argus,
                 crafts,
+                audit,
+                nexteditor,
                 swarm,
                 code,
                 erp,

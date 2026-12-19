@@ -17,7 +17,9 @@ use serde_json::{Value, json};
 use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
+use tara_audit::Audit;
 use tara_crafts::Crafts;
+use tara_nexteditor::Nexteditor;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
@@ -143,10 +145,22 @@ const APPS: &[Manifest] = &[
         ],
     },
     Manifest {
+        app: "brain",
+        name: "Brain",
+        description: "Everything you have done with Tara, connected: your chats and the tools each used, as a map and a timeline",
+        keywords: &["brain", "map", "graph", "history", "sessions", "memory", "constellation"],
+    },
+    Manifest {
         app: "notes",
         name: "Notes",
         description: "Your own notes, and the reports Tara writes for you",
         keywords: &["note", "write", "report", "research", "document", "save"],
+    },
+    Manifest {
+        app: "audit",
+        name: "Site audit",
+        description: "Paste a website's link and see how a visitor's way through it holds up: what search engines see, whether the contact, offer and next step can be found, and what is broken",
+        keywords: &["audit", "website", "site", "seo", "flow", "conversion", "check", "homepage", "landing", "contact"],
     },
     Manifest {
         app: "crafts",
@@ -164,6 +178,12 @@ const APPS: &[Manifest] = &[
             "museum",
             "art",
         ],
+    },
+    Manifest {
+        app: "nexteditor",
+        name: "NextEditor courses",
+        description: "Live search of NextEditor's course catalog (narrated coding and career lessons, many in Burmese) to find what to study; each course and lesson opens on nexteditor.dev",
+        keywords: &["learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist"],
     },
     Manifest {
         app: "interpreter",
@@ -324,12 +344,15 @@ pub(crate) enum Kind {
     Live,
     Leaderboard,
     Notes,
+    Brain,
     Interpreter,
     Tarafold,
     Design,
     Lsi,
     Argus,
     Crafts,
+    Audit,
+    Nexteditor,
     Swarm,
     Markets,
     Projects,
@@ -365,6 +388,8 @@ fn search(query: &str) -> Vec<&'static Manifest> {
 pub const SCREENS: &[&str] = &[
     "models",
     "crafts",
+    "audit",
+    "nexteditor",
     "inswarmgen",
     "lsi",
     "markets",
@@ -379,11 +404,13 @@ pub const SCREENS: &[&str] = &[
     "leaderboard",
     "spaces",
     "notes",
+    "brain",
     "gather",
     "live",
     "bag",
     "shop",
     "pictures",
+    "images",
     "paint",
     "linux",
     "arcade",
@@ -468,6 +495,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "create_space" => ("spaces", result["space"]["slug"].as_str()),
         "update_space" | "set_space_access" => ("spaces", result["slug"].as_str()),
         "write_space_page" => ("spaces", arguments["space"].as_str()),
+        // A file kept from a machine: its Space opens, where pictures show.
+        "save_sandbox_file" | "edit_picture_file" => ("spaces", result["spaceSlug"].as_str()),
         "send_message" | "reply_message" => ("messages", result["threadId"].as_str()),
         // A declined conversation is gone, so there is nothing to open.
         "update_conversation" if arguments["action"] != "decline" => ("messages", result["threadId"].as_str()),
@@ -491,6 +520,33 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "open_code_project" => ("code", result["project"]["id"].as_str()),
         "archive_code_project" => ("code", Some("")),
         // The paste form, filled in: `new:NAME:kind`. The value goes from there to the core, never into the chat.
+        // Tara drew in a design: the Images app opens on it and follows it live.
+        "create_design" | "edit_design" | "undo_design" => {
+            let name = arguments["name"].as_str().filter(|name| tara_design::name_ok(name).is_ok())?;
+            return Some(Show { app: "images", id: format!("design:{name}"), action: None });
+        }
+        "draw_image" => {
+            return Some(Show {
+                app: "images",
+                id: format!("draw:{}", arguments["prompt"].as_str()?.chars().take(300).collect::<String>()),
+                action: None,
+            });
+        }
+        // A picture made for the design's frame: the editor makes it on the person's credit and lays it above the photo.
+        "place_picture" => {
+            let number = |key: &str| arguments[key].as_f64().filter(|value| value.is_finite()).map(|value| value.round() as i64);
+            let prompt = arguments["prompt"].as_str()?.chars().take(300).collect::<String>();
+            return Some(Show {
+                app: "images",
+                id: format!("place:{},{},{},{}:{prompt}", number("x")?, number("y")?, number("width")?.clamp(16, 4096), number("height")?.clamp(16, 4096)),
+                action: None,
+            });
+        }
+        "edit_image" => {
+            let tool = arguments["tool"].as_str()?;
+            let text = arguments["find"].as_str().or(arguments["prompt"].as_str()).unwrap_or("");
+            return Some(Show { app: "images", id: format!("edit:{tool}:{}", text.chars().take(240).collect::<String>()), action: None });
+        }
         "ask_for_secret" => {
             return Some(Show {
                 app: "secrets",
@@ -505,7 +561,7 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "feature_project" => ("projects", result["projectId"].as_str()),
         "write_note" => ("notes", result["noteId"].as_str()),
         "interpreter_create_project" => ("interpreter", result["projectId"].as_str()),
-        "interpreter_translate_text" | "interpreter_change_project" => ("interpreter", result["projectId"].as_str()),
+        "interpreter_translate_text" | "interpreter_change_project" | "interpreter_correct_piece" | "interpreter_remove_piece" | "interpreter_undo_piece" | "interpreter_name_project" => ("interpreter", result["projectId"].as_str()),
         "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
         "argus_review_alert" => ("argus", result["projectId"].as_str()),
         // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).
@@ -550,6 +606,7 @@ pub struct Services {
     pub streams: Streams,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
+    pub brain: tara_brain::Brain,
     /// Hears and translates Thai, English and Burmese on the member's credit.
     pub interpreter: tara_interpreter::Interpreter,
     pub tarafold: Tarafold,
@@ -560,6 +617,10 @@ pub struct Services {
     pub argus: tara_argus::Argus,
     /// The ASEAN crafts archive, a read-only SQLite file inside the binary.
     pub crafts: Crafts,
+    /// Site audits: fixed checks over a site's own pages, free.
+    pub audit: Audit,
+    /// NextEditor's public course catalog, read live and kept a few minutes.
+    pub nexteditor: Nexteditor,
     /// A hosted Orbit app with its own stack and database: actions call its endpoint with a shared secret.
     pub swarm: tara_swarm::Swarm,
     pub markets: Markets,
@@ -647,12 +708,15 @@ impl Apps {
             "live" => (Kind::Live, actions!(services.streams.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
+            "brain" => (Kind::Brain, actions!(services.brain.specs())),
             "interpreter" => (Kind::Interpreter, actions!(services.interpreter.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
             "lsi" => (Kind::Lsi, actions!(services.lsi.specs())),
             "argus" => (Kind::Argus, actions!(services.argus.specs())),
             "crafts" => (Kind::Crafts, actions!(services.crafts.specs())),
+            "audit" => (Kind::Audit, actions!(services.audit.specs())),
+            "nexteditor" => (Kind::Nexteditor, actions!(services.nexteditor.specs())),
             "inswarmgen" => (Kind::Swarm, actions!(services.swarm.specs())),
             "markets" => (Kind::Markets, actions!(services.markets.specs())),
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
@@ -699,12 +763,15 @@ impl Apps {
             Kind::Live => services.streams.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
+            Kind::Brain => services.brain.run(user, tool, arguments).await,
             Kind::Interpreter => services.interpreter.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
             Kind::Lsi => services.lsi.run(user, tool, arguments, once).await,
             Kind::Argus => services.argus.run(user, tool, arguments, once).await,
             Kind::Crafts => services.crafts.run(user, tool, arguments).await,
+            Kind::Audit => services.audit.run_action(user, tool, arguments).await,
+            Kind::Nexteditor => services.nexteditor.run(user, tool, arguments).await,
             Kind::Swarm => services.swarm.run(user, tool, arguments, once).await,
             Kind::Markets => services.markets.run(user, tool, arguments).await,
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
@@ -777,8 +844,11 @@ mod tests {
                 "secrets",
                 "markets",
                 "projects",
+                "brain",
                 "notes",
+                "audit",
                 "crafts",
+                "nexteditor",
                 "interpreter",
                 "argus",
                 "inswarmgen",

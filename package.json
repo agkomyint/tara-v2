@@ -17,7 +17,7 @@
     "lint": "bun run --filter '*' lint && cargo clippy --all-targets -- -D warnings",
     "build": "bun run --filter '*' build && cargo build"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "overrides": { "esbuild": "^0.25.12", "dompurify": "^3.5.0" },
   "trustedDependencies": ["sharp", "unrs-resolver"]
 }

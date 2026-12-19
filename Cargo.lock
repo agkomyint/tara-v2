@@ -3352,6 +3352,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tara-audit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tara-auth",
+ "tara-db",
+ "tara-gateway",
+ "tara-projects",
+ "tara-wallet",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "tara-auth"
 version = "0.1.0"
 dependencies = [
@@ -3366,6 +3388,17 @@ dependencies = [
  "tara-db",
  "tokio",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-brain"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tara-db",
  "uuid",
 ]
 
@@ -3438,6 +3471,7 @@ dependencies = [
  "tara-db",
  "tara-files",
  "tara-sandboxes",
+ "tara-secrets",
  "tara-spaces",
  "tracing",
  "uuid",
@@ -3450,9 +3484,11 @@ dependencies = [
  "aes-gcm 0.10.3",
  "axum",
  "base64 0.22.1",
+ "futures-util",
  "reqwest",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "sqlx",
  "tara-auth",
@@ -3467,14 +3503,19 @@ name = "tara-core"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "dotenvy",
+ "futures-util",
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sqlx",
  "tara-argus",
  "tara-artifacts",
+ "tara-audit",
  "tara-auth",
+ "tara-brain",
  "tara-calendar",
  "tara-chat",
  "tara-cloud",
@@ -3493,6 +3534,7 @@ dependencies = [
  "tara-lsi",
  "tara-markets",
  "tara-messages",
+ "tara-nexteditor",
  "tara-notes",
  "tara-orbit",
  "tara-people",
@@ -3716,7 +3758,6 @@ dependencies = [
  "sqlx",
  "tara-auth",
  "tara-db",
- "tara-secrets",
  "tokio",
  "tokio-tungstenite",
  "tracing",
@@ -3734,6 +3775,19 @@ dependencies = [
  "tara-people",
  "tara-realtime",
  "tokio",
+ "uuid",
+]
+
+[[package]]
+name = "tara-nexteditor"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tara-db",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

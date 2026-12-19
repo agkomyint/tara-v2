@@ -217,6 +217,27 @@ fn for_model(message: &Value) -> Value {
     clean
 }
 
+/// The note the Images editor puts before a message sent while a design is open; it comes with a picture of the
+/// design as it was then.
+const EDITOR_NOTE: &str = "[My Images editor has the design ";
+
+/// An earlier message's editor picture and note are stale (the design has moved on and the newest message carries
+/// a fresh picture), so they are not reread: only the person's own words stay. The stored message is unchanged.
+fn forget_editor_snapshot(message: &mut Value) {
+    if message["role"] != "user" {
+        return;
+    }
+    let Some(parts) = message["content"].as_array_mut() else { return };
+    let Some(first) = parts.first().and_then(|part| part["text"].as_str()) else { return };
+    if !first.starts_with(EDITOR_NOTE) {
+        return;
+    }
+    let words = first.split_once("]\n\n").map_or("", |(_, rest)| rest).to_string();
+    let mut kept: Vec<Value> = parts.iter().filter(|part| part["type"] != "image_url" && part["type"] != "text").cloned().collect();
+    kept.insert(0, json!({"type": "text", "text": words}));
+    *parts = kept;
+}
+
 /// A reply stopped while it was only reasoning says nothing, and a model may refuse an empty message.
 fn says_nothing(message: &Value) -> bool {
     message["role"] == "assistant" && message["content"] == "" && message["tool_calls"].is_null()
@@ -737,7 +758,17 @@ impl Claimed {
                 }
             }
             // Measured as it is sent, so saved reasoning does not push older turns out.
-            let messages: Vec<Value> = messages.iter().map(for_model).filter(|message| !says_nothing(message)).collect();
+            let messages: Vec<Value> = messages
+                .iter()
+                .map(|message| {
+                    let mut message = for_model(message);
+                    if id != self.turn {
+                        forget_editor_snapshot(&mut message);
+                    }
+                    message
+                })
+                .filter(|message| !says_nothing(message))
+                .collect();
             let size = crate::context::tokens(&messages);
             if pinned {
                 tokens += size;
@@ -1558,6 +1589,24 @@ mod tests {
             made_artifacts(&bodies, &turn, &calls),
             vec![json!({"id": made_id.to_string(), "title": "Snake", "version": 3})]
         );
+    }
+
+    #[test]
+    fn an_old_editor_picture_and_note_are_not_reread() {
+        let mut old = json!({"role": "user", "content": [
+            {"type": "text", "text": "[My Images editor has the design \"photo-a\" open, 800×600 px.]\n\nadd hi"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+        ]});
+        forget_editor_snapshot(&mut old);
+        assert_eq!(old["content"], json!([{"type": "text", "text": "add hi"}]));
+        // A message of the person's own, with a picture of their own, is left alone.
+        let mut own = json!({"role": "user", "content": [
+            {"type": "text", "text": "what is this?"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+        ]});
+        let before = own.clone();
+        forget_editor_snapshot(&mut own);
+        assert_eq!(own, before);
     }
 
     #[test]

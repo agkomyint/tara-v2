@@ -137,7 +137,8 @@ jobs:
           printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
       # The settings live in GitHub (the beta environment's secrets and variables) and are written to the server on
       # every deploy: names Compose fills in go to .env, every other one to core.env. A value with a newline or a
-      # single quote is refused rather than written wrong.
+      # single quote is refused rather than written wrong. GitHub refuses secret names that start with GITHUB_, so the
+      # connector's are stored as CONNECTOR_GITHUB_CLIENT_ID/_SECRET and renamed to GITHUB_CONNECTOR_* here.
       - name: Write the settings
         env:
           SECRETS: ${{ toJSON(secrets) }}
@@ -147,6 +148,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/settings"
           printf '%s\n%s\n' "$VARS" "$SECRETS" | jq -rs '
             add
+            | with_entries(if (.key | startswith("CONNECTOR_GITHUB_")) then .key = "GITHUB_CONNECTOR_" + (.key | ltrimstr("CONNECTOR_GITHUB_")) else . end)
             | del(.github_token, .DEPLOY_HOST, .DEPLOY_USER, .DEPLOY_SSH_KEY, .DEPLOY_KNOWN_HOSTS, .SITE_URL)
             | to_entries[]
             | if (.value | test("[\n\r'\'']")) then error("\(.key) has a newline or a single quote") else . end

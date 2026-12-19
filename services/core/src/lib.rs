@@ -6,12 +6,16 @@
 pub mod account;
 pub mod apps;
 pub mod chat_tools;
+pub mod code_env_routes;
 pub mod mcp;
 pub mod meet;
 pub mod observe;
+pub mod public_audit;
 pub mod public_crafts;
 pub mod public_reviews;
+pub mod image_routes;
 pub mod stream_routes;
+pub mod crowd_routes;
 pub mod tools;
 
 use std::{
@@ -75,9 +79,12 @@ pub fn full_router(
     let meet = meet::router(account.auth.clone(), services.gather.clone());
     let public_reviews = public_reviews::router(services.reviews.clone());
     let public_crafts = public_crafts::router(services.crafts.clone());
+    let public_audit = public_audit::router(services.audit.clone());
     let argus = tara_argus::router(services.argus.clone());
     let interpreter = tara_interpreter::router(services.interpreter.clone());
+    let code_env = code_env_routes::router(account.auth.clone(), services.code.clone());
     let live = stream_routes::router(account.auth.clone(), services.streams.clone());
+    let crowd = crowd_routes::router(account.auth.clone(), gateway.clone(), services.streams.clone());
     let orbit = tara_orbit::Orbit::new(
         account.db.clone(),
         account.auth.clone(),
@@ -96,10 +103,14 @@ pub fn full_router(
             .merge(meet)
             .merge(public_reviews)
             .merge(public_crafts)
+            .merge(public_audit)
             .merge(argus)
             .merge(interpreter)
             .merge(live)
+            .merge(crowd)
+            .merge(image_routes::router(account.auth.clone(), gateway.clone(), services.spaces.clone(), account.db.clone()))
             .merge(agents)
+            .merge(code_env)
             .merge(services.platform.router())
             .merge(tara_connectors::router(services.connectors.clone()))
             .merge(tara_secrets::router(services.secrets.clone()))

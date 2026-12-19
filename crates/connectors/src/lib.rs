@@ -1,9 +1,8 @@
 //! Connectors: a member signs in to an outside service (GitHub, Vercel, ...) once, and Tara calls that service's
 //! MCP server for them. The core keeps the tokens, sealed with `CONNECTORS_KEY`; nothing goes through Vercel or any
-//! other broker. Three ways in, per service:
+//! other broker. Two ways in, per service, both a real OAuth sign-in (a pasted token is not accepted):
 //! - `Discover`: the MCP authorization spec (protected-resource metadata, then dynamic client registration and PKCE);
-//! - `App`: our own OAuth app at the service, for services that do not let clients register (GitHub);
-//! - a token the member pastes (a GitHub personal access token), where the service accepts one.
+//! - `App`: our own OAuth app at the service, for services that do not let clients register (GitHub).
 //!
 //! Raw: no tests yet, and MCP sessions are opened per call.
 use std::time::Duration;
@@ -27,7 +26,10 @@ use sqlx::{PgPool, Row};
 use tara_db::{Error, Result, bad};
 use uuid::Uuid;
 
+mod github;
 mod mcp;
+
+pub use github::{Tree, blob_sha};
 
 pub enum Auth {
     /// The MCP authorization spec: the server says where to sign in, and we register ourselves there.
@@ -47,8 +49,6 @@ pub struct Connector {
     pub description: &'static str,
     pub mcp: &'static str,
     pub auth: Auth,
-    /// What to paste instead of signing in, if the service takes a token of the member's own.
-    pub paste: Option<&'static str>,
 }
 
 pub const CATALOG: &[Connector] = &[
@@ -63,7 +63,6 @@ pub const CATALOG: &[Connector] = &[
             scope: "repo read:org read:user workflow",
             env: "GITHUB_CONNECTOR",
         },
-        paste: Some("A GitHub personal access token (github.com/settings/tokens)"),
     },
     Connector {
         id: "vercel",
@@ -71,7 +70,6 @@ pub const CATALOG: &[Connector] = &[
         description: "Projects, deployments, logs and docs",
         mcp: "https://mcp.vercel.com",
         auth: Auth::Discover,
-        paste: None,
     },
 ];
 
@@ -169,7 +167,6 @@ impl Connectors {
                     "how": row.map(|r| r.get::<String, _>("kind")),
                     "since": row.map(|r| r.get::<String, _>("since")),
                     "canSignIn": self.key.is_some() && self.can_sign_in(c),
-                    "paste": if self.key.is_some() { c.paste } else { None },
                 })
             })
             .collect())
@@ -198,24 +195,6 @@ impl Connectors {
         .bind(tokens["scope"].as_str())
         .execute(&self.db)
         .await?;
-        Ok(())
-    }
-
-    pub async fn paste(&self, account: Uuid, connector: &str, token: &str) -> Result<()> {
-        let c = find(connector)?;
-        if c.paste.is_none() {
-            return Err(bad("This service takes a sign-in, not a pasted token"));
-        }
-        let token = token.trim();
-        if token.is_empty() || token.len() > 4000 || token.chars().any(char::is_whitespace) {
-            return Err(bad("Paste the token alone"));
-        }
-        // Check it works before keeping it.
-        mcp::Session::open(&self.client, c.mcp, token)
-            .await
-            .map_err(|why| bad(&format!("{} refused the token: {why}", c.name)))?;
-        self.save(account, c.id, "token", &json!({"access_token": token})).await?;
-        tracing::info!(%account, connector = c.id, "connector token saved");
         Ok(())
     }
 
@@ -250,7 +229,7 @@ impl Connectors {
                 let (id, _) = self.app_keys(env).ok_or_else(|| {
                     Error(
                         StatusCode::SERVICE_UNAVAILABLE,
-                        format!("Signing in to {} is not set up yet: paste a token instead", c.name),
+                        format!("Signing in to {} is not set up on this server yet", c.name),
                     )
                 })?;
                 with_query(
@@ -371,6 +350,100 @@ impl Connectors {
     /// The member's GitHub token, for code projects that live in a repository. Never stored anywhere else.
     pub async fn github_token(&self, account: Uuid) -> Result<String> {
         self.token(account, find("github")?).await
+    }
+
+    /// The repositories the member can reach on GitHub, most recently pushed first, for the Code app's picker.
+    /// Names and default branches only; read with their own token, nothing is kept.
+    pub async fn github_repos(&self, account: Uuid, query: &str) -> Result<Value> {
+        let token = self.github_token(account).await?;
+        let response = self
+            .client
+            .get("https://api.github.com/user/repos?sort=pushed&per_page=100&affiliation=owner,collaborator,organization_member")
+            .bearer_auth(token)
+            .header("accept", "application/vnd.github+json")
+            .header("user-agent", "tara-connectors")
+            .send()
+            .await
+            .map_err(upstream)?;
+        if !response.status().is_success() {
+            return Err(Error(StatusCode::BAD_GATEWAY, "GitHub would not list your repositories. Connect it again in Connectors.".into()));
+        }
+        let all: Vec<Value> = response.json().await.map_err(upstream)?;
+        let query = query.trim().to_lowercase();
+        let repos: Vec<Value> = all
+            .iter()
+            .filter(|r| query.is_empty() || r["full_name"].as_str().is_some_and(|n| n.to_lowercase().contains(&query)))
+            .filter(|r| !r["archived"].as_bool().unwrap_or(false))
+            .take(50)
+            .map(|r| {
+                json!({
+                    "name": r["full_name"],
+                    "private": r["private"],
+                    "defaultBranch": r["default_branch"],
+                    "pushedAt": r["pushed_at"],
+                })
+            })
+            .collect();
+        Ok(json!({"repos": repos}))
+    }
+
+    /// The text files of a repository, for a code project's own files: the tree of `branch` (the repository's default
+    /// branch when that one is not there) and each file read with the member's token. Skips what `skip` names, files
+    /// over `max_bytes`, anything that is not text, and stops at `max_files`. Nothing is kept here.
+    pub async fn github_files(&self, account: Uuid, repo: &str, branch: &str, skip: &[&str], max_bytes: usize, max_files: usize) -> Result<Vec<(String, String)>> {
+        use futures_util::{StreamExt as _, stream};
+        let token = self.github_token(account).await?;
+        let get = |url: String, raw: bool| {
+            let request = self
+                .client
+                .get(url)
+                .bearer_auth(&token)
+                .header("accept", if raw { "application/vnd.github.raw+json" } else { "application/vnd.github+json" })
+                .header("user-agent", "tara-connectors");
+            async move { request.send().await.map_err(upstream) }
+        };
+        let mut tree = get(format!("https://api.github.com/repos/{repo}/git/trees/{branch}?recursive=1"), false).await?;
+        let mut used = branch.to_string();
+        if tree.status() == StatusCode::NOT_FOUND {
+            let info: Value = get(format!("https://api.github.com/repos/{repo}"), false).await?.json().await.map_err(upstream)?;
+            let default = info["default_branch"].as_str().ok_or_else(|| Error(StatusCode::NOT_FOUND, "GitHub has no such repository for you".into()))?;
+            used = default.to_string();
+            tree = get(format!("https://api.github.com/repos/{repo}/git/trees/{used}?recursive=1"), false).await?;
+        }
+        if !tree.status().is_success() {
+            return Err(Error(StatusCode::BAD_GATEWAY, "GitHub would not list that repository's files".into()));
+        }
+        let tree: Value = tree.json().await.map_err(upstream)?;
+        let wanted: Vec<String> = tree["tree"]
+            .as_array()
+            .map(|all| all.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .filter(|n| n["type"] == "blob" && n["size"].as_u64().is_some_and(|s| s as usize <= max_bytes))
+            .filter_map(|n| n["path"].as_str())
+            .filter(|path| path.len() <= 200 && !path.split('/').any(|part| skip.contains(&part)))
+            .take(max_files)
+            .map(String::from)
+            .collect();
+        let got: Vec<Option<(String, String)>> = stream::iter(wanted)
+            .map(|path| {
+                let get = &get;
+                let used = &used;
+                async move {
+                    let url = format!("https://api.github.com/repos/{repo}/contents/{}?ref={used}", path.split('/').map(urlencode).collect::<Vec<_>>().join("/"));
+                    let response = get(url, true).await.ok()?;
+                    if !response.status().is_success() {
+                        return None;
+                    }
+                    let bytes = response.bytes().await.ok()?;
+                    let text = String::from_utf8(bytes.to_vec()).ok().filter(|t| !t.contains('\0'))?;
+                    Some((path, text))
+                }
+            })
+            .buffer_unordered(8)
+            .collect()
+            .await;
+        Ok(got.into_iter().flatten().collect())
     }
 
     /// The member's token for a service, refreshed when it is about to run out.
@@ -650,6 +723,9 @@ fn off() -> Error {
 fn internal(why: &str) -> Error {
     Error(StatusCode::INTERNAL_SERVER_ERROR, why.into())
 }
+fn urlencode(part: &str) -> String {
+    part.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
 fn upstream(why: impl std::fmt::Display) -> Error {
     Error(StatusCode::BAD_GATEWAY, why.to_string())
 }
@@ -660,9 +736,9 @@ pub fn router(connectors: Connectors) -> Router {
     Router::new()
         .route("/v1/connectors", get(list))
         .route("/v1/connectors/callback", get(callback))
+        .route("/v1/connectors/github/repos", get(github_repos))
         .route("/v1/connectors/{id}", axum::routing::delete(disconnect))
         .route("/v1/connectors/{id}/connect", post(connect))
-        .route("/v1/connectors/{id}/token", post(paste))
         .with_state(connectors)
 }
 
@@ -670,6 +746,17 @@ pub fn router(connectors: Connectors) -> Router {
 async fn list(State(c): State<Connectors>, headers: HeaderMap) -> Result<Json<Value>> {
     let user = c.auth.session(&headers).await?;
     Ok(Json(json!({"connectors": c.list(user.id).await?})))
+}
+
+#[derive(Deserialize)]
+struct Repos {
+    q: Option<String>,
+}
+
+/// Signed-in session only: lists the caller's own repositories, never anyone else's.
+async fn github_repos(State(c): State<Connectors>, headers: HeaderMap, Query(repos): Query<Repos>) -> Result<Json<Value>> {
+    let user = c.auth.session(&headers).await?;
+    Ok(Json(c.github_repos(user.id, repos.q.as_deref().unwrap_or("")).await?))
 }
 
 #[derive(Deserialize)]
@@ -682,17 +769,6 @@ async fn connect(State(c): State<Connectors>, headers: HeaderMap, Path(id): Path
     let user = c.auth.session(&headers).await?;
     let return_to = body.and_then(|Json(b)| b.return_to).unwrap_or_else(|| "/".into());
     Ok(Json(json!({"url": c.start(user.id, &id, &return_to).await?})))
-}
-
-#[derive(Deserialize)]
-struct Paste {
-    token: String,
-}
-
-async fn paste(State(c): State<Connectors>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Paste>) -> Result<Json<Value>> {
-    let user = c.auth.session(&headers).await?;
-    c.paste(user.id, &id, &body.token).await?;
-    Ok(Json(json!({"connected": id})))
 }
 
 async fn disconnect(State(c): State<Connectors>, headers: HeaderMap, Path(id): Path<String>) -> Result<Json<Value>> {

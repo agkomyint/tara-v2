@@ -15,6 +15,7 @@ import { AskCard } from "@tara/ui/chat/ask-card";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
 import { ContextPopover } from "@/components/chat/context-popover";
 import { ThinkingStatus } from "@tara/ui/chat/thinking-status";
+import { MentionMenu, matches, mentionQuery, useProjects, withMentions, type Mention } from "@/components/chat/project-mention";
 import { ModelPicker } from "@/components/chat/model-picker";
 import { SignInCard } from "@/components/chat/sign-in-card";
 import { Bubble, LiveReply, THREAD_CONTINUES, THREAD_SPACING, THREAD_WIDTH, ThreadMessage } from "@tara/ui/chat/thread-message";
@@ -28,8 +29,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tara/ui/ui/di
 import { useSidebar } from "@tara/ui/ui/sidebar";
 import { useChatStyle } from "@/hooks/use-chat-style";
 import { orbitSync } from "@/lib/orbit/sync";
+import { MAX_PICTURES } from "@/lib/pictures";
 import { isWide, SEEN_KEY, usePanelStore } from "@/stores/panel-store";
 import { isBusy, useWorkspaceStore } from "@/stores/workspace-store";
+
+// The note the editor puts before a message (see `submit`) is for Tara; the thread shows only the person's words.
+const stripEditorNote = (text: string) => text.replace(/^\[My Images editor has the design[^\]]*\]\n\n/, "");
 
 // A little narrower than the thread, so the box lines up with the words above it.
 const COMPOSER_WIDTH = { normal: "max-w-2xl", wide: "max-w-4xl" } as const;
@@ -111,6 +116,10 @@ ${said.text}` : said.text));
   const showArtifact = usePanelStore((state) => state.showArtifact);
   const attached = usePanelStore((state) => state.attached);
   const detach = usePanelStore((state) => state.detach);
+  const editorLive = usePanelStore((state) => !!state.designLive);
+  // The person may leave the editor's view out of the next messages; it comes back when a design is opened again.
+  const [skipEditor, setSkipEditor] = useState(false);
+  useEffect(() => { if (!editorLive) setSkipEditor(false); }, [editorLive]);
   const setAttached = usePanelStore((state) => state.setAttached);
   // Before the first paint, so another session's apps are not shown even for a moment.
   useLayoutEffect(() => void orbitSync.open(sessionId ?? null, signedIn), [sessionId, signedIn]);
@@ -126,6 +135,16 @@ ${said.text}` : said.text));
     ]).then(([one, two]) => setPictureProblem(one ?? two));
   };
   const composer = useRef<HTMLTextAreaElement>(null);
+  const [mentions, setMentions] = useState<Mention[]>([]);
+  const [menuOff, setMenuOff] = useState(false);
+  const query = viewer.status === "user" && !menuOff ? mentionQuery(input) : undefined;
+  const projects = useProjects(query !== undefined);
+  const found = query === undefined ? [] : matches(projects, query);
+  const pick = (mention: Mention) => {
+    setMentions((now) => [...now.filter((m) => m.id !== mention.id), mention]);
+    setInput((now) => now.replace(/@[\w.-]{0,40}$/, `@${mention.name.replace(/\s+/g, "-")} `));
+    composer.current?.focus();
+  };
   const centered = !id;
 
   // Grow the composer with its text, up to its max height, then scroll.
@@ -139,7 +158,7 @@ ${said.text}` : said.text));
 
   const submit = () => {
     const typed = input.trim();
-    const text = withFiles(typed, files);
+    const text = withFiles(withMentions(typed, mentions), files);
     if ((!text && !attached.length) || viewer.status === "loading") return;
     if (viewer.status !== "user") {
       if (guest) setHeld(typed);
@@ -147,33 +166,43 @@ ${said.text}` : said.text));
       return;
     }
     setInput("");
+    setMentions([]);
     setUnsent(undefined);
     setPictureProblem(null);
     setAttached([]);
     const sending = files;
     setFiles([]);
-    const { id: used, sent } = send(id ?? null, text, attached);
-    // Not sent: the words go back into the box, and a session that never started is left.
-    void sent.then((problem) => {
-      if (!problem) return;
-      setInput((now) => now || typed);
-      setFiles((now) => (now.length ? now : sending));
-      if (!usePanelStore.getState().attached.length) setAttached(attached);
-      setUnsent(problem);
-      if (id) return;
-      usePanelStore.getState().adopt(null);
-      setCreatedId(undefined);
-      setStartedChat(null);
-      window.history.replaceState(window.history.state, "", "/chat");
-    });
-    if (!id) {
-      setCreatedId(used);
-      setStartedChat(used);
-      usePanelStore.getState().adopt(used);
-      // Next's patched pushState keeps the sidebar's active row in step without remounting this page.
-      window.history.pushState(window.history.state, "", `/chat/${used}`);
-    }
-    composer.current?.focus({ preventScroll: true });
+    const dispatch = (words: string, pictures: typeof attached) => {
+      const { id: used, sent } = send(id ?? null, words, pictures);
+      // Not sent: the words go back into the box, and a session that never started is left.
+      void sent.then((problem) => {
+        if (!problem) return;
+        setInput((now) => now || typed);
+        setFiles((now) => (now.length ? now : sending));
+        if (!usePanelStore.getState().attached.length) setAttached(attached);
+        setUnsent(problem);
+        if (id) return;
+        usePanelStore.getState().adopt(null);
+        setCreatedId(undefined);
+        setStartedChat(null);
+        window.history.replaceState(window.history.state, "", "/chat");
+      });
+      if (!id) {
+        setCreatedId(used);
+        setStartedChat(used);
+        usePanelStore.getState().adopt(used);
+        // Next's patched pushState keeps the sidebar's active row in step without remounting this page.
+        window.history.pushState(window.history.state, "", `/chat/${used}`);
+      }
+      composer.current?.focus({ preventScroll: true });
+    };
+    // A design open in the Images editor goes with the message: Tara sees the picture as it is now, with no extra step.
+    const live = usePanelStore.getState().designLive;
+    if (!live || !text || skipEditor) { dispatch(text, attached); return; }
+    void live().then(
+      ({ picture, note }) => dispatch(`${note}\n\n${text}`, picture && attached.length < MAX_PICTURES ? [...attached, picture] : attached),
+      () => dispatch(text, attached),
+    );
   };
 
   const header = <header className="@container relative flex h-12 shrink-0 items-center gap-1.5 px-3 sm:px-4">
@@ -202,7 +231,8 @@ ${said.text}` : said.text));
   const next = input.trim() ? `/chat?prompt=${encodeURIComponent(input.trim())}` : "/chat";
   const disclaimer = <p className="mt-2 text-center text-xs leading-4 text-muted-foreground">{guest ? null : "Replies use credit and run in background. "}<Link href="/usage-policy" className="underline underline-offset-2 hover:text-foreground">Usage policy</Link></p>;
   const composerInput = <>
-    <PromptInput className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 ${centered ? "p-1.5" : "p-2"}`} onSubmit={(event) => { event.preventDefault(); submit(); }}
+    {query !== undefined ? <MentionMenu found={found} loading={!projects} onPick={pick} /> : null}
+    <PromptInput data-composer className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 p-2`} onSubmit={(event) => { event.preventDefault(); submit(); }}
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
         if (!event.dataTransfer.files.length) return;
@@ -210,6 +240,13 @@ ${said.text}` : said.text));
         addFiles([...event.dataTransfer.files]);
       }}
     >
+      {editorLive && !skipEditor ? <div className="flex px-2 pt-1 pb-2">
+        <span className="flex max-w-56 animate-in items-center gap-2 rounded-lg border border-border bg-background py-1.5 pr-1 pl-2 text-xs duration-150 fade-in zoom-in-95">
+          <Orbit className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 truncate">Editor view</span>
+          <button type="button" aria-label="Do not send the editor view" onClick={() => setSkipEditor(true)} className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+        </span>
+      </div> : null}
       {attached.length ? <ul className="flex flex-wrap gap-2 px-2 pt-1 pb-2" aria-label="Pictures to send">
         {attached.map((picture) => <li key={picture.id} className="relative">
           {/* eslint-disable-next-line @next/next/no-img-element -- a data URL held in the browser */}
@@ -227,13 +264,17 @@ ${said.text}` : said.text));
       <PromptInputTextarea
         ref={composer}
         value={input}
-        onChange={(event) => setInput(event.target.value)}
+        onChange={(event) => { setMenuOff(false); setInput(event.target.value); }}
         onPaste={(event) => {
           if (!event.clipboardData.files.length) return;
           event.preventDefault();
           addFiles([...event.clipboardData.files]);
         }}
         onKeyDown={(event) => {
+          if (query !== undefined) {
+            if (event.key === "Escape") { event.preventDefault(); setMenuOff(true); return; }
+            if ((event.key === "Enter" || event.key === "Tab") && found[0]) { event.preventDefault(); pick(found[0]); return; }
+          }
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
           // On phones and tablets Enter adds a new line; the send button submits.
           if (!window.matchMedia("(pointer: fine)").matches) return;
@@ -245,7 +286,7 @@ ${said.text}` : said.text));
         enterKeyHint="enter"
         autoComplete="off"
         rows={1}
-        className="max-h-[40dvh] min-h-8 overflow-y-auto px-3 text-base leading-normal sm:max-h-64 sm:text-sm"
+        className="max-h-[40dvh] min-h-14 overflow-y-auto px-3 pt-2 text-base leading-normal sm:max-h-64 sm:text-sm"
       />
       <PromptInputActions className="items-center justify-end px-1">
         <AttachMenu onFiles={addFiles} signedIn={viewer.status === "user"} />
@@ -275,10 +316,10 @@ ${said.text}` : said.text));
       </div>
     </ScrollArea>;
   } else if (centered) {
-    main = <div className="flex min-h-0 flex-1 flex-col px-4 sm:px-8">
+    main = <div className="flex min-h-0 flex-1 flex-col px-1 sm:px-2">
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <div className="w-full max-w-2xl animate-in duration-700 fade-in slide-in-from-bottom-3">
-          <h1 className="mb-6 text-center font-sans text-2xl leading-snug font-normal tracking-normal text-foreground sm:text-3xl">Where should we start?</h1>
+          <h1 className="mb-6 text-center font-sans text-lg leading-snug font-normal tracking-normal text-foreground sm:text-2xl">Where should we start?</h1>
           <div className="mb-3 empty:hidden">{noticeBox}</div>
           {composerInput}
           {hint ? <button type="button" onClick={openApps} className="mx-auto mt-3 flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground hover:text-foreground lg:hidden">
@@ -305,7 +346,7 @@ ${said.text}` : said.text));
               // The words just sent are shown before the server has numbered them, so they are known by their turn.
               // That keeps the bubble in place when the server's copy arrives.
               return <Fragment key={message.role === "user" ? message.turn : message.id}>
-                <ThreadMessage message={message} parts={parts} look={look} continues={message.role === "assistant" && chat.messages[at - 1]?.role === "assistant" && chat.messages[at - 1].turn === message.turn}>
+                <ThreadMessage message={message.role === "user" ? { ...message, text: stripEditorNote(message.text) } : message} parts={parts} look={look} continues={message.role === "assistant" && chat.messages[at - 1]?.role === "assistant" && chat.messages[at - 1].turn === message.turn}>
                 {message.role === "assistant" && message.artifacts?.map((artifact) => <button
                   key={artifact.id}
                   type="button"
