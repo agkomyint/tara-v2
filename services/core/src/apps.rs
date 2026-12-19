@@ -33,6 +33,7 @@ use tara_platform::Platform;
 use tara_projects::Projects;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
+use tara_skills::Skills;
 use tara_spaces::Spaces;
 use tara_streams::Streams;
 use tara_tarafold::Tarafold;
@@ -173,6 +174,12 @@ const APPS: &[Manifest] = &[
         name: "Notes",
         description: "Your own notes, and the reports Tara writes for you",
         keywords: &["note", "write", "report", "research", "document", "save"],
+    },
+    Manifest {
+        app: "skills",
+        name: "Skills",
+        description: "Reusable instructions from skills.sh and GitHub that Tara reads and follows when a task fits",
+        keywords: &["skill", "skills", "instructions", "install", "prompt", "playbook", "workflow"],
     },
     Manifest {
         app: "audit",
@@ -384,6 +391,7 @@ pub(crate) enum Kind {
     Live,
     Leaderboard,
     Notes,
+    Skills,
     Brain,
     Interpreter,
     Tarafold,
@@ -445,6 +453,7 @@ pub const SCREENS: &[&str] = &[
     "leaderboard",
     "spaces",
     "notes",
+    "skills",
     "brain",
     "gather",
     "live",
@@ -669,6 +678,8 @@ pub struct Services {
     pub streams: Streams,
     pub leaderboard: Leaderboard,
     pub notes: Notes,
+    /// Skills installed from public GitHub repositories, found through skills.sh.
+    pub skills: Skills,
     pub brain: tara_brain::Brain,
     /// Hears and translates Thai, English and Burmese on the member's credit.
     pub interpreter: tara_interpreter::Interpreter,
@@ -772,6 +783,7 @@ impl Apps {
             "live" => (Kind::Live, actions!(services.streams.specs())),
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
+            "skills" => (Kind::Skills, actions!(services.skills.specs())),
             "brain" => (Kind::Brain, actions!(services.brain.specs())),
             "interpreter" => (Kind::Interpreter, actions!(services.interpreter.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
@@ -829,6 +841,7 @@ impl Apps {
             Kind::Live => services.streams.run(user, tool, arguments, once).await,
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
+            Kind::Skills => services.skills.run(user, tool, arguments, once).await,
             Kind::Brain => services.brain.run(user, tool, arguments).await,
             Kind::Interpreter => services.interpreter.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
@@ -914,6 +927,7 @@ mod tests {
                 "projects",
                 "brain",
                 "notes",
+                "skills",
                 "audit",
                 "nexteditor",
                 "crafts",

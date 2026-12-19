@@ -17,6 +17,7 @@ use tara_platform::Platform;
 use tara_realtime::Realtime;
 use tara_reviews::Reviews;
 use tara_sandboxes::{Config as SandboxConfig, Sandboxes};
+use tara_skills::Skills;
 use tara_spaces::{Spaces, Storage};
 use tara_streams::Streams;
 use tokio::sync::Semaphore;
@@ -233,6 +234,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     let notes = Notes::new(db.clone());
+    let skills = Skills::new(db.clone());
     let brain = tara_brain::Brain::new(db.clone());
     // The interpreter hears and translates through Tara Gateway on the member's credit; `INTERPRETER_MODEL` may name another route.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), var("INTERPRETER_MODEL")).with_auth(auth.clone());
@@ -316,6 +318,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             markets: markets.clone(),
             projects: projects.clone(),
             notes: notes.clone(),
+            skills: skills.clone(),
             design: design.clone(),
             interpreter: interpreter.clone(),
             argus: argus.clone(),
@@ -361,6 +364,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 markets,
                 projects,
                 notes,
+                skills,
                 brain,
                 interpreter,
                 tarafold,

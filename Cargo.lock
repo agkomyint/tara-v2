@@ -3566,6 +3566,7 @@ dependencies = [
  "tara-reviews",
  "tara-sandboxes",
  "tara-secrets",
+ "tara-skills",
  "tara-spaces",
  "tara-streams",
  "tara-swarm",
@@ -4017,6 +4018,20 @@ dependencies = [
  "tara-auth",
  "tara-db",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "tara-skills"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tara-db",
+ "tokio",
  "uuid",
 ]
 
