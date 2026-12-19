@@ -32,6 +32,7 @@ tara-foryou = { path = "crates/foryou" }
 tara-reviews = { path = "crates/reviews" }
 tara-gather = { path = "crates/gather" }
 tara-lsi = { path = "crates/lsi" }
+tara-audit = { path = "crates/audit" }
 tara-crafts = { path = "crates/crafts" }
 tara-nexteditor = { path = "crates/nexteditor" }
 tara-swarm = { path = "crates/swarm" }

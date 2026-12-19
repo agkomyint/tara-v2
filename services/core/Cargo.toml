@@ -19,6 +19,7 @@ tara-gather.workspace = true
 tara-streams.workspace = true
 tara-argus.workspace = true
 tara-lsi.workspace = true
+tara-audit.workspace = true
 tara-crafts.workspace = true
 tara-nexteditor.workspace = true
 tara-swarm.workspace = true
