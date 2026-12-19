@@ -14,10 +14,10 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tara_audit::Audit;
 use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
-use tara_audit::Audit;
 use tara_crafts::Crafts;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
@@ -154,7 +154,18 @@ const APPS: &[Manifest] = &[
         app: "audit",
         name: "Site audit",
         description: "Paste a website's link and see how a visitor's way through it holds up: what search engines see, whether the contact, offer and next step can be found, and what is broken",
-        keywords: &["audit", "website", "site", "seo", "flow", "conversion", "check", "homepage", "landing", "contact"],
+        keywords: &[
+            "audit",
+            "website",
+            "site",
+            "seo",
+            "flow",
+            "conversion",
+            "check",
+            "homepage",
+            "landing",
+            "contact",
+        ],
     },
     Manifest {
         app: "nexteditor",

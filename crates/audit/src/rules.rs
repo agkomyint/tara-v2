@@ -37,7 +37,16 @@ mod tests {
     fn a_link_must_be_a_public_https_site() {
         assert!(target("example.com").is_ok());
         assert!(target("https://example.com/shop?utm_source=x#top").is_ok());
-        for refused in ["", "http://example.com", "https://127.0.0.1/", "https://localhost/", "https://user:pw@example.com", "https://example.com:8443/", "https://10.0.0.1", "ftp://example.com"] {
+        for refused in [
+            "",
+            "http://example.com",
+            "https://127.0.0.1/",
+            "https://localhost/",
+            "https://user:pw@example.com",
+            "https://example.com:8443/",
+            "https://10.0.0.1",
+            "ftp://example.com",
+        ] {
             assert!(target(refused).is_err(), "{refused}");
         }
         assert!(target(&format!("https://example.com/{}", "a".repeat(300))).is_err());

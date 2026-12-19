@@ -64,7 +64,12 @@ pub fn decode(text: &str) -> String {
         .replace("&#39;", "'")
         .replace("&apos;", "'")
         .replace("&amp;", "&");
-    text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Text with its tags, scripts, styles and comments taken out.
@@ -187,11 +192,49 @@ fn words(text: &str) -> usize {
     spaced + unspaced
 }
 
-const MESSAGING: &[&str] = &["wa.me", "api.whatsapp.com", "whatsapp.com", "line.me", "lin.ee", "m.me", "t.me", "viber.com", "wechat.com", "messenger.com"];
-const SOCIAL: &[&str] = &["facebook.com", "instagram.com", "tiktok.com", "youtube.com", "x.com", "twitter.com", "linkedin.com", "pinterest.com"];
+const MESSAGING: &[&str] = &[
+    "wa.me",
+    "api.whatsapp.com",
+    "whatsapp.com",
+    "line.me",
+    "lin.ee",
+    "m.me",
+    "t.me",
+    "viber.com",
+    "wechat.com",
+    "messenger.com",
+];
+const SOCIAL: &[&str] = &[
+    "facebook.com",
+    "instagram.com",
+    "tiktok.com",
+    "youtube.com",
+    "x.com",
+    "twitter.com",
+    "linkedin.com",
+    "pinterest.com",
+];
 const ACTION: &[&str] = &[
-    "book", "buy", "order", "contact", "call", "get started", "get a quote", "quote", "reserve", "sign up", "subscribe", "try", "start", "shop",
-    "จอง", "สั่ง", "ติดต่อ", "โทร", "สมัคร", "ซื้อ",
+    "book",
+    "buy",
+    "order",
+    "contact",
+    "call",
+    "get started",
+    "get a quote",
+    "quote",
+    "reserve",
+    "sign up",
+    "subscribe",
+    "try",
+    "start",
+    "shop",
+    "จอง",
+    "สั่ง",
+    "ติดต่อ",
+    "โทร",
+    "สมัคร",
+    "ซื้อ",
 ];
 
 #[derive(Debug, Default, Clone, Serialize)]
@@ -266,7 +309,11 @@ pub fn parse(url: &Url, status: u16, html_type: bool, body: &str) -> PageInfo {
     if let Some((tag, _)) = elements(body, "html", false).first() {
         page.lang = short(&attr(tag, "lang").unwrap_or_default(), 20);
     }
-    page.h1 = elements(body, "h1", true).into_iter().map(|(_, inner)| short(&inner, 160)).filter(|t| !t.is_empty()).collect();
+    page.h1 = elements(body, "h1", true)
+        .into_iter()
+        .map(|(_, inner)| short(&inner, 160))
+        .filter(|t| !t.is_empty())
+        .collect();
     page.h2 = elements(body, "h2", true).len();
     for (tag, _) in elements(body, "img", false) {
         page.images += 1;
@@ -298,7 +345,10 @@ pub fn parse(url: &Url, status: u16, html_type: bool, body: &str) -> PageInfo {
             if matches!(target.scheme(), "http" | "https") {
                 let mut target = target;
                 target.set_fragment(None);
-                page.links.push(Link { url: target.to_string(), text: short(&inner, 80) });
+                page.links.push(Link {
+                    url: target.to_string(),
+                    text: short(&inner, 80),
+                });
             }
         }
         let class = attr(&tag, "class").unwrap_or_default().to_ascii_lowercase();
@@ -320,7 +370,19 @@ fn jsonld_types(body: &str) -> Vec<String> {
         let Some(start) = lower[from..].find('>').map(|m| from + m + 1) else { break };
         let end = lower[start..].find("</script").map_or(lower.len(), |m| start + m);
         let block = &lower[start..end];
-        for kind in ["localbusiness", "organization", "product", "service", "website", "faqpage", "article", "breadcrumblist", "restaurant", "hotel", "person"] {
+        for kind in [
+            "localbusiness",
+            "organization",
+            "product",
+            "service",
+            "website",
+            "faqpage",
+            "article",
+            "breadcrumblist",
+            "restaurant",
+            "hotel",
+            "person",
+        ] {
             if block.contains(&format!("\"{kind}\"")) || block.contains(&format!("schema.org/{kind}")) {
                 found.push(kind.to_owned());
             }
