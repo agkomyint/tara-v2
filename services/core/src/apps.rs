@@ -68,6 +68,24 @@ const APPS: &[Manifest] = &[
         keywords: &["server", "vps", "hosting", "deploy", "docker", "ssh", "lightsail", "cloud"],
     },
     Manifest {
+        app: "deployments",
+        name: "Deployments",
+        description: "One-click open-source apps on your own server, with domains and secrets",
+        keywords: &[
+            "deploy",
+            "one click",
+            "docker",
+            "domain",
+            "self-host",
+            "cpanel",
+            "wordpress",
+            "n8n",
+            "ghost",
+            "install",
+            "app store",
+        ],
+    },
+    Manifest {
         app: "people",
         name: "People",
         description: "Your profile and the members you can find",
@@ -144,6 +162,12 @@ const APPS: &[Manifest] = &[
             "tool",
             "share",
         ],
+    },
+    Manifest {
+        app: "brain",
+        name: "Brain",
+        description: "Everything you have done with Tara, connected: your chats and the tools each used, as a map and a timeline",
+        keywords: &["brain", "map", "graph", "history", "sessions", "memory", "constellation"],
     },
     Manifest {
         app: "notes",
@@ -257,6 +281,14 @@ const APPS: &[Manifest] = &[
         ],
     },
     Manifest {
+        app: "video",
+        name: "Video",
+        description: "Trim, join, caption and add music to videos kept in your Spaces",
+        keywords: &[
+            "video", "movie", "clip", "trim", "cut", "join", "subtitle", "caption", "music", "ffmpeg", "gif", "mp4",
+        ],
+    },
+    Manifest {
         app: "design",
         name: "Design",
         description: "Vector artwork, posters and logos you can ask Tara to draw and change",
@@ -350,6 +382,7 @@ const APPS: &[Manifest] = &[
 pub(crate) enum Kind {
     Spaces,
     Servers,
+    Deployments,
     People,
     Messages,
     Calendar,
@@ -359,6 +392,7 @@ pub(crate) enum Kind {
     Leaderboard,
     Notes,
     Skills,
+    Brain,
     Interpreter,
     Tarafold,
     Design,
@@ -374,6 +408,7 @@ pub(crate) enum Kind {
     Secrets,
     Erp,
     Distributor,
+    Video,
     Platform,
 }
 
@@ -419,11 +454,13 @@ pub const SCREENS: &[&str] = &[
     "spaces",
     "notes",
     "skills",
+    "brain",
     "gather",
     "live",
     "bag",
     "shop",
     "pictures",
+    "images",
     "paint",
     "linux",
     "arcade",
@@ -433,6 +470,7 @@ pub const SCREENS: &[&str] = &[
     "noise",
     "settings",
     "servers",
+    "deployments",
     "support",
     "announcements",
     "storage",
@@ -442,6 +480,7 @@ pub const SCREENS: &[&str] = &[
     "recs",
     "distributor",
     "erp",
+    "video",
 ];
 
 /// What a screen opens: an Orbit app, and the thing in it. A program without a screen can ignore it.
@@ -508,6 +547,8 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "create_space" => ("spaces", result["space"]["slug"].as_str()),
         "update_space" | "set_space_access" => ("spaces", result["slug"].as_str()),
         "write_space_page" => ("spaces", arguments["space"].as_str()),
+        // A file kept from a machine: its Space opens, where pictures show.
+        "save_sandbox_file" | "edit_picture_file" | "edit_video_file" => ("spaces", result["spaceSlug"].as_str()),
         "send_message" | "reply_message" => ("messages", result["threadId"].as_str()),
         // A declined conversation is gone, so there is nothing to open.
         "update_conversation" if arguments["action"] != "decline" => ("messages", result["threadId"].as_str()),
@@ -531,6 +572,47 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "open_code_project" => ("code", result["project"]["id"].as_str()),
         "archive_code_project" => ("code", Some("")),
         // The paste form, filled in: `new:NAME:kind`. The value goes from there to the core, never into the chat.
+        // Tara drew in a design: the Images app opens on it and follows it live.
+        "create_design" | "edit_design" | "undo_design" => {
+            let name = arguments["name"].as_str().filter(|name| tara_design::name_ok(name).is_ok())?;
+            return Some(Show {
+                app: "images",
+                id: format!("design:{name}"),
+                action: None,
+            });
+        }
+        "draw_image" => {
+            return Some(Show {
+                app: "images",
+                id: format!("draw:{}", arguments["prompt"].as_str()?.chars().take(300).collect::<String>()),
+                action: None,
+            });
+        }
+        // A picture made for the design's frame: the editor makes it on the person's credit and lays it above the photo.
+        "place_picture" => {
+            let number = |key: &str| arguments[key].as_f64().filter(|value| value.is_finite()).map(|value| value.round() as i64);
+            let prompt = arguments["prompt"].as_str()?.chars().take(300).collect::<String>();
+            return Some(Show {
+                app: "images",
+                id: format!(
+                    "place:{},{},{},{}:{prompt}",
+                    number("x")?,
+                    number("y")?,
+                    number("width")?.clamp(16, 4096),
+                    number("height")?.clamp(16, 4096)
+                ),
+                action: None,
+            });
+        }
+        "edit_image" => {
+            let tool = arguments["tool"].as_str()?;
+            let text = arguments["find"].as_str().or(arguments["prompt"].as_str()).unwrap_or("");
+            return Some(Show {
+                app: "images",
+                id: format!("edit:{tool}:{}", text.chars().take(240).collect::<String>()),
+                action: None,
+            });
+        }
         "ask_for_secret" => {
             return Some(Show {
                 app: "secrets",
@@ -545,7 +627,12 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "feature_project" => ("projects", result["projectId"].as_str()),
         "write_note" => ("notes", result["noteId"].as_str()),
         "interpreter_create_project" => ("interpreter", result["projectId"].as_str()),
-        "interpreter_translate_text" | "interpreter_change_project" => ("interpreter", result["projectId"].as_str()),
+        "interpreter_translate_text"
+        | "interpreter_change_project"
+        | "interpreter_correct_piece"
+        | "interpreter_remove_piece"
+        | "interpreter_undo_piece"
+        | "interpreter_name_project" => ("interpreter", result["projectId"].as_str()),
         "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
         "argus_review_alert" => ("argus", result["projectId"].as_str()),
         // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).
@@ -581,6 +668,7 @@ pub(crate) struct Apps {
 pub struct Services {
     pub spaces: Spaces,
     pub servers: Servers,
+    pub deployments: tara_deployments::Deployments,
     pub people: People,
     pub messages: Messages,
     pub calendar: Calendar,
@@ -592,6 +680,7 @@ pub struct Services {
     pub notes: Notes,
     /// Skills installed from public GitHub repositories, found through skills.sh.
     pub skills: Skills,
+    pub brain: tara_brain::Brain,
     /// Hears and translates Thai, English and Burmese on the member's credit.
     pub interpreter: tara_interpreter::Interpreter,
     pub tarafold: Tarafold,
@@ -685,6 +774,7 @@ impl Apps {
             "spaces" => (Kind::Spaces, actions!(services.spaces.specs())),
             // Listed even when no server can be bought: a person can still see what they have.
             "servers" => (Kind::Servers, actions!(services.servers.specs())),
+            "deployments" => (Kind::Deployments, actions!(services.deployments.specs())),
             "people" => (Kind::People, actions!(services.people.specs())),
             "messages" => (Kind::Messages, actions!(services.messages.specs())),
             "calendar" => (Kind::Calendar, actions!(services.calendar.specs())),
@@ -694,6 +784,7 @@ impl Apps {
             "leaderboard" => (Kind::Leaderboard, actions!(services.leaderboard.specs())),
             "notes" => (Kind::Notes, actions!(services.notes.specs())),
             "skills" => (Kind::Skills, actions!(services.skills.specs())),
+            "brain" => (Kind::Brain, actions!(services.brain.specs())),
             "interpreter" => (Kind::Interpreter, actions!(services.interpreter.specs())),
             "tarafold" => (Kind::Tarafold, actions!(services.tarafold.specs())),
             "design" => (Kind::Design, actions!(services.design.specs())),
@@ -707,6 +798,7 @@ impl Apps {
             "projects" => (Kind::Projects, actions!(services.projects.specs())),
             "code" => (Kind::Code, actions!(services.code.specs())),
             "secrets" => (Kind::Secrets, actions!(services.secrets.specs())),
+            "video" => (Kind::Video, actions!(crate::video_app::specs())),
             "erp" => (Kind::Erp, actions!(services.erp.specs())),
             "distributor" => (Kind::Distributor, actions!(services.distributors.specs())),
             app if tara_platform::actions::APPS.contains(&app) => (Kind::Platform, actions!(services.platform.specs(app))),
@@ -740,6 +832,7 @@ impl Apps {
         let result = match kind {
             Kind::Spaces => services.spaces.run(user, tool, arguments, once).await,
             Kind::Servers => services.servers.run(user, tool, arguments, once).await,
+            Kind::Deployments => services.deployments.run(user, tool, arguments, once).await,
             Kind::People => services.people.run(user, tool, arguments).await,
             Kind::Messages => services.messages.run(user, tool, arguments, once).await,
             Kind::Calendar => services.calendar.run(user, tool, arguments, once).await,
@@ -749,6 +842,7 @@ impl Apps {
             Kind::Leaderboard => services.leaderboard.run(user, tool, arguments).await,
             Kind::Notes => services.notes.run(user, tool, arguments, once).await,
             Kind::Skills => services.skills.run(user, tool, arguments, once).await,
+            Kind::Brain => services.brain.run(user, tool, arguments).await,
             Kind::Interpreter => services.interpreter.run(user, tool, arguments, once).await,
             Kind::Tarafold => services.tarafold.run(user, tool, arguments, once).await,
             Kind::Design => services.design.run(user, tool, arguments, once).await,
@@ -762,6 +856,7 @@ impl Apps {
             Kind::Projects => services.projects.run(user, tool, arguments, once).await,
             Kind::Code => services.code.run(user, tool, arguments, once).await,
             Kind::Secrets => services.secrets.run(user, tool, arguments).await,
+            Kind::Video => crate::video_app::run(&services.spaces, user, tool, arguments, once).await,
             Kind::Erp => services.erp.run(user, tool, arguments, once).await,
             Kind::Distributor => services.distributors.run(user, tool, arguments, once).await,
             Kind::Platform => services.platform.run(headers, tool, arguments, once).await,
@@ -820,6 +915,7 @@ mod tests {
             [
                 "spaces",
                 "servers",
+                "deployments",
                 "people",
                 "messages",
                 "calendar",
@@ -829,6 +925,7 @@ mod tests {
                 "secrets",
                 "markets",
                 "projects",
+                "brain",
                 "notes",
                 "skills",
                 "audit",
@@ -838,6 +935,7 @@ mod tests {
                 "argus",
                 "inswarmgen",
                 "lsi",
+                "video",
                 "design",
                 "tarafold",
                 "gather",

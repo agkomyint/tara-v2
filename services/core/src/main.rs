@@ -235,6 +235,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let notes = Notes::new(db.clone());
     let skills = Skills::new(db.clone());
+    let brain = tara_brain::Brain::new(db.clone());
     // The interpreter hears and translates through Tara Gateway on the member's credit; `INTERPRETER_MODEL` may name another route.
     let interpreter = tara_interpreter::Interpreter::new(db.clone(), gateway.clone(), var("INTERPRETER_MODEL")).with_auth(auth.clone());
     // The `tarafold` program (TARAFOLD_BIN) does the work; without it the app lists but refuses to run.
@@ -288,11 +289,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
     let leaderboard = Leaderboard::new(db.clone());
     let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), var);
-    let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), secrets.clone(), var);
+    let deployments = tara_deployments::Deployments::new(db.clone(), servers.clone(), secrets.clone());
+    let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), var);
     markets.start();
     let projects = tara_projects::Projects::new(db.clone());
     // Code projects run on sandboxes and keep snapshots in the same storage as Spaces, under `code/`.
-    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage.clone(), connectors.clone());
+    let code = tara_code::Code::new(db.clone(), sandboxes.clone(), storage.clone(), connectors.clone(), secrets.clone());
     let chat = Chat::new(
         db.clone(),
         auth.clone(),
@@ -304,6 +306,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             db: db.clone(),
             sandboxes: sandboxes.clone(),
             spaces: spaces.clone(),
+            attachments: tara_attachments::Attachments::new(db.clone(), auth.clone(), storage.clone()),
+            mcp: tara_mcp::Mcp::new(db.clone(), auth.clone(), var),
             servers: servers.clone(),
             people: people.clone(),
             messages: messages.clone(),
@@ -315,12 +319,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             projects: projects.clone(),
             notes: notes.clone(),
             skills: skills.clone(),
+            design: design.clone(),
             interpreter: interpreter.clone(),
             argus: argus.clone(),
             lsi: lsi.clone(),
             crafts: crafts.clone(),
-            swarm: swarm.clone(),
             nexteditor: nexteditor.clone(),
+            swarm: swarm.clone(),
             code: code.clone(),
             erp: erp.clone(),
             platform: platform.clone(),
@@ -330,6 +335,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         limits,
     );
+    tokio::spawn(tara_chat::brain_watch(chat.clone()));
     let worker = tokio::spawn(tara_chat::work(chat.clone()));
 
     let address = var("CORE_BIND").unwrap_or_else(|| "127.0.0.1:4870".into());
@@ -346,6 +352,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sandboxes,
             Services {
                 spaces,
+                deployments,
                 servers,
                 people,
                 messages,
@@ -358,6 +365,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 projects,
                 notes,
                 skills,
+                brain,
                 interpreter,
                 tarafold,
                 design,

@@ -76,7 +76,9 @@ export type ChatAsk = { call: string; state: "open" | "answered" | "allowed" | "
 export type ChatComputer = { folder: string; os: "windows" | "macos" | "linux"; shell: "bash" | "zsh" | "sh" | "powershell" | "cmd" };
 export type ChatDevice = ChatComputer
   /** The browser tab sending the message (the web, when the person lets Tara use it): its `local_gpu`, `local_ai` and `local_js`. */
-  | { kind: "browser" };
+  | { kind: "browser" }
+  /** The Tara desktop app, which has Taralab inside it: `lab_describe` and `lab_run`. */
+  | { kind: "desktop" };
 export type ChatReply = { text: string } | { allow: boolean } | { ok: boolean; result: string };
 export type ChatTurn = {
   id: string;

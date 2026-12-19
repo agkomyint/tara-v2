@@ -42,7 +42,7 @@ const TRY_PROMPTS = [
 function ForYou({ unseen, tabs, onLaunch, onText }: { guest: boolean; unseen: boolean; tabs: AppId[]; onLaunch: (app: AppId) => void; onText: (text: string) => void }) {
   const pickUp = tabs.slice(0, 3);
   return <section aria-label="For you" className="space-y-2">
-    <h3 className="text-xs text-muted-foreground">For you</h3>
+    <div className="flex items-baseline justify-between gap-3"><h3 className="text-base font-semibold text-foreground">For you</h3><span className="text-xs text-muted-foreground">Quick starts</span></div>
     <div className="flex flex-wrap gap-1.5">
       {unseen ? <button type="button" onClick={() => onLaunch("artifacts")} className="rounded-full border border-accent/50 bg-accent/10 px-3 py-1.5 text-xs font-medium text-foreground outline-none hover:bg-accent/20 focus-visible:ring-2 focus-visible:ring-ring">See what Tara made for you</button> : null}
       {pickUp.map((app) => <button key={app} type="button" onClick={() => onLaunch(app)} className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring">Continue in {ORBIT_APPS[app].name}</button>)}
@@ -138,14 +138,14 @@ function SearchHome({ guest, unseen, tabs, onLaunch, onText, onShowAll }: { gues
         </span>
       </button>
     </> : <>
-      <section aria-label={tabs.length ? "Open" : "Your apps"} className="space-y-2">
-        <h3 className="text-xs text-muted-foreground">{tabs.length ? "Open" : "Your apps"}</h3>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-2">
+      <section aria-label={tabs.length ? "Open now" : "Your apps"} className="space-y-3">
+        <div className="flex items-baseline justify-between gap-3"><h3 className="text-base font-semibold text-foreground">{tabs.length ? "Open now" : "Your apps"}</h3><span className="text-xs text-muted-foreground">{tabs.length ? "Tap to go back to one" : "Tap to open"}</span></div>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2.5">
           {openApps.map((app) => {
             const { name, icon: Icon } = ORBIT_APPS[app];
             return <button key={app} type="button" onClick={() => onLaunch(app)} className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-border bg-card/80 p-3 text-left outline-none transition-colors hover:border-accent/50 hover:bg-card focus-visible:ring-2 focus-visible:ring-ring">
-              <span className={`orbit-icon orbit-icon-${app} grid size-9 shrink-0 place-items-center`}><Icon className="size-4" strokeWidth={1.75} aria-hidden="true" /></span>
-              <span className="min-w-0 flex-1 truncate text-sm text-foreground">{name}</span>
+              <span className={`orbit-icon orbit-icon-${app} grid size-11 shrink-0 place-items-center`}><Icon className="size-5" strokeWidth={1.75} aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
               {locked(app) ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Needs an account" /> : null}
             </button>;
           })}
@@ -153,7 +153,7 @@ function SearchHome({ guest, unseen, tabs, onLaunch, onText, onShowAll }: { gues
       </section>
 
       <section aria-label="Suggested" className="space-y-2">
-        <h3 className="text-xs text-muted-foreground">Suggested</h3>
+        <div className="flex items-baseline justify-between gap-3"><h3 className="text-base font-semibold text-foreground">Suggested</h3><span className="text-xs text-muted-foreground">Apps to try</span></div>
         <ul className="space-y-0.5">
           {suggested.map((app) => {
             const { name, note, icon: Icon } = ORBIT_APPS[app];
@@ -337,7 +337,7 @@ export function OrbitHome({ guest, unseen, tabs, onLaunch, onText, bar }: HomePr
           {APP_GROUPS.map(([group, label]) => {
             const apps = APP_IDS.filter((app) => ORBIT_APPS[app].group === group);
             return apps.length ? <section key={group} aria-label={label} className="space-y-3">
-              <h4 className="text-xs text-muted-foreground">{label}</h4>
+              <h4 className="text-sm font-semibold text-foreground">{label}</h4>
               {grid(apps, { pinnable: true })}
             </section> : null;
           })}

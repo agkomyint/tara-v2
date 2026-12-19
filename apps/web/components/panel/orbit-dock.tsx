@@ -21,7 +21,7 @@ type DockProps = {
 /** More than this many open apps gets a close-all button. */
 const MANY = 5;
 
-const ITEM = "group relative flex w-12 shrink-0 flex-col items-center gap-0.5 py-1 rounded-lg text-[length:var(--orbit-label)] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+const ITEM = "group relative flex w-16 shrink-0 lg:w-12 flex-col items-center gap-0.5 py-1 rounded-lg text-[length:var(--orbit-label)] leading-tight outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 /** Home and the open apps, as named icons. The one being shown is filled in. */
 function DockItems({ tabs, active, unseen, onLaunch, onHome, onCloseAll }: DockProps) {
@@ -36,7 +36,7 @@ function DockItems({ tabs, active, unseen, onLaunch, onHome, onCloseAll }: DockP
       const fresh = app === "artifacts" && unseen;
       return <button key={app} type="button" aria-label={fresh ? `${name}, something new` : name} aria-current={active === app ? "page" : undefined} onClick={() => onLaunch(app)} className={`${ITEM} ${tone(active === app)}`}>
         <span className={`orbit-icon orbit-icon-${app} grid size-8 place-items-center motion-safe:transition-transform motion-safe:group-active:scale-95`}><Icon className="size-4" strokeWidth={1.75} aria-hidden="true" /></span>
-        <span className="max-w-full truncate">{name}</span>
+        <span className="max-w-full truncate max-lg:text-xs max-lg:font-medium">{name}</span>
         {fresh ? <span className="absolute top-0 right-1 size-2.5 rounded-full border-2 border-card bg-accent" /> : null}
       </button>;
     })}
