@@ -9,6 +9,7 @@ pub mod chat_tools;
 pub mod mcp;
 pub mod meet;
 pub mod observe;
+pub mod public_audit;
 pub mod public_crafts;
 pub mod public_reviews;
 pub mod stream_routes;
@@ -75,6 +76,7 @@ pub fn full_router(
     let meet = meet::router(account.auth.clone(), services.gather.clone());
     let public_reviews = public_reviews::router(services.reviews.clone());
     let public_crafts = public_crafts::router(services.crafts.clone());
+    let public_audit = public_audit::router(services.audit.clone());
     let argus = tara_argus::router(services.argus.clone());
     let interpreter = tara_interpreter::router(services.interpreter.clone());
     let live = stream_routes::router(account.auth.clone(), services.streams.clone());
@@ -96,6 +98,7 @@ pub fn full_router(
             .merge(meet)
             .merge(public_reviews)
             .merge(public_crafts)
+            .merge(public_audit)
             .merge(argus)
             .merge(interpreter)
             .merge(live)

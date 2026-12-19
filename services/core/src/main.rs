@@ -268,6 +268,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let argus = tara_argus::Argus::new(argus_db, storage.clone(), gateway.clone(), var("ARGUS_MODEL")).with_auth(auth.clone());
     tokio::spawn(argus.clone().work());
     let crafts = tara_crafts::Crafts::open();
+    // The deep audit (screenshot, speed, a model's review on the member's credit) needs FIRECRAWL_API_KEY; PAGESPEED_API_KEY only lifts Google's limit.
+    let audit = tara_audit::Audit::new(db.clone(), &app.api_key).with_deep(tara_audit::Deep {
+        gateway: gateway.clone(),
+        firecrawl: var("FIRECRAWL_API_KEY"),
+        pagespeed: var("PAGESPEED_API_KEY"),
+        model: var("AUDIT_MODEL").unwrap_or_else(|| "muse-spark-1.3".into()),
+        client: reqwest::Client::new(),
+    });
     // Swarm is a hosted app: its origin and shared action secret come from the environment; without both it is off.
     let nexteditor = tara_nexteditor::Nexteditor::new(var("NEXTEDITOR_BASE"));
     let swarm = tara_swarm::Swarm::new(var("SWARM_ORIGIN"), var("SWARM_ACTION_SECRET"));
@@ -352,6 +360,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 lsi,
                 argus,
                 crafts,
+                audit,
                 swarm,
                 code,
                 erp,

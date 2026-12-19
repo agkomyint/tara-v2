@@ -3352,6 +3352,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "tara-audit"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tara-auth",
+ "tara-db",
+ "tara-gateway",
+ "tara-projects",
+ "tara-wallet",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "tara-auth"
 version = "0.1.0"
 dependencies = [
@@ -3474,6 +3496,7 @@ dependencies = [
  "sqlx",
  "tara-argus",
  "tara-artifacts",
+ "tara-audit",
  "tara-auth",
  "tara-calendar",
  "tara-chat",

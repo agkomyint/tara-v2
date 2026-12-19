@@ -92,6 +92,7 @@ const nextConfig: NextConfig = {
       { source: "/v1/argus/:path*", destination: `${core}/v1/argus/:path*` },
       { source: "/v1/meet/:path*", destination: `${core}/v1/meet/:path*` },
       { source: "/v1/live/:path*", destination: `${core}/v1/live/:path*` },
+      { source: "/v1/public/audit", destination: `${core}/v1/public/audit` },
       { source: "/v1/gather/:path*", destination: `${core}/v1/gather/:path*` },
       { source: "/v1/orbits", destination: `${core}/v1/orbits` },
       { source: "/v1/orbits/:path*", destination: `${core}/v1/orbits/:path*` },
