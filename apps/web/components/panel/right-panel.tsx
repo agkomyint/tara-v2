@@ -10,7 +10,8 @@ import { FULL } from "@/components/panel/add-pictures";
 import { ArtifactsApp } from "@/components/panel/artifacts-app";
 import { BagApp } from "@/components/panel/bag-app";
 import { CalendarApp } from "@/components/panel/calendar-app";
-import { CodeApp } from "@/components/panel/code-app";
+import { useEditorStore } from "@/stores/editor-store";
+import { CodeApp, EditorApp } from "@/components/panel/code-app";
 import { SecretsApp } from "@/components/panel/secrets-app";
 import { GatherApp } from "@/components/panel/gather-app";
 import { HostedAppFrame } from "@/components/panel/hosted-app-frame";
@@ -20,12 +21,15 @@ import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { AuditApp } from "@/components/panel/audit-app";
 import { CraftsApp } from "@/components/panel/crafts-app";
 import { NexteditorApp } from "@/components/panel/nexteditor-app";
+import { DeploymentsApp } from "@/components/panel/deployments-app";
+import { BrainApp } from "@/components/panel/brain-app";
 import { MarketsApp } from "@/components/panel/markets-app";
 import { ProjectsApp } from "@/components/panel/projects-app";
 import { LinuxApp } from "@/components/panel/linux-app";
 import { ArcadeApp } from "@/components/panel/arcade-app";
 import { LocalAiApp } from "@/components/panel/local-ai-app";
 import { ArgusApp } from "@/components/panel/argus-app";
+import { ImagesApp } from "@/components/panel/images-app";
 import { InterpreterApp } from "@/components/panel/interpreter-app";
 import { LsiApp } from "@/components/panel/lsi-app";
 import { MessagesApp } from "@/components/panel/messages-app";
@@ -72,6 +76,9 @@ function savedLayout(): Layout {
 /** Orbit, the panel beside the chat: apps with a rail, and what they make goes into the message. */
 export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: string) => void; focus?: boolean; onFocus?: (focus: boolean) => void }) {
   const tabs = usePanelStore((state) => state.tabs);
+  const editing = useEditorStore((state) => (state.active ? state.names[state.active] : undefined));
+  // The Editor is called after the project being edited.
+  const label = (app: AppId) => (app === "editor" && editing ? editing : ORBIT_APPS[app].name);
   const active = usePanelStore((state) => state.active);
   const launch = usePanelStore((state) => state.launch);
   const home = usePanelStore((state) => state.home);
@@ -120,7 +127,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [active, tabs, setOpen]);
   const orbitMenu = useMemo(
-    () => ({ items, claim, tabs: prefs.railLayout === "tabs", appName: active ? ORBIT_APPS[active].name : null, topSlot }),
+    () => ({ items, claim, tabs: prefs.railLayout === "tabs", appName: active ? label(active) : null, topSlot }),
     [items, claim, prefs.railLayout, active, topSlot],
   );
   const dock = { tabs, active, unseen, onLaunch: launch, onHome: toHome, onCloseAll: closeEvery };
@@ -211,7 +218,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
 
   return <OrbitMenu.Provider value={orbitMenu}>
   <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
-  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-corners={prefs.corners} data-orbit-glass={prefs.glass} data-orbit-wallpaper={prefs.wallpaper} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto ${focus ? "lg:w-full lg:flex-1" : "lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0"} lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
+  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-corners={prefs.corners} data-orbit-glass={prefs.glass} data-orbit-wallpaper={prefs.wallpaper} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`isolate fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto ${focus ? "lg:w-full lg:flex-1" : "lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0"} lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
     <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
     {/* The wallpaper sits behind the whole panel, so the rail and tab bar can be see-through over it. */}
     {active || prefs.wallpaper === "none" ? null : <div className={`pointer-events-none absolute inset-0 -z-10 bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined} aria-hidden="true">
@@ -247,7 +254,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
             <ChevronLeft aria-hidden="true" />All apps
           </Button> : <span className="flex h-10 items-center gap-2 px-2 text-sm font-medium text-muted-foreground lg:hidden"><OrbitIcon className="size-4" strokeWidth={2} aria-hidden="true" />Orbit</span>}
           {active && prefs.railLayout !== "tabs" ? <span className="orbit-current hidden h-5 min-w-0 items-center leading-none lg:flex" aria-current="page">
-            <span className="flex h-5 items-center truncate text-sm leading-5 font-medium text-muted-foreground">{ORBIT_APPS[active].name}</span>
+            <span className="flex h-5 items-center truncate text-sm leading-5 font-medium text-muted-foreground">{label(active)}</span>
           </span> : null}
           {tabs.length ? <OrbitSwitcher {...dock} /> : null}
           {/* contents: what an app puts here flows in the header's own row, so its views can take the full width. */}
@@ -276,15 +283,18 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "calendar" ? <CalendarApp bar={active === app ? bar : null} />
               : app === "reviews" ? <ReviewsApp bar={active === app ? bar : null} />
               : app === "projects" ? <ProjectsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+              : app === "brain" ? <BrainApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "markets" ? <MarketsApp bar={active === app ? bar : null} />
               : app === "audit" ? <AuditApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "crafts" ? <CraftsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+              : app === "deployments" ? <DeploymentsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+              : app === "nexteditor" ? <NexteditorApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "leaderboard" ? <LeaderboardApp bar={active === app ? bar : null} />
               : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "settings" ? <SettingsApp />
-              : app === "nexteditor" ? <NexteditorApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "arcade" ? <ArcadeApp bar={active === app ? bar : null} />
               : app === "local-ai" ? <LocalAiApp bar={active === app ? bar : null} />
+              : app === "images" ? <ImagesApp bar={active === app ? bar : null} />
               : app === "interpreter" ? <InterpreterApp bar={active === app ? bar : null} />
               : app === "argus" ? <ArgusApp bar={active === app ? bar : null} />
               : app === "lsi" ? <LsiApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
@@ -293,6 +303,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "connectors" ? <ConnectorsApp />
               : app === "models" ? <ModelsApp />
               : app === "code" ? <CodeApp onText={(text) => { onText(text); show(); }} />
+              : app === "editor" ? <EditorApp onText={(text) => { onText(text); show(); }} />
               : app === "erp" ? <ErpApp />
               : app === "secrets" ? <SecretsApp />
               : app === "distributor" ? <DistributorApp bar={active === app ? bar : null} />

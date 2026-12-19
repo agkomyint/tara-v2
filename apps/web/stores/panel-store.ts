@@ -32,6 +32,8 @@ export type PanelState = OrbitView & {
   call: string | null;
   /** A secret Tara asked the person to paste: the vault's form opens filled in. Never saved. */
   secretAsk: { name: string; kind: string } | null;
+  /** A description Tara put in the Images app (`draw_image`); nothing is made until the person presses Make. */
+  imageAsk: { prompt: string; at: number; tool?: string; design?: string; place?: { x: number; y: number; width: number; height: number } } | null;
   /** A page Tara started on a machine, for the Code app to show. Never saved. */
   preview: { sandboxId: string; port: number } | null;
   setPreview: (preview: { sandboxId: string; port: number } | null) => void;
@@ -84,6 +86,10 @@ export type PanelState = OrbitView & {
   setNote: (id: string | null) => void;
   setCall: (code: string | null) => void;
   setSecretAsk: (ask: { name: string; kind: string } | null) => void;
+  setImageAsk: (ask: { prompt: string; at: number; tool?: string } | null) => void;
+  /** Set by the Images editor while a live design is open: what Tara should see with the next message (never saved). */
+  designLive: (() => Promise<{ picture: Picture | null; note: string }>) | null;
+  setDesignLive: (live: (() => Promise<{ picture: Picture | null; note: string }>) | null) => void;
   /** Tara changed something in this app: its tab appears without taking over what is shown. */
   appChanged: (app: AppId) => void;
   /** Tara's action says to open this. A narrow screen is not covered: the app is ready when Orbit is opened. */
@@ -147,6 +153,9 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       library: [],
       call: null,
       secretAsk: null,
+      imageAsk: null,
+      designLive: null,
+      setDesignLive: (designLive) => set({ designLive }),
       painting: null,
       preview: null,
       setPreview: (preview) => set({ preview }),
@@ -243,6 +252,7 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
       setNote: (note) => set({ note }),
       setCall: (call) => set({ call }),
       setSecretAsk: (secretAsk) => set({ secretAsk }),
+      setImageAsk: (imageAsk) => set({ imageAsk }),
       appChanged: (app) => {
         const { tabs, changed } = get();
         set({ changed: changed + 1, tabs: tabs.includes(app) ? tabs : [...tabs, app] });
@@ -256,7 +266,9 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
         }
         // A change Tara made (no `open`) never takes the screen from someone who is looking at an app: the app is added
         // behind it and its list is refreshed, and the note, thread or file being read stays as it is.
-        if (!action && get().active !== null) {
+        // A form Tara filled in for the person (a picture description, a secret) is what they asked for, so it opens.
+        const asked = (app === "images" && (id?.startsWith("draw:") || id?.startsWith("edit:") || id?.startsWith("design:") || id?.startsWith("place:"))) || (app === "secrets" && id?.startsWith("new:"));
+        if (!action && !asked && get().active !== null) {
           get().appChanged(app);
           return;
         }
@@ -273,19 +285,30 @@ export function createPanelStore(local: () => Storage | undefined, session: () =
             const [, sandboxId, port] = id.split(":");
             if (sandboxId && sandboxId.length <= 40 && Number(port) >= 1 && Number(port) <= 65535) set({ preview: { sandboxId, port: Number(port) } });
           }
+          else if (app === "images" && id?.startsWith("draw:") && id.length <= 310) set({ imageAsk: { prompt: id.slice(5), at: Date.now() } });
+          else if (app === "images" && id?.startsWith("design:") && id.length <= 70) set({ imageAsk: { prompt: "", design: id.slice(7), at: Date.now() } });
+          else if (app === "images" && id?.startsWith("place:") && id.length <= 360) {
+            const [, box = "", ...rest] = id.split(":");
+            const [x, y, width, height] = box.split(",").map(Number);
+            if ([x, y, width, height].every(Number.isFinite)) set({ imageAsk: { prompt: rest.join(":"), place: { x, y, width, height }, at: Date.now() } });
+          }
+          else if (app === "images" && id?.startsWith("edit:") && id.length <= 270) {
+            const [, tool = "prompt", ...rest] = id.split(":");
+            set({ imageAsk: { prompt: rest.join(":"), tool, at: Date.now() } });
+          }
           else if (app === "secrets" && id?.startsWith("new:") && id.length <= 90) {
             const [, name, kind] = id.split(":");
             set({ secretAsk: { name, kind: kind ?? "api_key" } });
           }
           // The calendar, the leaderboard, the crafts archive, the arcade, on-device AI and Gather's queue have no one thing to select; any other change that names nothing shows nothing.
-          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets" && app !== "markets" && app !== "projects" && app !== "crafts" && app !== "arcade" && app !== "local-ai") return;
+          else if (!action && app !== "calendar" && app !== "leaderboard" && app !== "gather" && app !== "secrets" && app !== "markets" && app !== "projects" && app !== "crafts" && app !== "arcade" && app !== "local-ai" && app !== "images") return;
         }
         get().launch(app);
         if (wide) set({ open: true });
       },
       reset: () => {
         setAttached([]);
-        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, preview: null, painting: null, hostedPath: "", unseen: false });
+        set({ ...EMPTY_VIEW, session: null, kept: {}, library: [], call: null, secretAsk: null, imageAsk: null, preview: null, painting: null, hostedPath: "", unseen: false });
       },
       openAll: () => set((state) => ({ allTick: state.allTick + 1 })),
       browse: () => {

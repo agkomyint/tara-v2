@@ -39,6 +39,7 @@ use uuid::Uuid;
 
 pub use chat::REQUEST_ID;
 pub use config::{Api, KINDS, Provider, RoutingConfig, build_providers, parse_routing};
+pub use image::images as generate_image;
 pub use search::search;
 
 /// A billed chat request from inside the core: the same holds, charges and logs as `/v1/chat/completions`. The
@@ -181,10 +182,11 @@ impl Gateway {
     /// Everything that can be used right now: priced, and with a provider that has a key.
     /// The `search` provider to name: Tara search, or Exa where that is the one set up. `None` when neither is.
     /// This is decided by what is set up, never by a failure.
-    /// The search providers that are set up, in the order to try them: Tara's own first, then Exa.
+    /// The search providers chat uses, when set up: Exa only. Tara's own search (SearXNG) is off for now, so it is
+    /// not offered or tried; `/v1/search?provider=tara` still works where someone runs one. Add `"tara"` back to turn it on.
     pub fn search_providers(&self) -> Vec<&'static str> {
         let table = self.table();
-        ["tara", "exa"]
+        ["exa"]
             .into_iter()
             .filter(|name| {
                 table
