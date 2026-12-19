@@ -191,7 +191,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
   // Closed: only the rail stays, on the side it belongs to. Its planet is the same button that opened Orbit.
   if (!panelOpen) {
     const openPanel = () => setOpen(true, true);
-    return <aside aria-label="Orbit rail" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} className={`hidden w-12 shrink-0 self-stretch bg-background lg:block ${layout.side === "left" ? "order-first border-r border-foreground/15" : "border-l border-foreground/15"}`}>
+    return <aside aria-label="Orbit rail" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-corners={prefs.corners} data-orbit-glass={prefs.glass} data-orbit-wallpaper={prefs.wallpaper} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} className={`hidden w-12 shrink-0 self-stretch bg-background lg:block ${layout.side === "left" ? "order-first border-r border-foreground/15" : "border-l border-foreground/15"}`}>
       <OrbitRail
         tabs={tabs}
         active={active}
@@ -211,8 +211,12 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
 
   return <OrbitMenu.Provider value={orbitMenu}>
   <div className="fixed inset-0 z-40 bg-black/40 lg:hidden" aria-hidden="true" onClick={() => setOpen(false, false)} />
-  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto ${focus ? "lg:w-full lg:flex-1" : "lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0"} lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
+  <aside aria-label="Orbit" data-orbit-icons={prefs.icons} data-orbit-shape={prefs.shape} data-orbit-corners={prefs.corners} data-orbit-glass={prefs.glass} data-orbit-wallpaper={prefs.wallpaper} data-orbit-icon-size={prefs.iconSize} data-orbit-text={prefs.textSize} data-orbit-accent={prefs.accent} style={{ "--panel-w": `${layout.width}%` } as CSSProperties} className={`fixed inset-x-0 bottom-0 z-50 flex min-h-0 w-full flex-col overflow-hidden bg-background pb-[env(safe-area-inset-bottom)] shadow-lg lg:relative lg:inset-auto lg:z-auto lg:h-auto ${focus ? "lg:w-full lg:flex-1" : "lg:w-[var(--panel-w)] lg:max-w-[calc(100%-22.5rem)] lg:shrink-0"} lg:rounded-none lg:border-t-0 lg:pt-0 lg:pb-0 lg:shadow-none ${active ? "h-dvh pt-[env(safe-area-inset-top)]" : "h-[75dvh] rounded-t-3xl border-t border-border"} ${layout.side === "left" ? "lg:order-first lg:border-r lg:border-foreground/15" : "lg:border-l lg:border-foreground/15"}`}>
     <button type="button" aria-label="Close Orbit" onClick={() => setOpen(false, false)} onPointerDown={pull} className="flex h-5 shrink-0 touch-none items-center justify-center outline-none focus-visible:bg-muted lg:hidden"><span className="h-1 w-10 rounded-full bg-muted-foreground/40" /></button>
+    {/* The wallpaper sits behind the whole panel, so the rail and tab bar can be see-through over it. */}
+    {active || prefs.wallpaper === "none" ? null : <div className={`pointer-events-none absolute inset-0 -z-10 bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined} aria-hidden="true">
+      {prefs.wallpaper === "photo" ? <div className={`absolute inset-0 ${VEILS[prefs.dim]}`} /> : null}
+    </div>}
     <div
       role="separator"
       aria-orientation="vertical"
@@ -254,9 +258,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
           </Button>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {active ? null : <div className={`relative flex min-h-0 flex-1 flex-col bg-cover bg-center ${prefs.wallpaper === "photo" ? "" : `orbit-wallpaper-${prefs.wallpaper}`}`} style={prefs.wallpaper === "photo" && prefs.photo ? { backgroundImage: `url("${prefs.photo}")` } : undefined}>
-            {/* A veil over a photo keeps the app names readable. */}
-            {prefs.wallpaper === "photo" ? <div className={`absolute inset-0 ${VEILS[prefs.dim]}`} aria-hidden="true" /> : null}
+          {active ? null : <div data-slot="orbit-home" className="relative flex min-h-0 flex-1 flex-col">
             <div className="relative flex min-h-0 flex-1 flex-col"><OrbitHome guest={guest} unseen={unseen} tabs={tabs} onLaunch={launch} onText={(text) => { onText(text); show(); }} bar={bar} /></div>
             {prefs.wallpaper === "photo" && prefs.credit ? <CreditLine credit={prefs.credit} className="relative px-3 py-1" /> : null}
           </div>}

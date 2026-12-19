@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { Sidebar, SidebarInset, SidebarProvider } from "@tara/ui/ui/sidebar";
 import { WorkspaceSidebar } from "@/components/workspace/workspace-sidebar";
+import { BACKDROP_OPTIONS, getAppearanceSnapshot, setStoredAppearance } from "@/lib/appearance";
 import { useViewer } from "@/hooks/use-viewer";
 import { useWorkspaceStore } from "@/stores/workspace-store";
 
@@ -42,6 +43,22 @@ export function WorkspaceShell({ sidebarOpen: openAtStart, children }: { sidebar
   useEffect(() => {
     if (!onNewScreen && startedChatId) setStartedChat(null);
   }, [onNewScreen, startedChatId, setStartedChat]);
+
+  // Alt+B changes the chat backdrop to the next one, Alt+Shift+B to the one before; it turns Glass on if the surface is Solid.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== "KeyB") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, [contenteditable=true]")) return;
+      event.preventDefault();
+      const now = getAppearanceSnapshot();
+      const at = BACKDROP_OPTIONS.findIndex((option) => option.id === now.backdrop);
+      const next = BACKDROP_OPTIONS[(at + (event.shiftKey ? -1 : 1) + BACKDROP_OPTIONS.length) % BACKDROP_OPTIONS.length];
+      setStoredAppearance({ ...now, backdrop: next.id, surface: now.surface === "solid" ? "glass" : now.surface });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   // Ctrl/Cmd+Shift+O starts a new session from anywhere in the workspace.
   useEffect(() => {

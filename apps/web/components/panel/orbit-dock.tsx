@@ -6,6 +6,7 @@ import { ArrowLeftRight, ChevronDown, Ellipsis, House, LayoutGrid, MessageSquare
 import { Button } from "@tara/ui/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@tara/ui/ui/dropdown-menu";
 import { ScrollArea } from "@tara/ui/ui/scroll-area";
+import { useOrbitPrefs } from "@/lib/orbit/prefs";
 import { ORBIT_APPS, type AppId } from "@/lib/orbit/apps";
 
 type DockProps = {
@@ -68,12 +69,20 @@ type RailProps = DockProps & {
 const RAIL_BUTTON = "grid place-items-center rounded-lg outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 /** Wide screens: Orbit's own controls, down its side. All apps, the open apps, then moving and hiding Orbit. */
+/** The rail and the tab bar follow the corner setting: with any rounding they float as a rounded bar. */
+function barLook(corners: string, glass: boolean) {
+  const radius = { sharp: "0", soft: "0.5rem", round: "1rem", extra: "1.5rem" }[corners] ?? "0.5rem";
+  return { floating: corners !== "sharp", glass, style: { borderRadius: radius } };
+}
+
 export function OrbitRail({ tabs, active, unseen, onLaunch, onHome, onCloseAll, side, onClose, onSwap, onHide, chat, expanded = true, onToggle }: RailProps) {
   const toggle = onToggle ?? onHide;
+  const prefs = useOrbitPrefs();
+  const bar = barLook(prefs.corners, !active && prefs.wallpaper !== "none");
   const size = `${RAIL_BUTTON} size-9`;
   const Hide = side === "right" ? PanelRightClose : PanelLeftClose;
   const quiet = `${size} bg-transparent text-foreground/75 hover:text-foreground`;
-  return <nav aria-label="Open apps" className="hidden w-12 shrink-0 flex-col items-center gap-1 bg-background py-0 lg:flex">
+  return <nav data-slot="orbit-bar" aria-label="Open apps" style={bar.style} className={`hidden w-12 shrink-0 flex-col items-center gap-1 ${bar.glass ? "bg-background/40 backdrop-blur-md" : "bg-background"} py-0 lg:flex ${bar.floating ? "m-1.5 h-[calc(100%-0.75rem)] w-11 border border-foreground/15" : ""}`}>
     <div className="grid h-12 w-full shrink-0 place-items-center">
       <button type="button" aria-label={expanded ? "Hide Orbit" : "Open Orbit"} title={expanded ? "Hide Orbit" : "Open Orbit"} aria-expanded={expanded} onClick={toggle} className={`${size} bg-transparent ${expanded ? "text-foreground/75 hover:text-foreground" : "text-foreground"}`}><Orbit className="size-[18px] text-current" strokeWidth={2} aria-hidden="true" /></button>
     </div>
@@ -134,8 +143,10 @@ type TabsProps = DockProps & {
 /** Wide screens, tabs layout: Orbit home, the open apps as horizontal tabs, adding another, and the options. */
 export function OrbitTabs({ tabs, active, unseen, onLaunch, onHome, onClose, onCloseAll, onNewTab, onBrowse, setTopSlot, position, side, onSwap, onHide, chat }: TabsProps) {
   const Hide = side === "right" ? PanelRightClose : PanelLeftClose;
+  const prefs = useOrbitPrefs();
+  const bar = barLook(prefs.corners, !active && prefs.wallpaper !== "none");
   const quiet = "grid size-8 shrink-0 place-items-center rounded-lg bg-transparent text-foreground/75 outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
-  return <nav aria-label="Orbit tabs" className={`hidden h-10 shrink-0 items-center gap-1 bg-background px-1.5 lg:flex ${position === "bottom" ? "border-t" : "border-b"} border-foreground/15`}>
+  return <nav data-slot="orbit-bar" aria-label="Orbit tabs" style={bar.style} className={`hidden h-10 shrink-0 items-center gap-1 ${bar.glass ? "bg-background/40 backdrop-blur-md" : "bg-background"} px-1.5 lg:flex ${bar.floating ? "m-1.5 border" : position === "bottom" ? "border-t" : "border-b"} border-foreground/15`}>
     {chat ? <ChatButton chat={chat} className={`${quiet} bg-transparent`} icon="size-4" /> : null}
     <button type="button" aria-label="Orbit home" title="Orbit home" aria-current={!active ? "page" : undefined} onClick={onHome} className={`${quiet} ${!active ? "text-foreground" : ""}`}>
       <House className="size-4" aria-hidden="true" />
