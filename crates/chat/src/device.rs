@@ -135,7 +135,9 @@ fn lab_tools() -> Vec<Value> {
     vec![
         tool(
             "lab_describe",
-            format!("Describe everything a Taralab script can use {on}: the script language, commands, metric operations, rule formulas and how to test. Read it before writing a script."),
+            format!(
+                "Describe everything a Taralab script can use {on}: the script language, commands, metric operations, rule formulas and how to test. Read it before writing a script."
+            ),
             json!({}),
             &[],
         ),

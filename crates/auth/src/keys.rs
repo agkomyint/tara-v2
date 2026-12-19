@@ -462,10 +462,15 @@ pub async fn add_sandbox_key(auth: &crate::Auth, account: Uuid, sandbox: Uuid, e
         return Err(bad("The most a sandbox key may spend must be at least 1"));
     }
     // Only models: a call to any other route is refused for this key.
-    let scopes: Vec<String> = [crate::SCOPE_MODELS_LIST, crate::SCOPE_CHAT_CREATE, crate::SCOPE_EMBEDDINGS_CREATE, crate::SCOPE_IMAGES_CREATE]
-        .iter()
-        .map(|scope| scope.to_string())
-        .collect();
+    let scopes: Vec<String> = [
+        crate::SCOPE_MODELS_LIST,
+        crate::SCOPE_CHAT_CREATE,
+        crate::SCOPE_EMBEDDINGS_CREATE,
+        crate::SCOPE_IMAGES_CREATE,
+    ]
+    .iter()
+    .map(|scope| scope.to_string())
+    .collect();
     let name = format!("Sandbox {}", &sandbox.to_string()[..8]);
     let made = add_scoped_key(auth, account, &name, KIND_GATEWAY, &scopes, Some(expires_at), None).await?;
     sqlx::query("UPDATE core.api_key SET spend_cap = $2, sandbox_id = $3 WHERE id = $1")

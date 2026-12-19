@@ -42,6 +42,7 @@ export function useGit(projectId: string, enabled: boolean, branch: string, onCh
 
   // The branch is part of the key: switching it reloads both.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPr(undefined);
     void load();
   }, [load, branch]);

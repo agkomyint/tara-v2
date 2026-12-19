@@ -21,7 +21,14 @@ fn object(properties: Value, required: &[&str]) -> Value {
 }
 
 fn spec(name: &'static str, action: &'static str, description: &'static str, input_schema: Value) -> Spec {
-    Spec { name, action, description, input_schema, repeatable: true, ask_first: false }
+    Spec {
+        name,
+        action,
+        description,
+        input_schema,
+        repeatable: true,
+        ask_first: false,
+    }
 }
 
 fn parse<T: serde::de::DeserializeOwned>(arguments: Value) -> Result<T> {
@@ -104,16 +111,29 @@ impl Deployments {
                 "The open-source apps that can be deployed in one click onto the person's own server: name, what it is, memory needed, and the secrets it uses.",
                 object(json!({}), &[]),
             ),
-            spec("list_deploy_projects", "projects", "The person's deployment projects. A project is a group of apps on one of their servers.", object(json!({}), &[])),
+            spec(
+                "list_deploy_projects",
+                "projects",
+                "The person's deployment projects. A project is a group of apps on one of their servers.",
+                object(json!({}), &[]),
+            ),
             spec(
                 "create_deploy_project",
                 "create-project",
                 "Make a deployment project on one of the person's running servers (see list_servers). The server must be running.",
-                object(json!({"name": {"type": "string", "maxLength": 60}, "serverId": {"type": "string", "format": "uuid"}}), &["name", "serverId"]),
+                object(
+                    json!({"name": {"type": "string", "maxLength": 60}, "serverId": {"type": "string", "format": "uuid"}}),
+                    &["name", "serverId"],
+                ),
             ),
             Spec {
                 ask_first: true,
-                ..spec("archive_deploy_project", "archive-project", "Archive a project that has no apps left.", object(json!({"projectId": project}), &["projectId"]))
+                ..spec(
+                    "archive_deploy_project",
+                    "archive-project",
+                    "Archive a project that has no apps left.",
+                    object(json!({"projectId": project}), &["projectId"]),
+                )
             },
             spec(
                 "list_deployments",
@@ -137,7 +157,12 @@ impl Deployments {
             Spec {
                 ask_first: true,
                 repeatable: false,
-                ..spec("redeploy_app", "redeploy", "Deploy a deployment again: pulls newer images and applies changed secrets and domain.", object(json!({"deploymentId": deployment}), &["deploymentId"]))
+                ..spec(
+                    "redeploy_app",
+                    "redeploy",
+                    "Deploy a deployment again: pulls newer images and applies changed secrets and domain.",
+                    object(json!({"deploymentId": deployment}), &["deploymentId"]),
+                )
             },
             Spec {
                 ask_first: true,
@@ -153,7 +178,10 @@ impl Deployments {
                 "deployment_logs",
                 "logs",
                 "The latest log lines of a deployed app, to see why it fails.",
-                object(json!({"deploymentId": deployment, "lines": {"type": "integer", "minimum": 10, "maximum": 500}}), &["deploymentId"]),
+                object(
+                    json!({"deploymentId": deployment, "lines": {"type": "integer", "minimum": 10, "maximum": 500}}),
+                    &["deploymentId"],
+                ),
             ),
             spec(
                 "check_deploy_domain",
@@ -199,7 +227,8 @@ impl Deployments {
             }
             "deploy_app" => {
                 let input: Deploy = parse(arguments)?;
-                self.deploy(account, input.project_id, &input.app, input.name.as_deref(), input.domain.as_deref()).await?
+                self.deploy(account, input.project_id, &input.app, input.name.as_deref(), input.domain.as_deref())
+                    .await?
             }
             "redeploy_app" => {
                 let input: One = parse(arguments)?;

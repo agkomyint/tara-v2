@@ -30,27 +30,57 @@ pub const AT_ONCE: usize = 1;
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Step {
     /// Keep from `start` to `end` (to the end if `end` is left out).
-    Trim { start: f64, end: Option<f64> },
+    Trim {
+        start: f64,
+        end: Option<f64>,
+    },
     /// A rectangle as fractions of the picture.
-    Crop { x: f64, y: f64, width: f64, height: f64 },
+    Crop {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
     /// New width in pixels; the height follows. 2 to 1920.
-    Resize { width: u32 },
+    Resize {
+        width: u32,
+    },
     /// 0.25 (slow) to 4 (fast); sound follows.
-    Speed { factor: f64 },
+    Speed {
+        factor: f64,
+    },
     /// 0, 90, 180 or 270 degrees clockwise.
-    Rotate { degrees: u32 },
-    Flip { horizontal: bool },
+    Rotate {
+        degrees: u32,
+    },
+    Flip {
+        horizontal: bool,
+    },
     /// A fade of picture and sound, `in` or `out`, from `start` for `duration` seconds.
-    Fade { direction: Direction, start: f64, duration: f64 },
+    Fade {
+        direction: Direction,
+        start: f64,
+        duration: f64,
+    },
     Grayscale,
     /// Sound louder or quieter: 0 to 4 times.
-    Volume { factor: f64 },
+    Volume {
+        factor: f64,
+    },
     /// Drop the sound.
     Mute,
     /// Words on the picture. `x` and `y` place the text as fractions of the free space (0 left or top, 0.5 centred,
     /// 1 right or bottom); `size` is its height as a fraction of the picture (0.02 to 0.3); `color` is `#RRGGBB`;
     /// `start` and `end` (seconds) show it only between them. Needs a font on the server (`FFMPEG_FONT`).
-    Text { content: String, x: f64, y: f64, size: f64, color: String, start: Option<f64>, end: Option<f64> },
+    Text {
+        content: String,
+        x: f64,
+        y: f64,
+        size: f64,
+        color: String,
+        start: Option<f64>,
+        end: Option<f64>,
+    },
 }
 
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -141,7 +171,15 @@ pub fn check(steps: &[Step]) -> Result<()> {
                 within(*duration, 0.1, 60.0, "fade duration")?;
             }
             Step::Volume { factor } => within(*factor, 0.0, 4.0, "volume")?,
-            Step::Text { content, x, y, size, color, start, end } => {
+            Step::Text {
+                content,
+                x,
+                y,
+                size,
+                color,
+                start,
+                end,
+            } => {
                 let long = content.chars().count();
                 if long == 0 || long > 200 || content.chars().any(char::is_control) {
                     return Err(bad("Text is 1 to 200 characters on one line"));
@@ -213,7 +251,12 @@ pub struct Plan {
 /// The picture and sound filter chains for the steps. Text steps need `font` (a font file's path) and are left out
 /// without one.
 pub fn filters(steps: &[Step], font: Option<&str>) -> Plan {
-    let mut plan = Plan { video: Vec::new(), audio: Vec::new(), mute: false, words: Vec::new() };
+    let mut plan = Plan {
+        video: Vec::new(),
+        audio: Vec::new(),
+        mute: false,
+        words: Vec::new(),
+    };
     for step in steps {
         match step {
             Step::Trim { start, end } => {
@@ -248,7 +291,15 @@ pub fn filters(steps: &[Step], font: Option<&str>) -> Plan {
             Step::Grayscale => plan.video.push("format=gray,format=yuv420p".into()),
             Step::Volume { factor } => plan.audio.push(format!("volume={}", num(*factor))),
             Step::Mute => plan.mute = true,
-            Step::Text { content, x, y, size, color, start, end } => {
+            Step::Text {
+                content,
+                x,
+                y,
+                size,
+                color,
+                start,
+                end,
+            } => {
                 let Some(font) = font else { continue };
                 let file = format!("words{}.txt", plan.words.len());
                 let when = match (start, end) {
@@ -275,9 +326,23 @@ pub fn filters(steps: &[Step], font: Option<&str>) -> Plan {
 /// loudness) a sound file `music` is played under an MP4, looped to the video's length; `sound` says the video has
 /// its own sound.
 pub fn arguments(plan: &mut Plan, container: &str, output: Output, music: Option<(&str, f64)>, sound: bool) -> Vec<String> {
-    let mut args: Vec<String> = ["-nostdin", "-threads", "2", "-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-f", container, "-i", "input"]
-        .map(String::from)
-        .into();
+    let mut args: Vec<String> = [
+        "-nostdin",
+        "-threads",
+        "2",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        container,
+        "-i",
+        "input",
+    ]
+    .map(String::from)
+    .into();
     if let (Some((kind, _)), Output::Mp4) = (music, output) {
         args.extend(["-stream_loop", "-1", "-f", kind, "-i", "music"].map(String::from));
     }
@@ -296,7 +361,19 @@ pub fn arguments(plan: &mut Plan, container: &str, output: Output, music: Option
                     } else {
                         format!("[1:a]volume={loud}[a]")
                     };
-                    put(&["-filter_complex", &graph, "-map", "0:v:0", "-map", "[a]", "-c:a", "aac", "-b:a", "128k", "-shortest"]);
+                    put(&[
+                        "-filter_complex",
+                        &graph,
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "[a]",
+                        "-c:a",
+                        "aac",
+                        "-b:a",
+                        "128k",
+                        "-shortest",
+                    ]);
                 }
                 None if mute => put(&["-an"]),
                 None => {
@@ -306,10 +383,26 @@ pub fn arguments(plan: &mut Plan, container: &str, output: Output, music: Option
                     put(&["-map", "0:v:0", "-map", "0:a?", "-c:a", "aac", "-b:a", "128k"]);
                 }
             }
-            put(&["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-movflags", "+faststart", "-t", "600", "output.mp4"]);
+            put(&[
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                "26",
+                "-movflags",
+                "+faststart",
+                "-t",
+                "600",
+                "output.mp4",
+            ]);
         }
         Output::Gif => {
-            video.extend(["fps=15".into(), "scale='min(480,iw)':-2:flags=lanczos".into(), "split[a][b];[a]palettegen[p];[b][p]paletteuse".into()]);
+            video.extend([
+                "fps=15".into(),
+                "scale='min(480,iw)':-2:flags=lanczos".into(),
+                "split[a][b];[a]palettegen[p];[b][p]paletteuse".into(),
+            ]);
             put(&["-vf", &video.join(","), "-an", "-t", "30", "output.gif"]);
         }
         Output::Mp3 => {
@@ -369,7 +462,9 @@ pub async fn edit(binary: &Path, source: &[u8], steps: &[Step], output: Output) 
 /// none) so they fit together; then the steps run on the whole.
 pub async fn edit_joined(binary: &Path, sources: &[&[u8]], steps: &[Step], output: Output, music: Option<Music<'_>>) -> std::result::Result<Vec<u8>, Failure> {
     check(steps).map_err(|error| Failure::Theirs(error.1))?;
-    let font = std::env::var("FFMPEG_FONT").ok().filter(|path| !path.trim().is_empty() && Path::new(path).is_file());
+    let font = std::env::var("FFMPEG_FONT")
+        .ok()
+        .filter(|path| !path.trim().is_empty() && Path::new(path).is_file());
     if font.is_none() && steps.iter().any(|step| matches!(step, Step::Text { .. })) {
         return Err(Failure::Theirs("text on video is not set up on this server (no font)".into()));
     }
@@ -399,7 +494,11 @@ pub async fn edit_joined(binary: &Path, sources: &[&[u8]], steps: &[Step], outpu
     let _slot = slots().acquire().await.map_err(|error| Failure::Ours(error.to_string()))?;
     let folder = std::env::temp_dir().join(format!("ffmpeg-{}", uuid::Uuid::new_v4()));
     tokio::fs::create_dir_all(&folder).await.map_err(|error| Failure::Ours(error.to_string()))?;
-    let result = tokio::time::timeout(Duration::from_secs(SECONDS), inside(binary, &folder, sources, &kinds, steps, output, font.as_deref(), music)).await;
+    let result = tokio::time::timeout(
+        Duration::from_secs(SECONDS),
+        inside(binary, &folder, sources, &kinds, steps, output, font.as_deref(), music),
+    )
+    .await;
     let _ = tokio::fs::remove_dir_all(&folder).await;
     result.unwrap_or(Err(Failure::Late))
 }
@@ -435,7 +534,14 @@ async fn run(binary: &Path, folder: &Path, args: Vec<String>) -> std::result::Re
     if done.status.success() {
         return Ok(said);
     }
-    let last: String = said.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("it could not use that").chars().take(300).collect();
+    let last: String = said
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("it could not use that")
+        .chars()
+        .take(300)
+        .collect();
     Err((Failure::Theirs(last), said))
 }
 
@@ -448,24 +554,72 @@ async fn normalise(binary: &Path, folder: &Path, i: usize, container: &str) -> s
     let (w, h) = JOIN_SIZE;
     let name = format!("src{i}");
     // With no output, the program lists what the file holds and stops with an error: only the listing is wanted.
-    let listing = match run(binary, folder, list(&["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-f", container, "-i", &name])).await {
+    let listing = match run(
+        binary,
+        folder,
+        list(&["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-f", container, "-i", &name]),
+    )
+    .await
+    {
         Ok(said) | Err((_, said)) => said,
     };
     let sound = listing.contains("Audio:");
     let video = format!("scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p");
     let out = format!("n{i}.mp4");
-    let mut args = list(&["-nostdin", "-threads", "2", "-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-f", container, "-i", &name]);
+    let mut args = list(&[
+        "-nostdin",
+        "-threads",
+        "2",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        container,
+        "-i",
+        &name,
+    ]);
     if sound {
-        args.extend(list(&["-map", "0:v:0", "-map", "0:a:0", "-af", "aresample=44100,aformat=channel_layouts=stereo"]));
+        args.extend(list(&[
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0",
+            "-af",
+            "aresample=44100,aformat=channel_layouts=stereo",
+        ]));
     } else {
-        args.extend(list(&["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-map", "0:v:0", "-map", "1:a:0", "-shortest"]));
+        args.extend(list(&[
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=44100:cl=stereo",
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
+            "-shortest",
+        ]));
     }
-    args.extend(list(&["-vf", &video, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "128k", "-t", "600", &out]));
+    args.extend(list(&[
+        "-vf", &video, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-c:a", "aac", "-b:a", "128k", "-t", "600", &out,
+    ]));
     run(binary, folder, args).await.map(|_| ()).map_err(|(failure, _)| failure)
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn inside(binary: &Path, folder: &Path, sources: &[&[u8]], kinds: &[&str], steps: &[Step], output: Output, font: Option<&str>, music: Option<(Music<'_>, &str)>) -> std::result::Result<Vec<u8>, Failure> {
+async fn inside(
+    binary: &Path,
+    folder: &Path,
+    sources: &[&[u8]],
+    kinds: &[&str],
+    steps: &[Step],
+    output: Output,
+    font: Option<&str>,
+    music: Option<(Music<'_>, &str)>,
+) -> std::result::Result<Vec<u8>, Failure> {
     let ours = |error: std::io::Error| Failure::Ours(error.to_string());
     let mut container = kinds[0];
     if sources.len() == 1 {
@@ -479,16 +633,45 @@ async fn inside(binary: &Path, folder: &Path, sources: &[&[u8]], kinds: &[&str],
         }
         tokio::fs::write(folder.join("list.txt"), listing).await.map_err(ours)?;
         // The pieces were all made the same way, so they are joined without being made again.
-        run(binary, folder, list(&["-nostdin", "-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file", "-f", "concat", "-safe", "1", "-i", "list.txt", "-c", "copy", "-f", "mp4", "input"]))
-            .await
-            .map_err(|(failure, _)| failure)?;
+        run(
+            binary,
+            folder,
+            list(&[
+                "-nostdin",
+                "-y",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-f",
+                "concat",
+                "-safe",
+                "1",
+                "-i",
+                "list.txt",
+                "-c",
+                "copy",
+                "-f",
+                "mp4",
+                "input",
+            ]),
+        )
+        .await
+        .map_err(|(failure, _)| failure)?;
         container = "mov,mp4,m4a,3gp,3g2,mj2";
     }
     let mut plan = filters(steps, font);
     for (file, words) in &plan.words {
         tokio::fs::write(folder.join(file), words).await.map_err(ours)?;
     }
-    let listing = match run(binary, folder, list(&["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-f", container, "-i", "input"])).await {
+    let listing = match run(
+        binary,
+        folder,
+        list(&["-nostdin", "-hide_banner", "-protocol_whitelist", "file", "-f", container, "-i", "input"]),
+    )
+    .await
+    {
         Ok(said) | Err((_, said)) => said,
     };
     let sound = listing.contains("Audio:");
@@ -499,7 +682,9 @@ async fn inside(binary: &Path, folder: &Path, sources: &[&[u8]], kinds: &[&str],
         }
         None => None,
     };
-    run(binary, folder, arguments(&mut plan, container, output, music_args, sound)).await.map_err(|(failure, _)| failure)?;
+    run(binary, folder, arguments(&mut plan, container, output, music_args, sound))
+        .await
+        .map_err(|(failure, _)| failure)?;
     let made = tokio::fs::read(folder.join(format!("output.{}", output.extension()))).await.map_err(ours)?;
     if made.is_empty() {
         return Err(Failure::Theirs("nothing was left after those steps".into()));
@@ -519,7 +704,15 @@ mod tests {
         assert!(check(&[Step::Trim { start: 5.0, end: Some(2.0) }]).is_err());
         assert!(check(&[Step::Speed { factor: 10.0 }]).is_err());
         assert!(check(&[Step::Rotate { degrees: 45 }]).is_err());
-        assert!(check(&[Step::Crop { x: 0.8, y: 0.0, width: 0.5, height: 1.0 }]).is_err());
+        assert!(
+            check(&[Step::Crop {
+                x: 0.8,
+                y: 0.0,
+                width: 0.5,
+                height: 1.0
+            }])
+            .is_err()
+        );
         assert!(check(&[Step::Volume { factor: f64::NAN }]).is_err());
         assert!(check(&vec![Step::Mute; MAX_STEPS + 1]).is_err());
         assert!(check(&[Step::Trim { start: 1.0, end: Some(3.0) }, Step::Resize { width: 640 }]).is_ok());
@@ -534,13 +727,32 @@ mod tests {
 
     #[test]
     fn words_stay_out_of_the_filter() {
-        let text = Step::Text { content: "50%{pwn}':x".into(), x: 0.5, y: 0.9, size: 0.06, color: "#ffcc00".into(), start: Some(1.0), end: None };
+        let text = Step::Text {
+            content: "50%{pwn}':x".into(),
+            x: 0.5,
+            y: 0.9,
+            size: 0.06,
+            color: "#ffcc00".into(),
+            start: Some(1.0),
+            end: None,
+        };
         assert!(check(std::slice::from_ref(&text)).is_ok());
         let plan = filters(&[text], Some("C:\\Windows\\Fonts\\arial.ttf"));
         assert!(!plan.video[0].contains("pwn"));
         assert!(plan.video[0].contains("expansion=none") && plan.video[0].contains("C\\:/Windows/Fonts/arial.ttf"));
         assert_eq!(plan.words[0].1, "50%{pwn}':x");
-        assert!(check(&[Step::Text { content: "a".into(), x: 0.0, y: 0.0, size: 0.5, color: "#fff".into(), start: None, end: None }]).is_err());
+        assert!(
+            check(&[Step::Text {
+                content: "a".into(),
+                x: 0.0,
+                y: 0.0,
+                size: 0.5,
+                color: "#fff".into(),
+                start: None,
+                end: None
+            }])
+            .is_err()
+        );
         assert!(music_kind(b"#EXTM3U").is_none() && music_kind(b"ID3\x04").is_some());
     }
 
@@ -568,14 +780,40 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let made = std::process::Command::new(&binary)
             .current_dir(&folder)
-            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=3:size=320x240:rate=15", "-f", "lavfi", "-i", "sine=duration=3", "-shortest", "-pix_fmt", "yuv420p", "in.mp4"])
+            .args([
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=duration=3:size=320x240:rate=15",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=duration=3",
+                "-shortest",
+                "-pix_fmt",
+                "yuv420p",
+                "in.mp4",
+            ])
             .status()
             .unwrap();
         assert!(made.success());
         let source = std::fs::read(folder.join("in.mp4")).unwrap();
-        let steps = [Step::Trim { start: 0.5, end: Some(2.5) }, Step::Resize { width: 160 }, Step::Fade { direction: Direction::Out, start: 1.0, duration: 1.0 }];
+        let steps = [
+            Step::Trim { start: 0.5, end: Some(2.5) },
+            Step::Resize { width: 160 },
+            Step::Fade {
+                direction: Direction::Out,
+                start: 1.0,
+                duration: 1.0,
+            },
+        ];
         for output in [Output::Mp4, Output::Gif, Output::Mp3, Output::Jpg] {
-            let out = edit(Path::new(&binary), &source, &steps, output).await.unwrap_or_else(|f| panic!("{output:?}: {f:?}"));
+            let out = edit(Path::new(&binary), &source, &steps, output)
+                .await
+                .unwrap_or_else(|f| panic!("{output:?}: {f:?}"));
             assert!(!out.is_empty());
         }
         // A video with no sound edits too.
@@ -584,17 +822,44 @@ mod tests {
         // Two clips, one with sound and one without, joined and then trimmed.
         let quiet = std::process::Command::new(&binary)
             .current_dir(&folder)
-            .args(["-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=duration=2:size=200x200:rate=10", "-pix_fmt", "yuv420p", "q.mp4"])
+            .args([
+                "-y",
+                "-loglevel",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=duration=2:size=200x200:rate=10",
+                "-pix_fmt",
+                "yuv420p",
+                "q.mp4",
+            ])
             .status()
             .unwrap();
         assert!(quiet.success());
         let quiet = std::fs::read(folder.join("q.mp4")).unwrap();
-        let joined = edit_joined(Path::new(&binary), &[&source, &quiet], &[Step::Trim { start: 1.0, end: None }], Output::Mp4, None).await.unwrap();
+        let joined = edit_joined(
+            Path::new(&binary),
+            &[&source, &quiet],
+            &[Step::Trim { start: 1.0, end: None }],
+            Output::Mp4,
+            None,
+        )
+        .await
+        .unwrap();
         assert_eq!(&joined[4..8], b"ftyp");
         assert!(edit_joined(Path::new(&binary), &[&source, b"#EXTM3U\n"], &[], Output::Mp4, None).await.is_err());
         // Words on the picture when a font is named, and music under a video with and without its own sound.
         if std::env::var_os("FFMPEG_FONT").is_some_and(|f| std::path::Path::new(&f).is_file()) {
-            let words = Step::Text { content: "Hello: 100% {x}".into(), x: 0.5, y: 0.9, size: 0.08, color: "#ffffff".into(), start: Some(0.5), end: Some(2.0) };
+            let words = Step::Text {
+                content: "Hello: 100% {x}".into(),
+                x: 0.5,
+                y: 0.9,
+                size: 0.08,
+                color: "#ffffff".into(),
+                start: Some(0.5),
+                end: Some(2.0),
+            };
             let out = edit(Path::new(&binary), &source, &[words], Output::Mp4).await.unwrap();
             assert_eq!(&out[4..8], b"ftyp");
         }

@@ -264,7 +264,8 @@ impl Interpreter {
             id: account,
             role: "user".into(),
             via: tara_auth::Via::Session,
-            key_kind: None, key_id: None,
+            key_kind: None,
+            key_id: None,
             scopes: Vec::new(),
         };
         let response = tara_gateway::chat(self.gateway.clone(), user, body).await?;
@@ -350,7 +351,10 @@ impl Interpreter {
     }
 
     async fn touch(&self, project: Uuid) -> Result<()> {
-        sqlx::query("UPDATE core.interp_project SET updated_at = now() WHERE id = $1").bind(project).execute(&self.db).await?;
+        sqlx::query("UPDATE core.interp_project SET updated_at = now() WHERE id = $1")
+            .bind(project)
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 

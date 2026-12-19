@@ -117,7 +117,12 @@ impl Deployments {
         .await?;
         Ok(rows
             .iter()
-            .map(|r| Project { id: r.get("id"), name: r.get("name"), server_id: r.get("server_id"), created_at: r.get("created") })
+            .map(|r| Project {
+                id: r.get("id"),
+                name: r.get("name"),
+                server_id: r.get("server_id"),
+                created_at: r.get("created"),
+            })
             .collect())
     }
 
@@ -140,7 +145,12 @@ impl Deployments {
             .bind(&name)
             .execute(&self.db)
             .await?;
-        Ok(self.projects(account).await?.into_iter().find(|p| p.id == id).ok_or_else(|| not_found("project"))?)
+        Ok(self
+            .projects(account)
+            .await?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| not_found("project"))?)
     }
 
     async fn project(&self, account: Uuid, id: Uuid) -> Result<(Uuid, String)> {
@@ -163,7 +173,10 @@ impl Deployments {
         if live > 0 {
             return Err(Error(StatusCode::CONFLICT, "Remove the project's apps first".into()));
         }
-        sqlx::query("UPDATE core.deploy_project SET archived_at = now() WHERE id = $1").bind(id).execute(&self.db).await?;
+        sqlx::query("UPDATE core.deploy_project SET archived_at = now() WHERE id = $1")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
         Ok(())
     }
 
@@ -183,7 +196,9 @@ impl Deployments {
 
     async fn address(&self, account: Uuid, server: Uuid) -> Result<String> {
         let server = self.servers.get(account, server).await?;
-        server.public_ip.ok_or_else(|| Error(StatusCode::CONFLICT, "The server has no public address yet".into()))
+        server
+            .public_ip
+            .ok_or_else(|| Error(StatusCode::CONFLICT, "The server has no public address yet".into()))
     }
 
     fn free_host(slug: &str, ip: &str) -> String {
@@ -258,7 +273,10 @@ impl Deployments {
         }
         if let Some(plan) = tara_cloud::CATALOG.plans.iter().find(|p| p.id == server.plan) {
             if plan.ram_gb * 1024 < i64::from(app.min_ram_mb) {
-                return Err(bad(&format!("{} needs about {} MB of memory and this server has less", app.name, app.min_ram_mb)));
+                return Err(bad(&format!(
+                    "{} needs about {} MB of memory and this server has less",
+                    app.name, app.min_ram_mb
+                )));
             }
         }
         let count: i64 = sqlx::query_scalar(
@@ -329,13 +347,14 @@ impl Deployments {
                 Err((why, log)) => ("failed", Some(why), log),
             };
             let log = this.hide(account, &log).await;
-            if let Err(e) = sqlx::query("UPDATE core.deployment SET status = $2, error = $3, log = $4, updated_at = now() WHERE id = $1 AND status = 'deploying'")
-                .bind(id)
-                .bind(status)
-                .bind(error)
-                .bind(log)
-                .execute(&this.db)
-                .await
+            if let Err(e) =
+                sqlx::query("UPDATE core.deployment SET status = $2, error = $3, log = $4, updated_at = now() WHERE id = $1 AND status = 'deploying'")
+                    .bind(id)
+                    .bind(status)
+                    .bind(error)
+                    .bind(log)
+                    .execute(&this.db)
+                    .await
             {
                 tracing::warn!("could not save a deployment's outcome: {e}");
             }
@@ -369,7 +388,12 @@ impl Deployments {
     }
 
     pub async fn env_list(&self, account: Uuid, id: Uuid) -> Result<Vec<Value>> {
-        Ok(self.held(account, id).await?.into_iter().map(|(name, at)| json!({"name": name, "updatedAt": at})).collect())
+        Ok(self
+            .held(account, id)
+            .await?
+            .into_iter()
+            .map(|(name, at)| json!({"name": name, "updatedAt": at}))
+            .collect())
     }
 
     /// Sets one value (sealed in the vault, hidden from Tara). Takes effect at the next deploy.
@@ -378,7 +402,9 @@ impl Deployments {
         rules::env_name(name)?;
         rules::env_value(value)?;
         let note = format!("Setting of the deployment \"{}\"", row.name.chars().take(60).collect::<String>());
-        self.secrets.set(account, &format!("{}{name}", Self::prefix(id)), "other", value, &note, false).await?;
+        self.secrets
+            .set(account, &format!("{}{name}", Self::prefix(id)), "other", value, &note, false)
+            .await?;
         Ok(())
     }
 
@@ -397,7 +423,9 @@ impl Deployments {
         for var in app.vars.iter().filter(|v| v.kind == "generate") {
             if !have.iter().any(|(n, _)| n == var.name) {
                 let note = format!("Made by Tara for {}", app.name);
-                self.secrets.set(account, &format!("{}{}", Self::prefix(id), var.name), "other", &random_secret(), &note, false).await?;
+                self.secrets
+                    .set(account, &format!("{}{}", Self::prefix(id), var.name), "other", &random_secret(), &note, false)
+                    .await?;
             }
         }
         Ok(())
@@ -405,7 +433,12 @@ impl Deployments {
 
     async fn missing(&self, account: Uuid, id: Uuid, app: &catalog::App) -> Result<Vec<String>> {
         let have = self.held(account, id).await?;
-        Ok(app.vars.iter().filter(|v| !v.optional && !have.iter().any(|(n, _)| n == v.name)).map(|v| v.name.to_owned()).collect())
+        Ok(app
+            .vars
+            .iter()
+            .filter(|v| !v.optional && !have.iter().any(|(n, _)| n == v.name))
+            .map(|v| v.name.to_owned())
+            .collect())
     }
 
     async fn env_file(&self, account: Uuid, id: Uuid, host: &str) -> Result<String> {
@@ -427,9 +460,9 @@ impl Deployments {
     async fn open_web_ports(&self, account: Uuid, server: Uuid) -> Result<()> {
         let rules_now = self.servers.firewall(account, server).await?;
         let covers = |port: u64| {
-            rules_now.iter().any(|r| {
-                r["protocol"] == "tcp" && r["fromPort"].as_u64().unwrap_or(0) <= port && r["toPort"].as_u64().unwrap_or(0) >= port
-            })
+            rules_now
+                .iter()
+                .any(|r| r["protocol"] == "tcp" && r["fromPort"].as_u64().unwrap_or(0) <= port && r["toPort"].as_u64().unwrap_or(0) >= port)
         };
         if covers(80) && covers(443) {
             return Ok(());
@@ -441,13 +474,21 @@ impl Deployments {
                     protocol: r["protocol"].as_str()?.to_owned(),
                     from_port: u16::try_from(r["fromPort"].as_u64()?).ok()?,
                     to_port: u16::try_from(r["toPort"].as_u64()?).ok()?,
-                    sources: r["sources"].as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect()).unwrap_or_default(),
+                    sources: r["sources"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|s| s.as_str().map(str::to_owned)).collect())
+                        .unwrap_or_default(),
                 })
             })
             .collect();
         for port in [80u16, 443] {
             if !covers(u64::from(port)) {
-                next.push(PortRule { protocol: "tcp".into(), from_port: port, to_port: port, sources: vec![] });
+                next.push(PortRule {
+                    protocol: "tcp".into(),
+                    from_port: port,
+                    to_port: port,
+                    sources: vec![],
+                });
             }
         }
         self.servers.set_firewall(account, server, &next).await
@@ -455,12 +496,23 @@ impl Deployments {
 
     async fn run_on(&self, account: Uuid, server: Uuid, script: &str, seconds: u64) -> std::result::Result<String, (String, String)> {
         let command = format!("echo {} | base64 -d | sudo bash 2>&1", b64(script));
-        let result = self.servers.exec(account, server, &command, seconds).await.map_err(|e| (e.1.clone(), String::new()))?;
+        let result = self
+            .servers
+            .exec(account, server, &command, seconds)
+            .await
+            .map_err(|e| (e.1.clone(), String::new()))?;
         let out = format!("{}{}", result["stdout"].as_str().unwrap_or(""), result["stderr"].as_str().unwrap_or(""));
         if result["exitCode"].as_i64() == Some(0) {
             Ok(out)
         } else {
-            let last = out.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("The command failed").chars().take(300).collect::<String>();
+            let last = out
+                .lines()
+                .rev()
+                .find(|l| !l.trim().is_empty())
+                .unwrap_or("The command failed")
+                .chars()
+                .take(300)
+                .collect::<String>();
             Err((format!("It failed: {last}"), out))
         }
     }
@@ -533,7 +585,11 @@ docker compose -p {slug} ps
                  rm -f /opt/tara/caddy/sites/{slug}.caddy\n\
                  docker exec tara-caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true\n\
                  {}",
-                if delete_data { format!("rm -rf /opt/tara/apps/{slug}\n") } else { String::new() }
+                if delete_data {
+                    format!("rm -rf /opt/tara/apps/{slug}\n")
+                } else {
+                    String::new()
+                }
             );
             // A server that is gone leaves nothing to clean; the row is removed either way once the person asked.
             let note = match this.run_on(account, row.server_id, &script, 300).await {

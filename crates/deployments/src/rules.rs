@@ -22,7 +22,9 @@ pub fn env_name(name: &str) -> Result<()> {
     let mut chars = name.chars();
     let first = chars.next().is_some_and(|c| c.is_ascii_uppercase());
     if !first || name.len() > 50 || !name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_') {
-        return Err(bad("A variable name is capitals, digits and underscores, starting with a capital, at most 50 characters"));
+        return Err(bad(
+            "A variable name is capitals, digits and underscores, starting with a capital, at most 50 characters",
+        ));
     }
     if RESERVED.contains(&name) {
         return Err(bad("APP_HOST and APP_URL are set by Tara"));
@@ -44,12 +46,14 @@ pub fn domain(input: &str) -> Result<String> {
     let labels: Vec<&str> = host.split('.').collect();
     let good = host.len() <= 253
         && labels.len() >= 2
-        && labels.iter().all(|l| {
-            !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-        })
+        && labels
+            .iter()
+            .all(|l| !l.is_empty() && l.len() <= 63 && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
         && !labels.last().is_some_and(|tld| tld.chars().all(|c| c.is_ascii_digit()));
     if !good {
-        return Err(bad("Give a domain such as app.example.com (letters, digits, dots and hyphens; no address, no wildcard)"));
+        return Err(bad(
+            "Give a domain such as app.example.com (letters, digits, dots and hyphens; no address, no wildcard)",
+        ));
     }
     if host.ends_with(".sslip.io") || host.ends_with(".local") || host.ends_with(".internal") || host.ends_with(".localhost") {
         return Err(bad("Use a domain you own"));

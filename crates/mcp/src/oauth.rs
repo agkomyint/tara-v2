@@ -73,7 +73,14 @@ async fn body_json(response: reqwest::Response) -> Option<Value> {
 
 async fn get_json(url: &str, allow_local: bool) -> Option<Value> {
     let url = safe::parse(url, allow_local).ok()?;
-    let response = client(&url, allow_local).await.ok()?.get(url).header("accept", "application/json").send().await.ok()?;
+    let response = client(&url, allow_local)
+        .await
+        .ok()?
+        .get(url)
+        .header("accept", "application/json")
+        .send()
+        .await
+        .ok()?;
     if !response.status().is_success() {
         return None;
     }
@@ -95,7 +102,11 @@ pub async fn discover(mcp_url: &Url, allow_local: bool) -> Result<Meta> {
         .map(str::to_owned)
         .unwrap_or_else(|| mcp_url.origin().ascii_serialization());
     let issuer = safe::parse(issuer.trim_end_matches('/'), allow_local).map_err(|_| upstream("The server names a sign-in address that is not allowed"))?;
-    let resource = resource_doc.as_ref().and_then(|d| d["resource"].as_str()).unwrap_or(mcp_url.as_str()).to_owned();
+    let resource = resource_doc
+        .as_ref()
+        .and_then(|d| d["resource"].as_str())
+        .unwrap_or(mcp_url.as_str())
+        .to_owned();
     let scope = resource_doc
         .as_ref()
         .and_then(|d| d["scopes_supported"].as_array())
@@ -151,7 +162,10 @@ pub async fn register(endpoint: &str, redirect: &str, allow_local: bool) -> Resu
         Some(id) => Ok((id.to_owned(), body["client_secret"].as_str().map(str::to_owned))),
         None => {
             let why = body["error_description"].as_str().or(body["error"].as_str()).unwrap_or("refused");
-            Err(upstream(format!("That server would not register Tara ({status}): {}", why.chars().take(200).collect::<String>())))
+            Err(upstream(format!(
+                "That server would not register Tara ({status}): {}",
+                why.chars().take(200).collect::<String>()
+            )))
         }
     }
 }
@@ -196,9 +210,15 @@ pub async fn token_call(endpoint: &str, form: &[(&str, &str)], allow_local: bool
     let body = body_json(response).await.unwrap_or(Value::Null);
     let Some(access) = body["access_token"].as_str().filter(|_| status.is_success()) else {
         let why = body["error_description"].as_str().or(body["error"].as_str()).unwrap_or("refused");
-        return Err(upstream(format!("The server refused the sign-in: {}", why.chars().take(200).collect::<String>())));
+        return Err(upstream(format!(
+            "The server refused the sign-in: {}",
+            why.chars().take(200).collect::<String>()
+        )));
     };
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     Ok(Tokens {
         access: access.to_owned(),
         refresh: body["refresh_token"].as_str().map(str::to_owned),
@@ -212,7 +232,10 @@ mod tests {
 
     #[test]
     fn pkce_challenge_matches_the_rfc_example() {
-        assert_eq!(challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assert_eq!(
+            challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
     }
 
     #[test]
@@ -220,7 +243,10 @@ mod tests {
         let u = Url::parse("https://mcp.example.com/v1/mcp").unwrap();
         assert_eq!(
             well_known(&u, "oauth-protected-resource"),
-            ["https://mcp.example.com/.well-known/oauth-protected-resource/v1/mcp", "https://mcp.example.com/.well-known/oauth-protected-resource"]
+            [
+                "https://mcp.example.com/.well-known/oauth-protected-resource/v1/mcp",
+                "https://mcp.example.com/.well-known/oauth-protected-resource"
+            ]
         );
         let root = Url::parse("https://mcp.example.com/").unwrap();
         assert_eq!(well_known(&root, "x").len(), 1);
@@ -228,9 +254,22 @@ mod tests {
 
     #[test]
     fn the_sign_in_address_carries_pkce_and_the_resource() {
-        let meta = Meta { authorize: "https://auth.example.com/authorize".into(), token: "t".into(), registration: None, resource: "https://mcp.example.com/mcp".into(), scope: Some("a b".into()) };
+        let meta = Meta {
+            authorize: "https://auth.example.com/authorize".into(),
+            token: "t".into(),
+            registration: None,
+            resource: "https://mcp.example.com/mcp".into(),
+            scope: Some("a b".into()),
+        };
         let url = authorize_url(&meta, "cid", "https://tara.test/cb", "st", "ver").unwrap();
-        for part in ["response_type=code", "client_id=cid", "state=st", "code_challenge_method=S256", "resource=https%3A%2F%2Fmcp.example.com%2Fmcp", "scope=a+b"] {
+        for part in [
+            "response_type=code",
+            "client_id=cid",
+            "state=st",
+            "code_challenge_method=S256",
+            "resource=https%3A%2F%2Fmcp.example.com%2Fmcp",
+            "scope=a+b",
+        ] {
             assert!(url.contains(part), "{url} lacks {part}");
         }
         assert!(url.contains(&format!("code_challenge={}", challenge("ver"))));

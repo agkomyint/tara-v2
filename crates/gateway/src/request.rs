@@ -62,9 +62,7 @@ fn input_audio(part: &Value) -> Option<&str> {
     }
     let format = part.pointer("/input_audio/format").and_then(Value::as_str)?;
     let data = part.pointer("/input_audio/data").and_then(Value::as_str)?;
-    let ok = matches!(format, "wav" | "mp3")
-        && !data.is_empty()
-        && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
+    let ok = matches!(format, "wav" | "mp3") && !data.is_empty() && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='));
     ok.then_some(data)
 }
 fn content_part_ok(part: &Value) -> bool {

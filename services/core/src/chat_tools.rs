@@ -142,7 +142,8 @@ impl ChatTools {
             id: account,
             role,
             via: Via::Session,
-            key_kind: None, key_id: None,
+            key_kind: None,
+            key_id: None,
             scopes: Vec::new(),
         };
         // A provider that failed lately goes last for a while, so a dead one does not hold up every search.
@@ -194,9 +195,12 @@ impl ChatTools {
                 return result;
             }
             if name == PLACE_PICTURE {
-                let ok = arguments["prompt"].as_str().is_some_and(|prompt| prompt.trim().len() >= 3) && ["x", "y", "width", "height"].iter().all(|key| arguments[*key].is_number());
+                let ok = arguments["prompt"].as_str().is_some_and(|prompt| prompt.trim().len() >= 3)
+                    && ["x", "y", "width", "height"].iter().all(|key| arguments[*key].is_number());
                 let result = if ok {
-                    Ok(serde_json::json!({"note": "The editor is making the picture on the person's credit and will lay it above the photo in that box. It is a picture layer in the editor, not a shape: you cannot see it or move it afterwards; the person can drag, hide or delete it in Layers. It is not saved in the design file."}))
+                    Ok(
+                        serde_json::json!({"note": "The editor is making the picture on the person's credit and will lay it above the photo in that box. It is a picture layer in the editor, not a shape: you cannot see it or move it afterwards; the person can drag, hide or delete it in Layers. It is not saved in the design file."}),
+                    )
                 } else {
                     Err("Give a prompt and x, y, width and height.".to_owned())
                 };
@@ -206,7 +210,9 @@ impl ChatTools {
             if name == EDIT_IMAGE {
                 let tool = arguments["tool"].as_str().unwrap_or("");
                 let result = if EDIT_TOOLS.contains(&tool) {
-                    Ok(serde_json::json!({"tool": tool, "note": "The Images app is open on that tool. The person brings or keeps the picture, paints any area, and presses Apply; it spends their credit only then."}))
+                    Ok(
+                        serde_json::json!({"tool": tool, "note": "The Images app is open on that tool. The person brings or keeps the picture, paints any area, and presses Apply; it spends their credit only then."}),
+                    )
                 } else {
                     Err("tool is not one of the editing tools".to_owned())
                 };
@@ -224,7 +230,12 @@ impl ChatTools {
                 return result;
             }
             if name == LIST_ATTACHMENTS {
-                let result = self.attachments.list(account).await.map(|list| serde_json::json!({"attachments": list})).map_err(|error| error.1);
+                let result = self
+                    .attachments
+                    .list(account)
+                    .await
+                    .map(|list| serde_json::json!({"attachments": list}))
+                    .map_err(|error| error.1);
                 record(name, result.is_ok());
                 return result;
             }
@@ -422,7 +433,17 @@ const EDIT_IMAGE: &str = "edit_image";
 const PLACE_PICTURE: &str = "place_picture";
 const EDIT_PICTURE_FILE: &str = "edit_picture_file";
 const EDIT_VIDEO_FILE: &str = "edit_video_file";
-const EDIT_TOOLS: [&str; 9] = ["prompt", "inpaint", "erase", "replace", "recolor", "sketch", "outpaint", "background", "upscale"];
+const EDIT_TOOLS: [&str; 9] = [
+    "prompt",
+    "inpaint",
+    "erase",
+    "replace",
+    "recolor",
+    "sketch",
+    "outpaint",
+    "background",
+    "upscale",
+];
 
 impl ChatTools {
     /// Opens the Images screen with the description filled in. It spends nothing and saves nothing: the person looks at
@@ -541,11 +562,18 @@ impl ChatTools {
             steps: Vec<tara_design::Step>,
         }
         let input: Input = serde_json::from_value(arguments).map_err(|error| format!("Invalid arguments: {error}"))?;
-        let binary = std::env::var("PENTOOL_BIN").ok().filter(|path| !path.trim().is_empty()).ok_or("Picture tools are not set up on this server.")?;
+        let binary = std::env::var("PENTOOL_BIN")
+            .ok()
+            .filter(|path| !path.trim().is_empty())
+            .ok_or("Picture tools are not set up on this server.")?;
         if input.steps.is_empty() || input.steps.len() > tara_design::MAX_STEPS {
             return Err(format!("Send 1 to {} steps.", tara_design::MAX_STEPS));
         }
-        let source = self.spaces.read_own_file(account, input.space.as_deref(), &input.file, 5 * 1024 * 1024).await.map_err(|error| error.1)?;
+        let source = self
+            .spaces
+            .read_own_file(account, input.space.as_deref(), &input.file, 5 * 1024 * 1024)
+            .await
+            .map_err(|error| error.1)?;
         let kind = if source.starts_with(&[0xFF, 0xD8, 0xFF]) {
             "jpg"
         } else if source.starts_with(&[0x89, b'P', b'N', b'G']) {
@@ -555,14 +583,19 @@ impl ChatTools {
         } else {
             return Err("That file is not a JPEG, PNG or WebP picture.".into());
         };
-        let done = tara_design::edit_photo(std::path::Path::new(&binary), &source, kind, &input.steps).await.map_err(|failure| match failure {
-            tara_design::Failure::Theirs(said) => format!("The picture tool could not do that: {said}"),
-            tara_design::Failure::Late => "That took too long.".to_owned(),
-            tara_design::Failure::Ours(_) => "The picture tool is unavailable right now.".to_owned(),
-        })?;
+        let done = tara_design::edit_photo(std::path::Path::new(&binary), &source, kind, &input.steps)
+            .await
+            .map_err(|failure| match failure {
+                tara_design::Failure::Theirs(said) => format!("The picture tool could not do that: {said}"),
+                tara_design::Failure::Late => "That took too long.".to_owned(),
+                tara_design::Failure::Ours(_) => "The picture tool is unavailable right now.".to_owned(),
+            })?;
         let stem = input.file.rsplit_once('.').map_or(input.file.as_str(), |(stem, _)| stem);
         let name = input.save_as.unwrap_or_else(|| format!("{stem}-edited.png")).replace(['/', '\\'], "-");
-        self.spaces.save_file(account, input.space.as_deref(), &name, &done, once).await.map_err(|error| error.1)
+        self.spaces
+            .save_file(account, input.space.as_deref(), &name, &done, once)
+            .await
+            .map_err(|error| error.1)
     }
 }
 
@@ -697,16 +730,30 @@ impl ChatTools {
             path: Option<String>,
         }
         let input: Input = serde_json::from_value(arguments).map_err(|error| format!("Invalid arguments: {error}"))?;
-        let (file, link) = self.attachments.download_link(account, input.attachment_id, 3600).await.map_err(|error| error.1)?;
+        let (file, link) = self
+            .attachments
+            .download_link(account, input.attachment_id, 3600)
+            .await
+            .map_err(|error| error.1)?;
         let path = match input.path {
             Some(path) if !path.trim().is_empty() => path,
             _ => format!("/home/user/uploads/{}", file.name),
         };
         let Some(link) = link else {
             // Development without a bucket: small files only, through the core.
-            let body = self.attachments.read_small(account, input.attachment_id, 4 * 1024 * 1024).await.map_err(|error| error.1)?;
-            self.sandboxes.run(account, input.sandbox_id, "mkdir -p /home/user/uploads", None, Some(20)).await.map_err(|error| error.1)?;
-            self.sandboxes.write_file(account, input.sandbox_id, &path, body).await.map_err(|error| error.1)?;
+            let body = self
+                .attachments
+                .read_small(account, input.attachment_id, 4 * 1024 * 1024)
+                .await
+                .map_err(|error| error.1)?;
+            self.sandboxes
+                .run(account, input.sandbox_id, "mkdir -p /home/user/uploads", None, Some(20))
+                .await
+                .map_err(|error| error.1)?;
+            self.sandboxes
+                .write_file(account, input.sandbox_id, &path, body)
+                .await
+                .map_err(|error| error.1)?;
             return Ok(serde_json::json!({"done": true, "path": path, "size": file.size, "name": file.name}));
         };
         let quoted = |text: &str| format!("'{}'", text.replace('\'', "'\\''"));
@@ -716,14 +763,26 @@ impl ChatTools {
             p = quoted(&path),
             u = quoted(&link)
         );
-        let output = self.sandboxes.run(account, input.sandbox_id, &command, None, Some(170)).await.map_err(|error| error.1)?;
-        let seen: i64 = output.stdout.lines().rev().find_map(|line| line.strip_prefix("size=")).and_then(|n| n.trim().parse().ok()).unwrap_or(0);
+        let output = self
+            .sandboxes
+            .run(account, input.sandbox_id, &command, None, Some(170))
+            .await
+            .map_err(|error| error.1)?;
+        let seen: i64 = output
+            .stdout
+            .lines()
+            .rev()
+            .find_map(|line| line.strip_prefix("size="))
+            .and_then(|n| n.trim().parse().ok())
+            .unwrap_or(0);
         if seen == file.size {
             return Ok(serde_json::json!({"done": true, "path": path, "size": file.size, "name": file.name}));
         }
         // The link is a secret: it never goes back into the chat, even in an error message.
         let why: String = output.stderr.replace(&link, "[link]").chars().take(300).collect();
-        Ok(serde_json::json!({"done": false, "path": path, "have": seen, "size": file.size, "note": "Not all of it arrived yet. Call again to continue.", "error": why}))
+        Ok(
+            serde_json::json!({"done": false, "path": path, "have": seen, "size": file.size, "note": "Not all of it arrived yet. Call again to continue.", "error": why}),
+        )
     }
 }
 

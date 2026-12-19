@@ -44,7 +44,10 @@ const AT_ONCE: usize = 5;
 const CACHE: Duration = Duration::from_secs(300);
 
 fn off() -> Error {
-    Error(StatusCode::SERVICE_UNAVAILABLE, "Bringing your own MCP server is turned off on this server".into())
+    Error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Bringing your own MCP server is turned off on this server".into(),
+    )
 }
 fn gone() -> Error {
     Error(StatusCode::NOT_FOUND, "No such MCP server".into())
@@ -96,8 +99,20 @@ impl Mcp {
         if !on {
             tracing::warn!("bring-your-own MCP is off: set MCP_CUSTOM=1 and CONNECTORS_KEY to turn it on");
         }
-        let web = var("WEB_ORIGIN").unwrap_or_else(|| "http://localhost:3000".into()).trim_end_matches('/').to_owned();
-        Self { db, auth, key, on, allow_local: truthy("MCP_ALLOW_LOCAL"), web, cache: Arc::default(), busy: Arc::default() }
+        let web = var("WEB_ORIGIN")
+            .unwrap_or_else(|| "http://localhost:3000".into())
+            .trim_end_matches('/')
+            .to_owned();
+        Self {
+            db,
+            auth,
+            key,
+            on,
+            allow_local: truthy("MCP_ALLOW_LOCAL"),
+            web,
+            cache: Arc::default(),
+            busy: Arc::default(),
+        }
     }
 
     pub fn enabled(&self) -> bool {
@@ -174,7 +189,9 @@ impl Mcp {
 
     fn headers_for(&self, auth_kind: &str, secret: Option<&[u8]>) -> Result<OutHeaders> {
         let mut out = OutHeaders::new();
-        let Some(sealed) = secret.filter(|_| auth_kind != "none") else { return Ok(out) };
+        let Some(sealed) = secret.filter(|_| auth_kind != "none") else {
+            return Ok(out);
+        };
         let plain: Value = serde_json::from_str(&self.open(sealed)?).map_err(|_| internal("Bad secret"))?;
         let pairs: Vec<(String, String)> = match auth_kind {
             "bearer" => vec![("authorization".into(), format!("Bearer {}", plain["token"].as_str().unwrap_or_default()))],
@@ -203,9 +220,15 @@ impl Mcp {
         let url = safe::parse(&body.url, self.allow_local)?;
         Transport::parse(body.transport.as_deref().unwrap_or("auto")).ok_or_else(|| bad("Transport is auto, http or sse"))?;
         let (kind, secret, names) = self.secret_from(&body.auth, body.token.as_deref(), body.headers.as_ref())?;
-        let taken: i64 = sqlx::query_scalar("SELECT count(*) FROM core.mcp_server WHERE account_id = $1").bind(account).fetch_one(&self.db).await?;
+        let taken: i64 = sqlx::query_scalar("SELECT count(*) FROM core.mcp_server WHERE account_id = $1")
+            .bind(account)
+            .fetch_one(&self.db)
+            .await?;
         if taken >= MAX_SERVERS {
-            return Err(Error(StatusCode::TOO_MANY_REQUESTS, format!("You can keep {MAX_SERVERS} MCP servers; remove one first")));
+            return Err(Error(
+                StatusCode::TOO_MANY_REQUESTS,
+                format!("You can keep {MAX_SERVERS} MCP servers; remove one first"),
+            ));
         }
         let id = Uuid::new_v4();
         let made = sqlx::query(
@@ -236,7 +259,10 @@ impl Mcp {
             "none" | "" => Ok(("none", None, vec![])),
             "oauth" => Ok(("oauth", None, vec![])),
             "bearer" => {
-                let token = token.map(str::trim).filter(|t| !t.is_empty() && t.len() <= 4000).ok_or_else(|| bad("Paste the token"))?;
+                let token = token
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty() && t.len() <= 4000)
+                    .ok_or_else(|| bad("Paste the token"))?;
                 Ok(("bearer", Some(self.seal(&json!({"token": token}).to_string())?), vec![]))
             }
             "headers" => {
@@ -246,7 +272,17 @@ impl Mcp {
                     if HeaderName::from_bytes(k.as_bytes()).is_err() || HeaderValue::from_str(v).is_err() || v.len() > 4000 {
                         return Err(bad("A header is not valid"));
                     }
-                    if ["host", "content-length", "content-type", "accept", "mcp-session-id", "transfer-encoding", "connection"].contains(&name.as_str()) {
+                    if [
+                        "host",
+                        "content-length",
+                        "content-type",
+                        "accept",
+                        "mcp-session-id",
+                        "transfer-encoding",
+                        "connection",
+                    ]
+                    .contains(&name.as_str())
+                    {
                         return Err(bad("That header is set by Tara and cannot be replaced"));
                     }
                 }
@@ -263,15 +299,31 @@ impl Mcp {
         }
         let current = self.row(account, Some(id), None).await?;
         if let Some(on) = patch.enabled {
-            sqlx::query("UPDATE core.mcp_server SET enabled = $3, updated_at = now() WHERE id = $1 AND account_id = $2").bind(id).bind(account).bind(on).execute(&self.db).await?;
+            sqlx::query("UPDATE core.mcp_server SET enabled = $3, updated_at = now() WHERE id = $1 AND account_id = $2")
+                .bind(id)
+                .bind(account)
+                .bind(on)
+                .execute(&self.db)
+                .await?;
         }
         if let Some(trust) = patch.trust_read_only {
-            sqlx::query("UPDATE core.mcp_server SET trust_read_only = $3, updated_at = now() WHERE id = $1 AND account_id = $2").bind(id).bind(account).bind(trust).execute(&self.db).await?;
+            sqlx::query("UPDATE core.mcp_server SET trust_read_only = $3, updated_at = now() WHERE id = $1 AND account_id = $2")
+                .bind(id)
+                .bind(account)
+                .bind(trust)
+                .execute(&self.db)
+                .await?;
         }
         if let Some(auth) = patch.auth.as_deref() {
             let (kind, secret, names) = self.secret_from(auth, patch.token.as_deref(), patch.headers.as_ref())?;
             sqlx::query("UPDATE core.mcp_server SET auth_kind = $3, secret = $4, header_names = $5, updated_at = now() WHERE id = $1 AND account_id = $2")
-                .bind(id).bind(account).bind(kind).bind(&secret).bind(&names).execute(&self.db).await?;
+                .bind(id)
+                .bind(account)
+                .bind(kind)
+                .bind(&secret)
+                .bind(&names)
+                .execute(&self.db)
+                .await?;
         }
         if patch.name.is_some() || patch.url.is_some() || patch.transport.is_some() {
             let name = patch.name.as_deref().map(str::trim).unwrap_or(&current.name);
@@ -282,10 +334,20 @@ impl Mcp {
                 Some(u) => safe::parse(u, self.allow_local)?.to_string(),
                 None => current.url.clone(),
             };
-            let transport = patch.transport.as_deref().unwrap_or(match current.transport { Transport::Auto => "auto", Transport::Http => "http", Transport::Sse => "sse" });
+            let transport = patch.transport.as_deref().unwrap_or(match current.transport {
+                Transport::Auto => "auto",
+                Transport::Http => "http",
+                Transport::Sse => "sse",
+            });
             Transport::parse(transport).ok_or_else(|| bad("Transport is auto, http or sse"))?;
             sqlx::query("UPDATE core.mcp_server SET name = $3, url = $4, transport = $5, updated_at = now() WHERE id = $1 AND account_id = $2")
-                .bind(id).bind(account).bind(name).bind(&url).bind(transport).execute(&self.db).await
+                .bind(id)
+                .bind(account)
+                .bind(name)
+                .bind(&url)
+                .bind(transport)
+                .execute(&self.db)
+                .await
                 .map_err(|_| Error(StatusCode::CONFLICT, "You already have a server with that name".into()))?;
         }
         self.cache.lock().map_err(|_| internal("busy"))?.remove(&id);
@@ -293,7 +355,11 @@ impl Mcp {
     }
 
     pub async fn remove(&self, account: Uuid, id: Uuid) -> Result<()> {
-        let done = sqlx::query("DELETE FROM core.mcp_server WHERE id = $1 AND account_id = $2").bind(id).bind(account).execute(&self.db).await?;
+        let done = sqlx::query("DELETE FROM core.mcp_server WHERE id = $1 AND account_id = $2")
+            .bind(id)
+            .bind(account)
+            .execute(&self.db)
+            .await?;
         if done.rows_affected() == 0 {
             return Err(gone());
         }
@@ -305,15 +371,22 @@ impl Mcp {
 
     async fn connect(&self, r: &Row_) -> Result<Remote> {
         let url = safe::parse(&r.url, self.allow_local)?;
-        let headers = if r.auth_kind == "oauth" { self.oauth_headers(r).await? } else { self.headers_for(&r.auth_kind, r.secret.as_deref())? };
-        Remote::open(url, headers, r.transport, self.allow_local).await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))
+        let headers = if r.auth_kind == "oauth" {
+            self.oauth_headers(r).await?
+        } else {
+            self.headers_for(&r.auth_kind, r.secret.as_deref())?
+        };
+        Remote::open(url, headers, r.transport, self.allow_local)
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))
     }
 
     // ---------- OAuth sign-in ----------
 
     async fn oauth_headers(&self, r: &Row_) -> Result<OutHeaders> {
         let mut out = OutHeaders::new();
-        let mut value = HeaderValue::from_str(&format!("Bearer {}", self.oauth_token(r).await?)).map_err(|_| bad("The saved token is not valid; sign in again"))?;
+        let mut value =
+            HeaderValue::from_str(&format!("Bearer {}", self.oauth_token(r).await?)).map_err(|_| bad("The saved token is not valid; sign in again"))?;
         value.set_sensitive(true);
         out.insert(HeaderName::from_static("authorization"), value);
         Ok(out)
@@ -321,22 +394,37 @@ impl Mcp {
 
     /// The access token, renewed with the refresh token when it is about to run out.
     async fn oauth_token(&self, r: &Row_) -> Result<String> {
-        let again = || Error(StatusCode::UNAUTHORIZED, format!("{} needs you to sign in again (Connectors app, MCP servers)", r.name));
+        let again = || {
+            Error(
+                StatusCode::UNAUTHORIZED,
+                format!("{} needs you to sign in again (Connectors app, MCP servers)", r.name),
+            )
+        };
         let sealed = r.secret.as_deref().ok_or_else(again)?;
         let mut saved: Value = serde_json::from_str(&self.open(sealed)?).map_err(|_| internal("Bad secret"))?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
         let expires = saved["expiresAt"].as_i64().unwrap_or(0);
         let access = saved["access"].as_str().unwrap_or_default().to_owned();
         if expires == 0 || expires > now + 60 {
             return Ok(access);
         }
-        let Some(refresh) = saved["refresh"].as_str().map(str::to_owned) else { return Err(again()) };
+        let Some(refresh) = saved["refresh"].as_str().map(str::to_owned) else {
+            return Err(again());
+        };
         let (client_id, token, resource) = (
             saved["clientId"].as_str().unwrap_or_default().to_owned(),
             saved["token"].as_str().unwrap_or_default().to_owned(),
             saved["resource"].as_str().unwrap_or_default().to_owned(),
         );
-        let mut form = vec![("grant_type", "refresh_token"), ("refresh_token", refresh.as_str()), ("client_id", client_id.as_str()), ("resource", resource.as_str())];
+        let mut form = vec![
+            ("grant_type", "refresh_token"),
+            ("refresh_token", refresh.as_str()),
+            ("client_id", client_id.as_str()),
+            ("resource", resource.as_str()),
+        ];
         let secret = saved["clientSecret"].as_str().map(str::to_owned);
         if let Some(secret) = secret.as_deref() {
             form.push(("client_secret", secret));
@@ -347,7 +435,11 @@ impl Mcp {
         saved["expiresAt"] = json!(tokens.expires_at);
         let sealed = self.seal(&saved.to_string())?;
         sqlx::query("UPDATE core.mcp_server SET secret = $3, updated_at = now() WHERE id = $1 AND account_id = $2 AND auth_kind = 'oauth'")
-            .bind(r.id).bind(r.account).bind(&sealed).execute(&self.db).await?;
+            .bind(r.id)
+            .bind(r.account)
+            .bind(&sealed)
+            .execute(&self.db)
+            .await?;
         Ok(tokens.access)
     }
 
@@ -360,15 +452,26 @@ impl Mcp {
         if r.auth_kind != "oauth" {
             return Err(bad("This server is not set to sign in with OAuth"));
         }
-        let return_to = if return_to.starts_with('/') && !return_to.starts_with("//") { return_to } else { "/" };
+        let return_to = if return_to.starts_with('/') && !return_to.starts_with("//") {
+            return_to
+        } else {
+            "/"
+        };
         let url = safe::parse(&r.url, self.allow_local)?;
         let meta = oauth::discover(&url, self.allow_local).await?;
         let redirect = format!("{}/v1/mcp-servers/callback", self.web);
-        let endpoint = meta.registration.as_deref().ok_or_else(|| Error(StatusCode::BAD_GATEWAY, "That server does not let new apps register, so Tara cannot sign in to it with OAuth".into()))?;
+        let endpoint = meta.registration.as_deref().ok_or_else(|| {
+            Error(
+                StatusCode::BAD_GATEWAY,
+                "That server does not let new apps register, so Tara cannot sign in to it with OAuth".into(),
+            )
+        })?;
         let (client_id, client_secret) = oauth::register(endpoint, &redirect, self.allow_local).await?;
         let (state, verifier) = (oauth::random(), oauth::random());
         let link = oauth::authorize_url(&meta, &client_id, &redirect, &state, &verifier)?;
-        sqlx::query("DELETE FROM core.mcp_oauth_flow WHERE created_at < now() - interval '10 minutes'").execute(&self.db).await?;
+        sqlx::query("DELETE FROM core.mcp_oauth_flow WHERE created_at < now() - interval '10 minutes'")
+            .execute(&self.db)
+            .await?;
         let sealed_secret = client_secret.as_deref().map(|s| self.seal(s)).transpose()?;
         sqlx::query(
             "INSERT INTO core.mcp_oauth_flow (state, account_id, server_id, verifier, client_id, client_secret, token_endpoint, resource, redirect_uri, return_to)
@@ -392,23 +495,39 @@ impl Mcp {
         .await?
         .ok_or_else(|| bad("This sign-in has expired. Start again."))?;
         let (account, server): (Uuid, Uuid) = (row.get("account_id"), row.get("server_id"));
-        let (verifier, client_id, token, resource, redirect): (String, String, String, String, String) =
-            (row.get("verifier"), row.get("client_id"), row.get("token_endpoint"), row.get("resource"), row.get("redirect_uri"));
+        let (verifier, client_id, token, resource, redirect): (String, String, String, String, String) = (
+            row.get("verifier"),
+            row.get("client_id"),
+            row.get("token_endpoint"),
+            row.get("resource"),
+            row.get("redirect_uri"),
+        );
         let secret = row.get::<Option<Vec<u8>>, _>("client_secret").map(|s| self.open(&s)).transpose()?;
         let mut form = vec![
-            ("grant_type", "authorization_code"), ("code", code), ("redirect_uri", redirect.as_str()),
-            ("client_id", client_id.as_str()), ("code_verifier", verifier.as_str()), ("resource", resource.as_str()),
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", redirect.as_str()),
+            ("client_id", client_id.as_str()),
+            ("code_verifier", verifier.as_str()),
+            ("resource", resource.as_str()),
         ];
         if let Some(secret) = secret.as_deref() {
             form.push(("client_secret", secret));
         }
         let tokens = oauth::token_call(&token, &form, self.allow_local).await?;
-        let sealed = self.seal(&json!({
-            "access": tokens.access, "refresh": tokens.refresh, "expiresAt": tokens.expires_at,
-            "clientId": client_id, "clientSecret": secret, "token": token, "resource": resource,
-        }).to_string())?;
+        let sealed = self.seal(
+            &json!({
+                "access": tokens.access, "refresh": tokens.refresh, "expiresAt": tokens.expires_at,
+                "clientId": client_id, "clientSecret": secret, "token": token, "resource": resource,
+            })
+            .to_string(),
+        )?;
         let done = sqlx::query("UPDATE core.mcp_server SET secret = $3, updated_at = now() WHERE id = $1 AND account_id = $2 AND auth_kind = 'oauth'")
-            .bind(server).bind(account).bind(&sealed).execute(&self.db).await?;
+            .bind(server)
+            .bind(account)
+            .bind(&sealed)
+            .execute(&self.db)
+            .await?;
         if done.rows_affected() == 0 {
             return Err(gone());
         }
@@ -420,7 +539,10 @@ impl Mcp {
     /// Forgets the saved tokens; the server stays and can be signed in to again.
     pub async fn oauth_sign_out(&self, account: Uuid, id: Uuid) -> Result<()> {
         let done = sqlx::query("UPDATE core.mcp_server SET secret = NULL, updated_at = now() WHERE id = $1 AND account_id = $2 AND auth_kind = 'oauth'")
-            .bind(id).bind(account).execute(&self.db).await?;
+            .bind(id)
+            .bind(account)
+            .execute(&self.db)
+            .await?;
         if done.rows_affected() == 0 {
             return Err(gone());
         }
@@ -434,17 +556,33 @@ impl Mcp {
             return Err(off());
         }
         let r = self.row(account, Some(id), None).await?;
-        let tools = self.connect(&r).await?.tools().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
+        let tools = self
+            .connect(&r)
+            .await?
+            .tools()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
         self.cache.lock().map_err(|_| internal("busy"))?.insert(id, (Instant::now(), tools.clone()));
         Ok(json!({"tools": tools.iter().map(summary).collect::<Vec<_>>()}))
     }
 
     async fn tools_of(&self, r: &Row_) -> Result<Vec<Value>> {
-        if let Some((at, tools)) = self.cache.lock().map_err(|_| internal("busy"))?.get(&r.id).filter(|(at, _)| at.elapsed() < CACHE) {
+        if let Some((at, tools)) = self
+            .cache
+            .lock()
+            .map_err(|_| internal("busy"))?
+            .get(&r.id)
+            .filter(|(at, _)| at.elapsed() < CACHE)
+        {
             let _ = at;
             return Ok(tools.clone());
         }
-        let tools = self.connect(r).await?.tools().await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
+        let tools = self
+            .connect(r)
+            .await?
+            .tools()
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
         self.cache.lock().map_err(|_| internal("busy"))?.insert(r.id, (Instant::now(), tools.clone()));
         Ok(tools)
     }
@@ -491,11 +629,16 @@ impl Mcp {
         let server = args["server"].as_str().ok_or_else(|| bad("Name the server"))?;
         let r = self.row(account, None, Some(server)).await?;
         if !r.enabled {
-            return Err(Error(StatusCode::CONFLICT, format!("{} is switched off; the person can turn it on in the Connectors app", r.name)));
+            return Err(Error(
+                StatusCode::CONFLICT,
+                format!("{} is switched off; the person can turn it on in the Connectors app", r.name),
+            ));
         }
         if name == "mcp_tools" {
             let tools = self.tools_of(&r).await?;
-            return Ok(json!({"server": r.name, "tools": tools.iter().map(|t| json!({"name": t["name"], "description": cut(t["description"].as_str().unwrap_or(""), 600), "inputSchema": t["inputSchema"]})).collect::<Vec<_>>()}));
+            return Ok(
+                json!({"server": r.name, "tools": tools.iter().map(|t| json!({"name": t["name"], "description": cut(t["description"].as_str().unwrap_or(""), 600), "inputSchema": t["inputSchema"]})).collect::<Vec<_>>()}),
+            );
         }
         let tool = args["tool"].as_str().ok_or_else(|| bad("Name the tool"))?;
         if name == "mcp_read" {
@@ -507,7 +650,10 @@ impl Mcp {
         }
         let _slot = Slot::take(&self.busy, r.id)?;
         let session = self.connect(&r).await?;
-        let out = session.call(tool, args.get("arguments").cloned().unwrap_or(json!({}))).await.map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
+        let out = session
+            .call(tool, args.get("arguments").cloned().unwrap_or(json!({})))
+            .await
+            .map_err(|e| Error(StatusCode::BAD_GATEWAY, format!("{}: {e}", r.name)))?;
         tracing::info!(%account, server = %r.id, "mcp tool called");
         Ok(out)
     }
@@ -532,7 +678,10 @@ impl<'a> Slot<'a> {
         let mut map = busy.lock().map_err(|_| internal("busy"))?;
         let n = map.entry(id).or_default();
         if *n >= AT_ONCE {
-            return Err(Error(StatusCode::TOO_MANY_REQUESTS, "That server already has its calls running; try again in a moment".into()));
+            return Err(Error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "That server already has its calls running; try again in a moment".into(),
+            ));
         }
         *n += 1;
         Ok(Self { busy, id })
@@ -647,7 +796,9 @@ async fn callback(State(m): State<Mcp>, axum::extract::Query(back): axum::extrac
         let server = server.map(|s| format!("&mcp_server={s}")).unwrap_or_default();
         Redirect::to(&format!("{}{path}{sep}mcp={outcome}{server}", m.web)).into_response()
     };
-    let (Some(code), Some(state)) = (back.code, back.state) else { return to("/", "refused", None) };
+    let (Some(code), Some(state)) = (back.code, back.state) else {
+        return to("/", "refused", None);
+    };
     match m.oauth_finish(&state, &code).await {
         Ok((server, return_to)) => to(&return_to, "ok", Some(server)),
         Err(error) => {

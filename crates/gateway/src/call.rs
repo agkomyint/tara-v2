@@ -265,8 +265,14 @@ impl Meter {
                 return Ok(replies);
             }
             if !fault {
-                let said = failure.as_ref().and_then(|f| f.detail.as_deref()).map(|d| format!(" The provider said: {d}")).unwrap_or_default();
-                return Err(bad(&format!("The provider rejected the request. Check the model and parameters.{said} You were not charged.")));
+                let said = failure
+                    .as_ref()
+                    .and_then(|f| f.detail.as_deref())
+                    .map(|d| format!(" The provider said: {d}"))
+                    .unwrap_or_default();
+                return Err(bad(&format!(
+                    "The provider rejected the request. Check the model and parameters.{said} You were not charged."
+                )));
             }
         }
         if self.record.attempts == 0 {

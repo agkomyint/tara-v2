@@ -350,8 +350,9 @@ async fn only_a_signed_in_person_reaches_a_projects_variables() {
         ("PUT", format!("/v1/code/{id}/env")),
         ("DELETE", format!("/v1/code/{id}/env/API_KEY")),
     ] {
-        assert_eq!(call(&app, None, method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        let body = (method == "PUT").then(|| json!({"name": "API_KEY", "value": "x"}));
+        assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED);
     }
 }
 
@@ -372,8 +373,9 @@ async fn only_a_signed_in_person_reaches_a_deployments_secrets() {
         ("PUT", format!("/v1/deployments/{id}/env")),
         ("DELETE", format!("/v1/deployments/{id}/env/API_KEY")),
     ] {
-        assert_eq!(call(&app, None, method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
-        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        let body = (method == "PUT").then(|| json!({"name": "API_KEY", "value": "x"}));
+        assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED);
     }
 }
 
@@ -511,7 +513,13 @@ async fn only_a_signed_in_person_watches_a_design_or_uses_the_picture_routes() {
         Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
     );
     let routing = tara_gateway::parse_routing(r#"{"routes":[]}"#).unwrap();
-    let gateway = Arc::new(tara_gateway::Gateway::new(db.clone(), auth.clone(), reqwest::Client::new(), routing, Default::default()));
+    let gateway = Arc::new(tara_gateway::Gateway::new(
+        db.clone(),
+        auth.clone(),
+        reqwest::Client::new(),
+        routing,
+        Default::default(),
+    ));
     let spaces = Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses");
     let app = tara_core::image_routes::router(auth, gateway, spaces, db);
     for (method, path, body) in [
@@ -541,7 +549,11 @@ async fn only_a_signed_in_person_uses_the_attachment_routes() {
         ("PUT", format!("/v1/attachments/{id}/data"), None),
     ] {
         assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED, "{path}");
-        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(
+            call(&app, Some("not-a-token"), method, &path, &[], body).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
     }
 }
 
@@ -557,14 +569,22 @@ async fn only_a_signed_in_person_uses_the_mcp_server_routes() {
     let id = Uuid::nil();
     for (method, path, body) in [
         ("GET", "/v1/mcp-servers".to_owned(), None),
-        ("POST", "/v1/mcp-servers".to_owned(), Some(json!({"name": "x", "url": "https://mcp.example.com/mcp"}))),
+        (
+            "POST",
+            "/v1/mcp-servers".to_owned(),
+            Some(json!({"name": "x", "url": "https://mcp.example.com/mcp"})),
+        ),
         ("PATCH", format!("/v1/mcp-servers/{id}"), Some(json!({"enabled": false}))),
         ("DELETE", format!("/v1/mcp-servers/{id}"), None),
         ("POST", format!("/v1/mcp-servers/{id}/test"), None),
-        ("POST", format!("/v1/mcp-servers/{id}/connect"), None),
+        ("POST", format!("/v1/mcp-servers/{id}/connect"), Some(json!({}))),
         ("DELETE", format!("/v1/mcp-servers/{id}/connect"), None),
     ] {
         assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED, "{path}");
-        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(
+            call(&app, Some("not-a-token"), method, &path, &[], body).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
     }
 }

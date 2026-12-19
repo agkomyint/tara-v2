@@ -70,7 +70,19 @@ const APPS: &[Manifest] = &[
         app: "deployments",
         name: "Deployments",
         description: "One-click open-source apps on your own server, with domains and secrets",
-        keywords: &["deploy", "one click", "docker", "domain", "self-host", "cpanel", "wordpress", "n8n", "ghost", "install", "app store"],
+        keywords: &[
+            "deploy",
+            "one click",
+            "docker",
+            "domain",
+            "self-host",
+            "cpanel",
+            "wordpress",
+            "n8n",
+            "ghost",
+            "install",
+            "app store",
+        ],
     },
     Manifest {
         app: "people",
@@ -265,7 +277,9 @@ const APPS: &[Manifest] = &[
         app: "video",
         name: "Video",
         description: "Trim, join, caption and add music to videos kept in your Spaces",
-        keywords: &["video", "movie", "clip", "trim", "cut", "join", "subtitle", "caption", "music", "ffmpeg", "gif", "mp4"],
+        keywords: &[
+            "video", "movie", "clip", "trim", "cut", "join", "subtitle", "caption", "music", "ffmpeg", "gif", "mp4",
+        ],
     },
     Manifest {
         app: "design",
@@ -552,7 +566,11 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         // Tara drew in a design: the Images app opens on it and follows it live.
         "create_design" | "edit_design" | "undo_design" => {
             let name = arguments["name"].as_str().filter(|name| tara_design::name_ok(name).is_ok())?;
-            return Some(Show { app: "images", id: format!("design:{name}"), action: None });
+            return Some(Show {
+                app: "images",
+                id: format!("design:{name}"),
+                action: None,
+            });
         }
         "draw_image" => {
             return Some(Show {
@@ -567,14 +585,24 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
             let prompt = arguments["prompt"].as_str()?.chars().take(300).collect::<String>();
             return Some(Show {
                 app: "images",
-                id: format!("place:{},{},{},{}:{prompt}", number("x")?, number("y")?, number("width")?.clamp(16, 4096), number("height")?.clamp(16, 4096)),
+                id: format!(
+                    "place:{},{},{},{}:{prompt}",
+                    number("x")?,
+                    number("y")?,
+                    number("width")?.clamp(16, 4096),
+                    number("height")?.clamp(16, 4096)
+                ),
                 action: None,
             });
         }
         "edit_image" => {
             let tool = arguments["tool"].as_str()?;
             let text = arguments["find"].as_str().or(arguments["prompt"].as_str()).unwrap_or("");
-            return Some(Show { app: "images", id: format!("edit:{tool}:{}", text.chars().take(240).collect::<String>()), action: None });
+            return Some(Show {
+                app: "images",
+                id: format!("edit:{tool}:{}", text.chars().take(240).collect::<String>()),
+                action: None,
+            });
         }
         "ask_for_secret" => {
             return Some(Show {
@@ -590,7 +618,12 @@ pub fn show(tool: &str, arguments: &Value, result: &Value) -> Option<Show> {
         "feature_project" => ("projects", result["projectId"].as_str()),
         "write_note" => ("notes", result["noteId"].as_str()),
         "interpreter_create_project" => ("interpreter", result["projectId"].as_str()),
-        "interpreter_translate_text" | "interpreter_change_project" | "interpreter_correct_piece" | "interpreter_remove_piece" | "interpreter_undo_piece" | "interpreter_name_project" => ("interpreter", result["projectId"].as_str()),
+        "interpreter_translate_text"
+        | "interpreter_change_project"
+        | "interpreter_correct_piece"
+        | "interpreter_remove_piece"
+        | "interpreter_undo_piece"
+        | "interpreter_name_project" => ("interpreter", result["projectId"].as_str()),
         "argus_create_project" | "argus_change_project" => ("argus", result["projectId"].as_str()),
         "argus_review_alert" => ("argus", result["projectId"].as_str()),
         // A hosted app: its artifact opens in Swarm (`/inswarmgen/p/<slug>`).

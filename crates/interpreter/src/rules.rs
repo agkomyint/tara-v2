@@ -44,7 +44,12 @@ pub fn is_placeholder(title: &str) -> bool {
 /// The model's one-line title, cleaned: no quotes or full stop, one line, at most 60 characters.
 pub fn tidy_title(answer: &str) -> Option<String> {
     let line = answer.lines().map(str::trim).find(|l| !l.is_empty())?;
-    let line: String = line.trim_matches(|c: char| c == '"' || c == '\'' || c == '*' || c == '.' || c == '#' || c.is_whitespace()).chars().filter(|c| !c.is_control()).take(60).collect();
+    let line: String = line
+        .trim_matches(|c: char| c == '"' || c == '\'' || c == '*' || c == '.' || c == '#' || c.is_whitespace())
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(60)
+        .collect();
     let line = line.trim().to_string();
     if line.is_empty() { None } else { Some(line) }
 }

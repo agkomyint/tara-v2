@@ -446,7 +446,8 @@ impl Auth {
             id: user,
             role,
             via: Via::Session,
-            key_kind: None, key_id: None,
+            key_kind: None,
+            key_id: None,
             scopes: Vec::new(),
         })
     }

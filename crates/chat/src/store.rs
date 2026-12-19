@@ -228,12 +228,18 @@ fn forget_editor_snapshot(message: &mut Value) {
         return;
     }
     let Some(parts) = message["content"].as_array_mut() else { return };
-    let Some(first) = parts.first().and_then(|part| part["text"].as_str()) else { return };
+    let Some(first) = parts.first().and_then(|part| part["text"].as_str()) else {
+        return;
+    };
     if !first.starts_with(EDITOR_NOTE) {
         return;
     }
     let words = first.split_once("]\n\n").map_or("", |(_, rest)| rest).to_string();
-    let mut kept: Vec<Value> = parts.iter().filter(|part| part["type"] != "image_url" && part["type"] != "text").cloned().collect();
+    let mut kept: Vec<Value> = parts
+        .iter()
+        .filter(|part| part["type"] != "image_url" && part["type"] != "text")
+        .cloned()
+        .collect();
     kept.insert(0, json!({"type": "text", "text": words}));
     *parts = kept;
 }

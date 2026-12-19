@@ -7,7 +7,6 @@ mod photo;
 mod run;
 mod tools;
 
-
 use std::sync::Arc;
 use std::time::Duration;
 

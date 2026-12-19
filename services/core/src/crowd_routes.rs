@@ -121,12 +121,20 @@ async fn crowd(State(crowd): State<Crowd>, headers: HeaderMap, Path(id): Path<Uu
     let raw: Vec<(String, String, bool)> = match json_lines {
         Some(all) => all
             .iter()
-            .filter_map(|l| Some((l["name"].as_str()?.to_string(), l["text"].as_str()?.to_string(), l["ask"].as_bool().unwrap_or(false))))
+            .filter_map(|l| {
+                Some((
+                    l["name"].as_str()?.to_string(),
+                    l["text"].as_str()?.to_string(),
+                    l["ask"].as_bool().unwrap_or(false),
+                ))
+            })
             .collect(),
         None => text
             .lines()
             .filter_map(|l| {
-                let l = l.trim().trim_start_matches(|c: char| matches!(c, '-' | '*' | '•' | ' ') || c.is_ascii_digit() || c == '.');
+                let l = l
+                    .trim()
+                    .trim_start_matches(|c: char| matches!(c, '-' | '*' | '•' | ' ') || c.is_ascii_digit() || c == '.');
                 let (n, t) = l.split_once(':')?;
                 let n = n.trim().trim_matches('*').to_string();
                 (n.chars().count() <= 20 && !n.contains(' ')).then(|| (n, t.trim().to_string(), t.contains('?')))
@@ -144,7 +152,10 @@ async fn crowd(State(crowd): State<Crowd>, headers: HeaderMap, Path(id): Path<Uu
         .collect();
     if out.is_empty() {
         tracing::warn!(chars = text.len(), "AI viewers: the model's answer had no usable lines");
-        return Err(Error(StatusCode::BAD_GATEWAY, "The AI viewers had nothing to say this time; they will try again".into()));
+        return Err(Error(
+            StatusCode::BAD_GATEWAY,
+            "The AI viewers had nothing to say this time; they will try again".into(),
+        ));
     }
     Ok(Json(json!({ "lines": out })))
 }

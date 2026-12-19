@@ -27,6 +27,7 @@ export function CodeSideChat({ projectId, name }: { projectId: string; name: str
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     try { setChatId(window.localStorage.getItem(chatKey(projectId))); setModel(window.localStorage.getItem(modelKey) ?? ""); } catch { /* private mode */ }
     void listModels().then((list) => setModels(list)).catch(() => {});
   }, [projectId]);

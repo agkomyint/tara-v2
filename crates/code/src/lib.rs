@@ -31,7 +31,18 @@ const ARCHIVE: &str = "/tmp/tara-project.tar.gz";
 pub const HOMES: [&str; 3] = ["snapshot", "github", "pause"];
 pub const PROJECTS_PER_DAY: i64 = 50;
 /// What a snapshot leaves out: dependencies and build output, which the project can make again.
-const SKIP: [&str; 10] = ["node_modules", ".next", "dist", "build", "target", ".venv", "__pycache__", ".turbo", ".cache", ".env"];
+const SKIP: [&str; 10] = [
+    "node_modules",
+    ".next",
+    "dist",
+    "build",
+    "target",
+    ".venv",
+    "__pycache__",
+    ".turbo",
+    ".cache",
+    ".env",
+];
 
 #[derive(Clone)]
 pub struct Code {
@@ -307,7 +318,13 @@ impl Code {
         let ok = (1..=48).contains(&name.len())
             && name.starts_with(|c: char| c.is_ascii_uppercase())
             && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
-        if ok { Ok(()) } else { Err(bad("A variable's name is 1 to 48 capital letters, digits and _, starting with a letter, like DATABASE_URL")) }
+        if ok {
+            Ok(())
+        } else {
+            Err(bad(
+                "A variable's name is 1 to 48 capital letters, digits and _, starting with a letter, like DATABASE_URL",
+            ))
+        }
     }
 
     /// The names of a project's variables and when each last changed. Never the values.
@@ -331,7 +348,10 @@ impl Code {
             return Err(bad("A value is one line of text"));
         }
         let held = format!("{}{name}", Self::env_prefix(id));
-        let note = format!("Environment variable of the code project \"{}\"", project.name.chars().take(60).collect::<String>());
+        let note = format!(
+            "Environment variable of the code project \"{}\"",
+            project.name.chars().take(60).collect::<String>()
+        );
         self.secrets.set(account, &held, "other", value, &note, false).await?;
         if let (Some(sandbox), "running") = (project.sandbox_id, project.state.as_str()) {
             self.write_env(account, id, sandbox).await?;
@@ -369,7 +389,9 @@ impl Code {
             self.sandboxes.run(account, sandbox, &format!("rm -f {FOLDER}/.env"), None, Some(20)).await.ok();
             return Ok(());
         }
-        self.sandboxes.write_file(account, sandbox, &format!("{FOLDER}/.env"), Bytes::from(body)).await?;
+        self.sandboxes
+            .write_file(account, sandbox, &format!("{FOLDER}/.env"), Bytes::from(body))
+            .await?;
         let command = format!(
             "chmod 600 {FOLDER}/.env; if [ -d {FOLDER}/.git ]; then mkdir -p {FOLDER}/.git/info && (grep -qx '.env' {FOLDER}/.git/info/exclude 2>/dev/null || echo '.env' >> {FOLDER}/.git/info/exclude); fi"
         );

@@ -47,7 +47,9 @@ pub fn parse(raw: &str, allow_local: bool) -> Result<Url> {
     }
     let host = url.host_str().ok_or_else(|| bad("That address has no name in it"))?.to_ascii_lowercase();
     let named = !host.starts_with('[') && host.parse::<IpAddr>().is_err() && host.contains('.');
-    let private = [".local", ".internal", ".localhost", ".lan", ".home", ".corp"].iter().any(|end| host.ends_with(end));
+    let private = [".local", ".internal", ".localhost", ".lan", ".home", ".corp"]
+        .iter()
+        .any(|end| host.ends_with(end));
     if !named || private {
         return Err(bad("Use a public name for the server, not an IP address or an internal name"));
     }
@@ -100,7 +102,16 @@ mod tests {
 
     #[test]
     fn private_addresses_are_not_public() {
-        for ip in ["10.0.0.1", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.0.1", "::1", "fd00::1", "fe80::1"] {
+        for ip in [
+            "10.0.0.1",
+            "192.168.1.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "100.64.0.1",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+        ] {
             assert!(!public(ip.parse().unwrap()), "{ip}");
         }
         assert!(public("8.8.8.8".parse().unwrap()));

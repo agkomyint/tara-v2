@@ -16,15 +16,39 @@ const SECONDS: u64 = 20;
 #[derive(Deserialize, Clone, Debug)]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Step {
-    Crop { x: f64, y: f64, width: f64, height: f64 },
-    Rotate { degrees: u32 },
-    Brightness { brightness: i32, contrast: i32 },
-    Hue { hue: i32, saturation: i32 },
-    Blur { radius: f64 },
-    Sharpen { radius: f64, amount: f64 },
+    Crop {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+    Rotate {
+        degrees: u32,
+    },
+    Brightness {
+        brightness: i32,
+        contrast: i32,
+    },
+    Hue {
+        hue: i32,
+        saturation: i32,
+    },
+    Blur {
+        radius: f64,
+    },
+    Sharpen {
+        radius: f64,
+        amount: f64,
+    },
     Grayscale,
     /// Words drawn on the picture; `x` and `y` are pixels of the finished picture.
-    Text { content: String, x: f64, y: f64, size: f64, color: String },
+    Text {
+        content: String,
+        x: f64,
+        y: f64,
+        size: f64,
+        color: String,
+    },
 }
 
 fn within(value: f64, low: f64, high: f64, what: &str) -> Result<()> {
@@ -118,7 +142,21 @@ async fn inside(binary: &Path, folder: &Path, source: &[u8], kind: &str, steps: 
     step_out(
         binary,
         folder,
-        &args(&["image", "add", "probe.pen", "photo", "--file", &file, "--layer", "layer-1", "--width", "100", "--height", "100", "--embed"]),
+        &args(&[
+            "image",
+            "add",
+            "probe.pen",
+            "photo",
+            "--file",
+            &file,
+            "--layer",
+            "layer-1",
+            "--width",
+            "100",
+            "--height",
+            "100",
+            "--embed",
+        ]),
     )
     .await?;
     let info = step_out(binary, folder, &args(&["image", "info", "probe.pen", "photo"])).await?;
@@ -133,7 +171,23 @@ async fn inside(binary: &Path, folder: &Path, source: &[u8], kind: &str, steps: 
     step_out(
         binary,
         folder,
-        &args(&["image", "add", "design.pen", "photo", "--file", &file, "--layer", "layer-1", "--width", &out_w, "--height", &out_h, "--fit", "fill", "--embed"]),
+        &args(&[
+            "image",
+            "add",
+            "design.pen",
+            "photo",
+            "--file",
+            &file,
+            "--layer",
+            "layer-1",
+            "--width",
+            &out_w,
+            "--height",
+            &out_h,
+            "--fit",
+            "fill",
+            "--embed",
+        ]),
     )
     .await?;
     for (n, step) in steps.iter().enumerate() {
@@ -144,23 +198,78 @@ async fn inside(binary: &Path, folder: &Path, source: &[u8], kind: &str, steps: 
                 v.extend([x, y, width, height].map(|n| n.to_string()));
                 v
             }
-            Step::Rotate { degrees } => args(&["image", "op", "add", "design.pen", "photo", "rotate", "--op-id", &id, "--degrees", &degrees.to_string()]),
+            Step::Rotate { degrees } => args(&[
+                "image",
+                "op",
+                "add",
+                "design.pen",
+                "photo",
+                "rotate",
+                "--op-id",
+                &id,
+                "--degrees",
+                &degrees.to_string(),
+            ]),
             Step::Brightness { brightness, contrast } => args(&[
-                "image", "op", "add", "design.pen", "photo", "brightness-contrast", "--op-id", &id,
-                &format!("--brightness={brightness}"), &format!("--contrast={contrast}"),
+                "image",
+                "op",
+                "add",
+                "design.pen",
+                "photo",
+                "brightness-contrast",
+                "--op-id",
+                &id,
+                &format!("--brightness={brightness}"),
+                &format!("--contrast={contrast}"),
             ]),
             Step::Hue { hue, saturation } => args(&[
-                "image", "op", "add", "design.pen", "photo", "hue-saturation", "--op-id", &id,
-                &format!("--hue={hue}"), &format!("--saturation={saturation}"),
+                "image",
+                "op",
+                "add",
+                "design.pen",
+                "photo",
+                "hue-saturation",
+                "--op-id",
+                &id,
+                &format!("--hue={hue}"),
+                &format!("--saturation={saturation}"),
             ]),
-            Step::Blur { radius } => args(&["image", "op", "add", "design.pen", "photo", "blur", "--op-id", &id, &format!("--radius={radius}")]),
+            Step::Blur { radius } => args(&[
+                "image",
+                "op",
+                "add",
+                "design.pen",
+                "photo",
+                "blur",
+                "--op-id",
+                &id,
+                &format!("--radius={radius}"),
+            ]),
             Step::Sharpen { radius, amount } => args(&[
-                "image", "op", "add", "design.pen", "photo", "sharpen", "--op-id", &id, &format!("--radius={radius}"), &format!("--amount={amount}"),
+                "image",
+                "op",
+                "add",
+                "design.pen",
+                "photo",
+                "sharpen",
+                "--op-id",
+                &id,
+                &format!("--radius={radius}"),
+                &format!("--amount={amount}"),
             ]),
             Step::Grayscale => args(&["image", "op", "add", "design.pen", "photo", "grayscale", "--op-id", &id]),
             Step::Text { content, x, y, size, color } => args(&[
-                "text", "design.pen", "put", &id, "--layer", "layer-1", &format!("--content={content}"), &format!("--x={x}"), &format!("--y={y}"),
-                &format!("--size={size}"), &format!("--fill={color}"),
+                "text",
+                "design.pen",
+                "put",
+                &id,
+                "--layer",
+                "layer-1",
+                &format!("--content={content}"),
+                &format!("--x={x}"),
+                &format!("--y={y}"),
+                &format!("--size={size}"),
+                &format!("--fill={color}"),
             ]),
         };
         step_out(binary, folder, &list).await?;
@@ -175,7 +284,15 @@ mod tests {
 
     #[test]
     fn sizes_follow_the_steps() {
-        let steps = [Step::Crop { x: 0.0, y: 0.0, width: 0.5, height: 1.0 }, Step::Rotate { degrees: 90 }];
+        let steps = [
+            Step::Crop {
+                x: 0.0,
+                y: 0.0,
+                width: 0.5,
+                height: 1.0,
+            },
+            Step::Rotate { degrees: 90 },
+        ];
         assert_eq!(check(&steps, 400, 300).unwrap(), (300, 200));
     }
 
@@ -183,9 +300,34 @@ mod tests {
     fn bad_steps_are_refused() {
         assert!(check(&[], 10, 10).is_err());
         assert!(check(&[Step::Rotate { degrees: 45 }], 10, 10).is_err());
-        assert!(check(&[Step::Crop { x: 0.8, y: 0.0, width: 0.5, height: 1.0 }], 10, 10).is_err());
+        assert!(
+            check(
+                &[Step::Crop {
+                    x: 0.8,
+                    y: 0.0,
+                    width: 0.5,
+                    height: 1.0
+                }],
+                10,
+                10
+            )
+            .is_err()
+        );
         assert!(check(&[Step::Blur { radius: 500.0 }], 10, 10).is_err());
-        assert!(check(&[Step::Text { content: "a\nb".into(), x: 0.0, y: 0.0, size: 20.0, color: "#fff".into() }], 10, 10).is_err());
+        assert!(
+            check(
+                &[Step::Text {
+                    content: "a\nb".into(),
+                    x: 0.0,
+                    y: 0.0,
+                    size: 20.0,
+                    color: "#fff".into()
+                }],
+                10,
+                10
+            )
+            .is_err()
+        );
         assert!(check(&[Step::Rotate { degrees: 0 }], 5000, 10).is_err());
     }
 
@@ -196,15 +338,34 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("pt-test-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&folder).unwrap();
         let run = |args: &[&str]| {
-            assert!(std::process::Command::new(&binary).current_dir(&folder).args(args).output().unwrap().status.success());
+            assert!(
+                std::process::Command::new(&binary)
+                    .current_dir(&folder)
+                    .args(args)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            );
         };
         run(&["new", "s.pen", "--width", "64", "--height", "48"]);
         run(&["export", "s.pen", "s.png"]);
         let source = std::fs::read(folder.join("s.png")).unwrap();
         let steps = [
-            Step::Crop { x: 0.0, y: 0.0, width: 0.5, height: 0.5 },
+            Step::Crop {
+                x: 0.0,
+                y: 0.0,
+                width: 0.5,
+                height: 0.5,
+            },
             Step::Brightness { brightness: 10, contrast: 5 },
-            Step::Text { content: "Hi".into(), x: 2.0, y: 2.0, size: 10.0, color: "#ff0000".into() },
+            Step::Text {
+                content: "Hi".into(),
+                x: 2.0,
+                y: 2.0,
+                size: 10.0,
+                color: "#ff0000".into(),
+            },
         ];
         let a = edit(std::path::Path::new(&binary), &source, "png", &steps).await.unwrap();
         let b = edit(std::path::Path::new(&binary), &source, "png", &steps).await.unwrap();

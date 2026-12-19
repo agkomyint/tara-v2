@@ -120,6 +120,7 @@ ${said.text}` : said.text));
   const editorLive = usePanelStore((state) => !!state.designLive);
   // The person may leave the editor's view out of the next messages; it comes back when a design is opened again.
   const [skipEditor, setSkipEditor] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (!editorLive) setSkipEditor(false); }, [editorLive]);
   const setAttached = usePanelStore((state) => state.setAttached);
   // Before the first paint, so another session's apps are not shown even for a moment.

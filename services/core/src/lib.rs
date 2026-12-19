@@ -7,16 +7,16 @@ pub mod account;
 pub mod apps;
 pub mod chat_tools;
 pub mod code_env_routes;
+pub mod crowd_routes;
 pub mod deployment_routes;
+pub mod image_routes;
 pub mod mcp;
 pub mod meet;
 pub mod observe;
 pub mod public_audit;
 pub mod public_crafts;
 pub mod public_reviews;
-pub mod image_routes;
 pub mod stream_routes;
-pub mod crowd_routes;
 pub mod tools;
 pub mod video_app;
 
@@ -112,7 +112,12 @@ pub fn full_router(
             .merge(interpreter)
             .merge(live)
             .merge(crowd)
-            .merge(image_routes::router(account.auth.clone(), gateway.clone(), services.spaces.clone(), account.db.clone()))
+            .merge(image_routes::router(
+                account.auth.clone(),
+                gateway.clone(),
+                services.spaces.clone(),
+                account.db.clone(),
+            ))
             .merge(agents)
             .merge(code_env)
             .merge(deployment_env)
@@ -125,7 +130,9 @@ pub fn full_router(
             .merge(tara_sandboxes::router(sandboxes))
             .merge(tara_spaces::router(services.spaces))
             .merge(attachments)
-            .merge(tara_mcp::router(tara_mcp::Mcp::new(account.db.clone(), account.auth.clone(), |name| std::env::var(name).ok())))
+            .merge(tara_mcp::router(tara_mcp::Mcp::new(account.db.clone(), account.auth.clone(), |name| {
+                std::env::var(name).ok()
+            })))
             .merge(tara_realtime::router(account.auth.clone(), services.live))
             .merge(tara_orbit::router(orbit))
             .merge(account::router(account))

@@ -10,16 +10,19 @@ use axum::{
     body::{Body, to_bytes},
     extract::{DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, sse::{Event, KeepAlive, Sse}},
+    response::{
+        IntoResponse,
+        sse::{Event, KeepAlive, Sse},
+    },
     routing::{get, post},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use std::sync::Arc;
 use tara_auth::Auth;
 use tara_db::{Error, Result, bad};
 use tara_gateway::Gateway;
-use sqlx::PgPool;
 use tara_spaces::Spaces;
 use uuid::Uuid;
 
@@ -134,7 +137,14 @@ async fn make(State(images): State<Images>, headers: HeaderMap, Json(input): Jso
         return Err(bad("aspectRatio is not one of the offered shapes"));
     }
     let (format, data) = run(&images, user, json!({"model": MODEL, "prompt": prompt, "aspect_ratio": aspect})).await?;
-    let record = Record { account, prompt, model: MODEL, aspect: &aspect, tool: None, source: None };
+    let record = Record {
+        account,
+        prompt,
+        model: MODEL,
+        aspect: &aspect,
+        tool: None,
+        source: None,
+    };
     audit(&images, &record, &format, &data).await;
     Ok(Json(json!({"model": MODEL, "format": format, "picture": data})))
 }
@@ -146,7 +156,10 @@ async fn run(images: &Images, user: tara_auth::User, body: Value) -> Result<(Str
         .await
         .map_err(|_| Error(StatusCode::BAD_GATEWAY, "The picture could not be read".into()))?;
     let reply: Value = serde_json::from_slice(&bytes).map_err(|_| Error(StatusCode::BAD_GATEWAY, "The picture could not be read".into()))?;
-    let data = reply.pointer("/data/0/b64_json").and_then(Value::as_str).ok_or_else(|| Error(StatusCode::BAD_GATEWAY, "No picture came back".into()))?;
+    let data = reply
+        .pointer("/data/0/b64_json")
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error(StatusCode::BAD_GATEWAY, "No picture came back".into()))?;
     Ok((reply["output_format"].as_str().unwrap_or("png").to_owned(), data.to_owned()))
 }
 
@@ -172,7 +185,9 @@ const MAX_SOURCE: usize = 5 * 1024 * 1024;
 
 fn decoded(text: &str, what: &str) -> Result<Vec<u8>> {
     use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD.decode(text.trim()).map_err(|_| bad(&format!("{what} is not base64")))?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text.trim())
+        .map_err(|_| bad(&format!("{what} is not base64")))?;
     if bytes.len() > MAX_SOURCE {
         return Err(bad(&format!("{what} is at most 5 MB")));
     }
@@ -209,20 +224,40 @@ fn plan(edit: &Edit) -> Result<(&'static str, Value, String)> {
         }
         "inpaint" => {
             let prompt = text(&edit.prompt, "The change", 3, 2000)?;
-            ("stable-image-inpaint", json!({"image": image, "mask": mask()?, "prompt": prompt, "output_format": "png"}), prompt)
+            (
+                "stable-image-inpaint",
+                json!({"image": image, "mask": mask()?, "prompt": prompt, "output_format": "png"}),
+                prompt,
+            )
         }
-        "erase" => ("stable-image-erase-object", json!({"image": image, "mask": mask()?, "output_format": "png"}), "erase the painted area".into()),
+        "erase" => (
+            "stable-image-erase-object",
+            json!({"image": image, "mask": mask()?, "output_format": "png"}),
+            "erase the painted area".into(),
+        ),
         "replace" => {
             let find = text(&edit.find, "What to replace", 1, 200)?;
             let prompt = text(&edit.prompt, "What to put there", 3, 2000)?;
-            ("stable-image-search-replace", json!({"image": image, "prompt": prompt, "search_prompt": find, "output_format": "png"}), format!("replace {find}: {prompt}"))
+            (
+                "stable-image-search-replace",
+                json!({"image": image, "prompt": prompt, "search_prompt": find, "output_format": "png"}),
+                format!("replace {find}: {prompt}"),
+            )
         }
         "recolor" => {
             let find = text(&edit.find, "What to recolor", 1, 200)?;
             let prompt = text(&edit.prompt, "The new colour", 3, 2000)?;
-            ("stable-image-search-recolor", json!({"image": image, "prompt": prompt, "select_prompt": find, "output_format": "png"}), format!("recolor {find}: {prompt}"))
+            (
+                "stable-image-search-recolor",
+                json!({"image": image, "prompt": prompt, "select_prompt": find, "output_format": "png"}),
+                format!("recolor {find}: {prompt}"),
+            )
         }
-        "background" => ("stable-image-remove-background", json!({"image": image, "output_format": "png"}), "remove the background".into()),
+        "background" => (
+            "stable-image-remove-background",
+            json!({"image": image, "output_format": "png"}),
+            "remove the background".into(),
+        ),
         "upscale" => ("stable-image-fast-upscale", json!({"image": image, "output_format": "png"}), "upscale".into()),
         "outpaint" => {
             let (left, right, up, down) = (side(edit.left), side(edit.right), side(edit.up), side(edit.down));
@@ -234,11 +269,19 @@ fn plan(edit: &Edit) -> Result<(&'static str, Value, String)> {
             if !prompt.is_empty() {
                 body["prompt"] = json!(prompt.chars().take(2000).collect::<String>());
             }
-            ("stable-image-outpaint", body, format!("extend left {left} right {right} up {up} down {down} {prompt}"))
+            (
+                "stable-image-outpaint",
+                body,
+                format!("extend left {left} right {right} up {up} down {down} {prompt}"),
+            )
         }
         "sketch" => {
             let prompt = text(&edit.prompt, "The description", 3, 2000)?;
-            ("stable-image-control-sketch", json!({"image": image, "prompt": prompt, "output_format": "png"}), prompt)
+            (
+                "stable-image-control-sketch",
+                json!({"image": image, "prompt": prompt, "output_format": "png"}),
+                prompt,
+            )
         }
         _ => return Err(bad("tool is not one of the editing tools")),
     })
@@ -256,7 +299,14 @@ async fn edit(State(images): State<Images>, headers: HeaderMap, Json(input): Jso
     let (model, mut body, described) = plan(&input)?;
     body["model"] = json!(model);
     let (format, data) = run(&images, user, body).await?;
-    let record = Record { account, prompt: &described, model, aspect: "-", tool: Some(&input.tool), source: Some(&source) };
+    let record = Record {
+        account,
+        prompt: &described,
+        model,
+        aspect: "-",
+        tool: Some(&input.tool),
+        source: Some(&source),
+    };
     audit(&images, &record, &format, &data).await;
     Ok(Json(json!({"model": model, "tool": input.tool, "format": format, "picture": data})))
 }
@@ -289,18 +339,30 @@ async fn pen(State(images): State<Images>, headers: HeaderMap, Json(input): Json
     if input.steps.is_empty() || input.steps.len() > tara_design::MAX_STEPS {
         return Err(bad(&format!("Send 1 to {} steps", tara_design::MAX_STEPS)));
     }
-    let _slot = images.slots.try_acquire().map_err(|_| Error(StatusCode::TOO_MANY_REQUESTS, "Picture tools are busy. Try again in a moment.".into()))?;
-    let done = tara_design::edit_photo(&binary, &source, kind, &input.steps).await.map_err(|failure| match failure {
-        tara_design::Failure::Theirs(said) => bad(&format!("The picture tool could not do that: {said}")),
-        tara_design::Failure::Late => Error(StatusCode::GATEWAY_TIMEOUT, "That took too long".into()),
-        tara_design::Failure::Ours(error) => {
-            tracing::error!(%error, "picture tool failed");
-            Error(StatusCode::BAD_GATEWAY, "The picture tool is unavailable right now".into())
-        }
-    })?;
+    let _slot = images
+        .slots
+        .try_acquire()
+        .map_err(|_| Error(StatusCode::TOO_MANY_REQUESTS, "Picture tools are busy. Try again in a moment.".into()))?;
+    let done = tara_design::edit_photo(&binary, &source, kind, &input.steps)
+        .await
+        .map_err(|failure| match failure {
+            tara_design::Failure::Theirs(said) => bad(&format!("The picture tool could not do that: {said}")),
+            tara_design::Failure::Late => Error(StatusCode::GATEWAY_TIMEOUT, "That took too long".into()),
+            tara_design::Failure::Ours(error) => {
+                tracing::error!(%error, "picture tool failed");
+                Error(StatusCode::BAD_GATEWAY, "The picture tool is unavailable right now".into())
+            }
+        })?;
     use base64::Engine;
     let data = base64::engine::general_purpose::STANDARD.encode(&done);
-    let record = Record { account: user.id, prompt: "pen", model: "pentool", aspect: "-", tool: Some("pen"), source: Some(&source) };
+    let record = Record {
+        account: user.id,
+        prompt: "pen",
+        model: "pentool",
+        aspect: "-",
+        tool: Some("pen"),
+        source: Some(&source),
+    };
     audit(&images, &record, "png", &data).await;
     Ok(Json(json!({"model": "pentool", "tool": "pen", "format": "png", "picture": data})))
 }
@@ -324,10 +386,16 @@ fn sha_hex(bytes: &[u8]) -> String {
 /// here is logged for staff and does not take it away.
 async fn audit(images: &Images, record: &Record<'_>, format: &str, data: &str) {
     use base64::Engine;
-    let Ok(picture) = base64::engine::general_purpose::STANDARD.decode(data) else { return };
+    let Ok(picture) = base64::engine::general_purpose::STANDARD.decode(data) else {
+        return;
+    };
     let id = Uuid::new_v4();
     let account = record.account;
-    let ext = if format.chars().all(|c| c.is_ascii_alphanumeric()) && !format.is_empty() { format } else { "png" };
+    let ext = if format.chars().all(|c| c.is_ascii_alphanumeric()) && !format.is_empty() {
+        format
+    } else {
+        "png"
+    };
     let key = format!("image-audit/{account}/{id}.{ext}");
     let mut stored = images.spaces.keep_record(&key, picture.clone().into()).await.is_ok();
     let (mut source_key, mut source_sha) = (None, None);

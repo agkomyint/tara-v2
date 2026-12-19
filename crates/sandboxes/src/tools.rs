@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tara_db::Error;
 use uuid::Uuid;
 
-use crate::{MAX_AI_CAP, MAX_COMMAND_SECONDS, MIN_AI_CAP, MAX_SECONDS, MIN_SECONDS, Sandbox, Sandboxes, Source};
+use crate::{MAX_AI_CAP, MAX_COMMAND_SECONDS, MAX_SECONDS, MIN_AI_CAP, MIN_SECONDS, Sandbox, Sandboxes, Source};
 
 /// How much of a command's output, from its end, a model is given.
 const OUTPUT_CHARS: usize = 12_000;

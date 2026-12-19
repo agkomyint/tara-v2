@@ -78,7 +78,12 @@ impl Attachments {
                 format!("You can send {} files a day and keep {} GB at once", rules::PER_DAY, rules::HELD_BYTES >> 30),
             ));
         };
-        Ok(Attachment { id: row.get("id"), name, size, content_type })
+        Ok(Attachment {
+            id: row.get("id"),
+            name,
+            size,
+            content_type,
+        })
     }
 
     async fn find(&self, account: Uuid, id: Uuid, ready: bool) -> Result<Attachment> {
@@ -92,7 +97,12 @@ impl Attachments {
         .fetch_optional(&self.db)
         .await?
         .ok_or_else(missing)?;
-        Ok(Attachment { id: row.get("id"), name: row.get("name"), size: row.get("size"), content_type: row.get("content_type") })
+        Ok(Attachment {
+            id: row.get("id"),
+            name: row.get("name"),
+            size: row.get("size"),
+            content_type: row.get("content_type"),
+        })
     }
 
     /// Where the browser sends the bytes: a signed bucket link, or (development, no bucket) this core's own route.
@@ -106,7 +116,11 @@ impl Attachments {
         if self.storage.size(&key(account, id)).await? != Some(found.size as u64) {
             return Err(Error(StatusCode::CONFLICT, "The file did not arrive whole. Send it again.".into()));
         }
-        sqlx::query("UPDATE core.attachment SET state = 'ready' WHERE id = $1 AND account_id = $2").bind(id).bind(account).execute(&self.db).await?;
+        sqlx::query("UPDATE core.attachment SET state = 'ready' WHERE id = $1 AND account_id = $2")
+            .bind(id)
+            .bind(account)
+            .execute(&self.db)
+            .await?;
         Ok(found)
     }
 
@@ -121,7 +135,12 @@ impl Attachments {
         .await?;
         Ok(rows
             .into_iter()
-            .map(|row| Attachment { id: row.get("id"), name: row.get("name"), size: row.get("size"), content_type: row.get("content_type") })
+            .map(|row| Attachment {
+                id: row.get("id"),
+                name: row.get("name"),
+                size: row.get("size"),
+                content_type: row.get("content_type"),
+            })
             .collect())
     }
 
@@ -136,7 +155,10 @@ impl Attachments {
     pub async fn read_small(&self, account: Uuid, id: Uuid, most: usize) -> Result<bytes::Bytes> {
         let found = self.find(account, id, true).await?;
         if found.size as usize > most {
-            return Err(Error(StatusCode::PAYLOAD_TOO_LARGE, format!("Without the file bucket only files up to {} MB can be copied", most >> 20)));
+            return Err(Error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!("Without the file bucket only files up to {} MB can be copied", most >> 20),
+            ));
         }
         self.storage.get(&key(account, id)).await
     }

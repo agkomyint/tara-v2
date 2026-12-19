@@ -264,7 +264,8 @@ impl Code {
             }
             "switch_code_branch" => {
                 let input: Switch = parse(arguments)?;
-                self.switch_branch(account, input.project_id, &input.branch, input.create, input.discard).await?
+                self.switch_branch(account, input.project_id, &input.branch, input.create, input.discard)
+                    .await?
             }
             "open_code_pull_request" => {
                 let input: Pr = parse(arguments)?;

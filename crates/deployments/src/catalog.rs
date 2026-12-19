@@ -24,7 +24,12 @@ pub struct App {
 }
 
 const fn secret(name: &'static str, label: &'static str) -> Var {
-    Var { name, label, kind: "generate", optional: false }
+    Var {
+        name,
+        label,
+        kind: "generate",
+        optional: false,
+    }
 }
 
 pub fn find(id: &str) -> Option<&'static App> {

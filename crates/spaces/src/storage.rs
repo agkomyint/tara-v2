@@ -140,7 +140,11 @@ impl R2 {
         if !response.status().is_success() {
             return Err(failed(response.status().as_str()));
         }
-        Ok(response.headers().get("content-length").and_then(|value| value.to_str().ok()).and_then(|value| value.parse().ok()))
+        Ok(response
+            .headers()
+            .get("content-length")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse().ok()))
     }
 
     fn presign(&self, method: &str, key: &str, seconds: u64) -> String {

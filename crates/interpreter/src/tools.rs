@@ -97,7 +97,8 @@ impl Interpreter {
             }
             "interpreter_correct_piece" => {
                 let input: Correct = parse(arguments)?;
-                self.correct_piece(account, input.piece_id, input.transcript.as_deref(), input.translation.as_deref()).await?
+                self.correct_piece(account, input.piece_id, input.transcript.as_deref(), input.translation.as_deref())
+                    .await?
             }
             "interpreter_remove_piece" => {
                 let input: PieceId = parse(arguments)?;

@@ -12,7 +12,8 @@ use crate::{Code, Project, branch};
 /// Files whose name says they are not text; the repository may hold them though the project's own files never do, so
 /// a commit must not take them for deleted.
 const BINARY: [&str; 24] = [
-    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "pdf", "zip", "gz", "tar", "woff", "woff2", "ttf", "otf", "eot", "mp3", "mp4", "mov", "wasm", "exe", "so", "dll", "jar",
+    "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "pdf", "zip", "gz", "tar", "woff", "woff2", "ttf", "otf", "eot", "mp3", "mp4", "mov", "wasm", "exe",
+    "so", "dll", "jar",
 ];
 
 #[derive(Default)]
@@ -44,8 +45,7 @@ fn github(project: &Project) -> Result<(&str, &str)> {
 }
 
 fn skipped(path: &str) -> bool {
-    path.split('/').any(|part| tara_files::SKIP.contains(&part))
-        || path.rsplit_once('.').is_some_and(|(_, ext)| BINARY.contains(&ext.to_lowercase().as_str()))
+    path.split('/').any(|part| tara_files::SKIP.contains(&part)) || path.rsplit_once('.').is_some_and(|(_, ext)| BINARY.contains(&ext.to_lowercase().as_str()))
 }
 
 impl Code {
@@ -54,12 +54,18 @@ impl Code {
         let (repo, branch) = github(project)?;
         let local = self.files.all(account, project.id).await?;
         let tree = self.connectors.github_tree(account, repo, branch).await?;
-        let mut diff = Diff { on_github: tree.is_some(), ..Diff::default() };
+        let mut diff = Diff {
+            on_github: tree.is_some(),
+            ..Diff::default()
+        };
         if local.is_empty() {
             diff.empty = true;
             return Ok(diff);
         }
-        let remote: HashMap<&str, (&str, u64)> = tree.as_ref().map(|t| t.files.iter().map(|(path, sha, size)| (path.as_str(), (sha.as_str(), *size))).collect()).unwrap_or_default();
+        let remote: HashMap<&str, (&str, u64)> = tree
+            .as_ref()
+            .map(|t| t.files.iter().map(|(path, sha, size)| (path.as_str(), (sha.as_str(), *size))).collect())
+            .unwrap_or_default();
         for file in &local {
             match remote.get(file.path.as_str()) {
                 None => diff.added.push(file.path.clone()),
@@ -70,7 +76,11 @@ impl Code {
         }
         // A file only the repository has is deleted only if the project could have held it, and never when the
         // repository is bigger than the project can take (then most of it was never loaded).
-        let candidates: Vec<&str> = remote.iter().filter(|(path, (_, size))| !skipped(path) && *size as usize <= tara_files::MAX_FILE).map(|(path, _)| *path).collect();
+        let candidates: Vec<&str> = remote
+            .iter()
+            .filter(|(path, (_, size))| !skipped(path) && *size as usize <= tara_files::MAX_FILE)
+            .map(|(path, _)| *path)
+            .collect();
         if candidates.len() as i64 <= tara_files::MAX_FILES {
             let have: std::collections::HashSet<&str> = local.iter().map(|f| f.path.as_str()).collect();
             diff.deleted = candidates.into_iter().filter(|path| !have.contains(path)).map(String::from).collect();
@@ -118,7 +128,10 @@ impl Code {
         if diff.count() == 0 {
             return Err(bad("Nothing to commit: the project matches its branch on GitHub"));
         }
-        let made = self.connectors.github_commit(account, repo, current, message, &diff.upserts, &diff.deleted).await?;
+        let made = self
+            .connectors
+            .github_commit(account, repo, current, message, &diff.upserts, &diff.deleted)
+            .await?;
         sqlx::query("UPDATE core.code_project SET saved_at = now(), updated_at = now() WHERE id = $1 AND account_id = $2")
             .bind(id)
             .bind(account)
@@ -140,7 +153,10 @@ impl Code {
         if create {
             let from = match self.connectors.github_tree(account, repo, current).await? {
                 Some(_) => current.to_string(),
-                None => self.connectors.github_branches(account, repo).await?["default"].as_str().unwrap_or("main").to_string(),
+                None => self.connectors.github_branches(account, repo).await?["default"]
+                    .as_str()
+                    .unwrap_or("main")
+                    .to_string(),
             };
             self.connectors.github_create_branch(account, repo, &name, &from).await?;
         } else {
@@ -149,7 +165,10 @@ impl Code {
             }
             let diff = self.diff(account, &project).await?;
             if diff.count() > 0 && !discard {
-                return Err(bad(&format!("{} files have changes you have not committed. Commit them, or switch and discard them", diff.count())));
+                return Err(bad(&format!(
+                    "{} files have changes you have not committed. Commit them, or switch and discard them",
+                    diff.count()
+                )));
             }
         }
         sqlx::query("UPDATE core.code_project SET branch = $3, updated_at = now() WHERE id = $1 AND account_id = $2")
@@ -180,7 +199,11 @@ impl Code {
         if diff.count() > 0 {
             return Err(bad(&format!("{} files have changes you have not committed. Commit them first", diff.count())));
         }
-        let title = title.map(str::trim).filter(|t| !t.is_empty()).map(String::from).unwrap_or_else(|| current.replace(['-', '_', '/'], " "));
+        let title = title
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(String::from)
+            .unwrap_or_else(|| current.replace(['-', '_', '/'], " "));
         if title.chars().count() > 200 {
             return Err(bad("A title is one to 200 characters"));
         }

@@ -105,7 +105,10 @@ impl Config {
             api_url: var("E2B_API_URL").unwrap_or_else(|| "https://api.e2b.app".into()),
             envd_url: var("E2B_ENVD_URL").unwrap_or_else(|| "https://sandbox.e2b.app".into()),
             domain: var("E2B_DOMAIN").unwrap_or_else(|| "e2b.app".into()),
-            tara_url: var("SANDBOX_TARA_URL").or_else(|| var("WEB_ORIGIN")).filter(|url| url.starts_with("https://")).map(|url| url.trim_end_matches('/').to_owned()),
+            tara_url: var("SANDBOX_TARA_URL")
+                .or_else(|| var("WEB_ORIGIN"))
+                .filter(|url| url.starts_with("https://"))
+                .map(|url| url.trim_end_matches('/').to_owned()),
             max_per_account: var("SANDBOX_MAX_PER_ACCOUNT").and_then(|value| value.parse().ok()).unwrap_or(3),
             templates: [
                 Some(var("E2B_TEMPLATE_SMALL").unwrap_or_else(|| "base".into())),
@@ -502,9 +505,16 @@ impl Sandboxes {
     /// revoked first. Anything running in the sandbox can read it, so the cap is the limit of what a leak costs.
     pub async fn give_ai(&self, account: Uuid, id: Uuid, cap: i64) -> Result<serde_json::Value> {
         if !(MIN_AI_CAP..=MAX_AI_CAP).contains(&cap) {
-            return Err(Error(StatusCode::BAD_REQUEST, format!("The most a sandbox may spend must be {MIN_AI_CAP} to {MAX_AI_CAP} units")));
+            return Err(Error(
+                StatusCode::BAD_REQUEST,
+                format!("The most a sandbox may spend must be {MIN_AI_CAP} to {MAX_AI_CAP} units"),
+            ));
         }
-        let url = self.config.tara_url.clone().ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Tara has no public address set for sandboxes".into()))?;
+        let url = self
+            .config
+            .tara_url
+            .clone()
+            .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Tara has no public address set for sandboxes".into()))?;
         let expires: Option<String> = sqlx::query_scalar(
             "SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') FROM core.sandbox WHERE id = $1 AND account_id = $2 AND status = 'running'",
         )
@@ -524,10 +534,15 @@ impl Sandboxes {
             self.take_keys(id).await;
         }
         written?;
-        let locked = self.run(account, id, "chmod 700 /home/user/.tara && chmod 600 /home/user/.tara/env", None, Some(10)).await;
+        let locked = self
+            .run(account, id, "chmod 700 /home/user/.tara && chmod 600 /home/user/.tara/env", None, Some(10))
+            .await;
         if locked.map(|out| out.exit_code != Some(0)).unwrap_or(true) {
             self.take_keys(id).await;
-            return Err(Error(StatusCode::BAD_GATEWAY, "Could not protect the key file, so no key was left in the sandbox".into()));
+            return Err(Error(
+                StatusCode::BAD_GATEWAY,
+                "Could not protect the key file, so no key was left in the sandbox".into(),
+            ));
         }
         tracing::info!(sandbox = %id, %account, cap, "sandbox given a Tara key");
         Ok(serde_json::json!({"envFile": "/home/user/.tara/env", "url": format!("{url}/v1"), "spendCap": cap, "expiresAt": expires}))

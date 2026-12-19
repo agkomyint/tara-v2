@@ -42,7 +42,11 @@ fn text_of(content: &Value) -> String {
 
 fn clip(text: &str, chars: usize) -> String {
     let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= chars { flat } else { format!("{}…", flat.chars().take(chars).collect::<String>()) }
+    if flat.chars().count() <= chars {
+        flat
+    } else {
+        format!("{}…", flat.chars().take(chars).collect::<String>())
+    }
 }
 
 /// The person's and Tara's words, cut short and kept to what one cheap call can read: the start and the latest.
@@ -96,11 +100,22 @@ fn parse(answer: &str) -> Option<(String, String)> {
 
 async fn embed(chat: &Chat, user: &User, text: &str) -> Option<Vec<f32>> {
     let body = json!({"model": EMBED_MODEL, "input": [text], "dimensions": DIMENSIONS});
-    let caller = User { id: user.id, role: user.role.clone(), via: Via::Session, key_kind: None, key_id: None, scopes: Vec::new() };
+    let caller = User {
+        id: user.id,
+        role: user.role.clone(),
+        via: Via::Session,
+        key_kind: None,
+        key_id: None,
+        scopes: Vec::new(),
+    };
     let response = tara_gateway::embed::embeddings(chat.gateway.clone(), caller, body).await.ok()?;
     let bytes = axum::body::to_bytes(response.into_body(), 8 << 20).await.ok()?;
     let answer: Value = serde_json::from_slice(&bytes).ok()?;
-    let mut vector: Vec<f32> = answer["data"][0]["embedding"].as_array()?.iter().filter_map(|x| x.as_f64().map(|f| f as f32)).collect();
+    let mut vector: Vec<f32> = answer["data"][0]["embedding"]
+        .as_array()?
+        .iter()
+        .filter_map(|x| x.as_f64().map(|f| f as f32))
+        .collect();
     let length = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
     if vector.len() != DIMENSIONS as usize || length == 0.0 {
         return None;
@@ -122,15 +137,24 @@ pub async fn note(chat: &Chat, chat_id: Uuid, force: bool) -> bool {
 
 async fn try_note(chat: &Chat, chat_id: Uuid, force: bool) -> Result<bool, String> {
     let db = &chat.db;
-    let row = sqlx::query("SELECT c.account_id, c.title, a.role FROM core.chat c JOIN core.account a ON a.id = c.account_id WHERE c.id = $1 AND c.archived_at IS NULL")
-        .bind(chat_id)
-        .fetch_optional(db)
-        .await
-        .map_err(|e| e.to_string())?
-        .ok_or("no such chat")?;
+    let row = sqlx::query(
+        "SELECT c.account_id, c.title, a.role FROM core.chat c JOIN core.account a ON a.id = c.account_id WHERE c.id = $1 AND c.archived_at IS NULL",
+    )
+    .bind(chat_id)
+    .fetch_optional(db)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("no such chat")?;
     let account: Uuid = row.get("account_id");
     let current: String = row.get("title");
-    let user = User { id: account, role: row.get("role"), via: Via::Session, key_kind: None, key_id: None, scopes: Vec::new() };
+    let user = User {
+        id: account,
+        role: row.get("role"),
+        via: Via::Session,
+        key_kind: None,
+        key_id: None,
+        scopes: Vec::new(),
+    };
     let finished: i64 = sqlx::query_scalar("SELECT count(*) FROM core.turn WHERE chat_id = $1 AND parent_id IS NULL AND status = 'done'")
         .bind(chat_id)
         .fetch_one(db)
@@ -141,7 +165,9 @@ async fn try_note(chat: &Chat, chat_id: Uuid, force: bool) -> Result<bool, Strin
         .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())?;
-    let (made_title, had, size) = before.as_ref().map_or((String::new(), 0i64, 0i32), |r| (r.get::<String, _>("title"), r.get::<i32, _>("turns") as i64, r.get::<i32, _>("size")));
+    let (made_title, had, size) = before.as_ref().map_or((String::new(), 0i64, 0i32), |r| {
+        (r.get::<String, _>("title"), r.get::<i32, _>("turns") as i64, r.get::<i32, _>("size"))
+    });
     if finished == 0 || (!force && finished < FIRST_AT) || (!force && size > 0 && finished - had < REFRESH_EVERY) {
         return Ok(false);
     }
@@ -152,9 +178,16 @@ async fn try_note(chat: &Chat, chat_id: Uuid, force: bool) -> Result<bool, Strin
     }
     let model = match std::env::var("BRAIN_MODEL").ok().filter(|m| !m.is_empty()) {
         Some(model) => model,
-        None => sqlx::query_scalar("SELECT model FROM core.turn WHERE chat_id = $1 ORDER BY created_at DESC LIMIT 1").bind(chat_id).fetch_one(db).await.map_err(|e| e.to_string())?,
+        None => sqlx::query_scalar("SELECT model FROM core.turn WHERE chat_id = $1 ORDER BY created_at DESC LIMIT 1")
+            .bind(chat_id)
+            .fetch_one(db)
+            .await
+            .map_err(|e| e.to_string())?,
     };
-    let request = vec![json!({"role": "system", "content": BRIEF}), json!({"role": "user", "content": format!("The chat:\n{text}")})];
+    let request = vec![
+        json!({"role": "system", "content": BRIEF}),
+        json!({"role": "user", "content": format!("The chat:\n{text}")}),
+    ];
     let answer = worker::summarise(chat, &user, &model, request).await.ok_or("the model did not answer")?;
     let (title, summary) = parse(&answer).ok_or("the answer was not a title and summary")?;
     let vector = embed(chat, &user, &format!("{title}\n{summary}")).await.ok_or("no embedding")?;

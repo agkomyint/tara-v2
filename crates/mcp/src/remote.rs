@@ -95,7 +95,13 @@ impl Remote {
     }
 
     async fn open_http(client: Client, url: Url, headers: HeaderMap) -> Result<Remote, String> {
-        let mut remote = Remote { client, url, headers, next: AtomicU64::new(1), mode: Mode::Http { session: None } };
+        let mut remote = Remote {
+            client,
+            url,
+            headers,
+            next: AtomicU64::new(1),
+            mode: Mode::Http { session: None },
+        };
         let (_, session) = remote.post_http(initialize(0)).await?;
         remote.mode = Mode::Http { session };
         let _ = remote.post_http(json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).await;
@@ -133,7 +139,13 @@ impl Remote {
                 return Err(e);
             }
         };
-        let remote = Remote { client, url, headers, next: AtomicU64::new(1), mode: Mode::Sse(Sse { endpoint, pending, reader }) };
+        let remote = Remote {
+            client,
+            url,
+            headers,
+            next: AtomicU64::new(1),
+            mode: Mode::Sse(Sse { endpoint, pending, reader }),
+        };
         remote.rpc_with("initialize", initialize_params(), 0).await?;
         remote.notify("notifications/initialized").await;
         Ok(remote)
@@ -220,7 +232,14 @@ impl Remote {
     async fn notify(&self, method: &str) {
         let body = json!({"jsonrpc": "2.0", "method": method});
         if let Mode::Sse(sse) = &self.mode {
-            let _ = self.client.post(sse.endpoint.clone()).headers(self.headers.clone()).timeout(Duration::from_secs(15)).json(&body).send().await;
+            let _ = self
+                .client
+                .post(sse.endpoint.clone())
+                .headers(self.headers.clone())
+                .timeout(Duration::from_secs(15))
+                .json(&body)
+                .send()
+                .await;
         }
     }
 

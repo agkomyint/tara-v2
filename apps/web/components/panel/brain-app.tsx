@@ -72,7 +72,9 @@ function Constellation({ graph, onOpen }: { graph: BrainGraph; onOpen: (id: stri
   const canvas = useRef<HTMLCanvasElement>(null);
   const live = useRef({ query: "", picked: null as string | null, hover: null as string | null });
   const redraw = useRef<() => void>(() => {});
+  // eslint-disable-next-line react-hooks/refs
   live.current.query = query.trim().toLowerCase();
+  // eslint-disable-next-line react-hooks/refs
   live.current.picked = picked;
 
   const world = useMemo(() => {

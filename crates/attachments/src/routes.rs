@@ -61,11 +61,18 @@ async fn list(State(this): State<Attachments>, headers: HeaderMap) -> Result<Jso
 async fn data(State(this): State<Attachments>, headers: HeaderMap, Path(id): Path<Uuid>, body: Body) -> Result<StatusCode> {
     let user = this.auth.session(&headers).await?;
     let found = this.find(user.id, id, false).await?;
-    let path = this.storage.folder_path(&key(user.id, id)).ok_or_else(|| bad("This server takes files straight to its bucket"))?;
+    let path = this
+        .storage
+        .folder_path(&key(user.id, id))
+        .ok_or_else(|| bad("This server takes files straight to its bucket"))?;
     if let Some(parent) = path.parent() {
-        tokio::fs::create_dir_all(parent).await.map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
+        tokio::fs::create_dir_all(parent)
+            .await
+            .map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
     }
-    let mut file = tokio::fs::File::create(&path).await.map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
+    let mut file = tokio::fs::File::create(&path)
+        .await
+        .map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
     let (mut seen, most) = (0i64, found.size.min(rules::MAX_BYTES));
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
@@ -74,7 +81,9 @@ async fn data(State(this): State<Attachments>, headers: HeaderMap, Path(id): Pat
         if seen > most {
             return Err(bad("More bytes than the file said"));
         }
-        file.write_all(&chunk).await.map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
+        file.write_all(&chunk)
+            .await
+            .map_err(|_| Error(StatusCode::BAD_GATEWAY, "File storage did not answer".into()))?;
     }
     file.flush().await.ok();
     Ok(StatusCode::NO_CONTENT)

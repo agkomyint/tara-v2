@@ -573,6 +573,7 @@ export function ImageEditor({ bar, start, request, opening, placing, onOpen, onE
     try {
       let name = liveName;
       if (!name) {
+        // eslint-disable-next-line react-hooks/purity
         name = `photo-${Math.random().toString(36).slice(2, 8)}`;
         await designClient.create(name, doc.width, doc.height, shapes);
         openedName.current = name;
@@ -602,6 +603,7 @@ export function ImageEditor({ bar, start, request, opening, placing, onOpen, onE
   };
   /** What Tara sees with the next chat message while a design is live: the picture as it is now and where the design is. */
   const snapshot = useRef<() => Promise<{ picture: Picture | null; note: string }>>(async () => ({ picture: null, note: "" }));
+  // eslint-disable-next-line react-hooks/refs
   snapshot.current = async () => {
     const picture = await chatPicture(await blobOf(shapes.length || pics.length ? merged() : doc), "Picture in the editor");
     const bitmap = await createImageBitmap(await dataBlob(picture.url));

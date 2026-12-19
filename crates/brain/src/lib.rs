@@ -41,8 +41,60 @@ pub struct Session {
 /// What a tool call does to the world, decided from the tool's name (every tool is named verb first), so it also
 /// sorts the calls saved before this existed.
 pub fn kind(tool: &str) -> &'static str {
-    const READ: &[&str] = &["list_", "read_", "get_", "search_", "find_", "view_", "check_", "lookup_", "describe_", "plan_", "render_", "web_search", "open_app", "close_app", "show_", "connector_read", "connector_tools", "lsi_search", "lsi_read", "lsi_novelty", "lsi_questions", "lsi_domains", "lsi_topics", "crafts_", "local_read", "local_list", "local_search", "local_gpu", "project_rules", "brain_"];
-    const WRITE: &[&str] = &["write_", "edit_", "add_", "create_", "save_", "update_", "set_", "rename_", "put_", "make_", "submit_", "feature_", "pin_", "lsi_add", "lsi_submit", "local_write", "local_edit", "remember", "mark_", "apply_"];
+    const READ: &[&str] = &[
+        "list_",
+        "read_",
+        "get_",
+        "search_",
+        "find_",
+        "view_",
+        "check_",
+        "lookup_",
+        "describe_",
+        "plan_",
+        "render_",
+        "web_search",
+        "open_app",
+        "close_app",
+        "show_",
+        "connector_read",
+        "connector_tools",
+        "lsi_search",
+        "lsi_read",
+        "lsi_novelty",
+        "lsi_questions",
+        "lsi_domains",
+        "lsi_topics",
+        "crafts_",
+        "local_read",
+        "local_list",
+        "local_search",
+        "local_gpu",
+        "project_rules",
+        "brain_",
+    ];
+    const WRITE: &[&str] = &[
+        "write_",
+        "edit_",
+        "add_",
+        "create_",
+        "save_",
+        "update_",
+        "set_",
+        "rename_",
+        "put_",
+        "make_",
+        "submit_",
+        "feature_",
+        "pin_",
+        "lsi_add",
+        "lsi_submit",
+        "local_write",
+        "local_edit",
+        "remember",
+        "mark_",
+        "apply_",
+    ];
     const DELETE: &[&str] = &["delete_", "archive_", "revoke_", "remove_", "undo_", "cancel_"];
     let starts = |list: &[&str]| list.iter().any(|prefix| tool.starts_with(prefix));
     if tool == "spawn_agent" {
@@ -226,9 +278,24 @@ impl Brain {
         let sessions: Vec<Session> = rows
             .iter()
             .zip(&topics)
-            .map(|(row, &topic)| Session { id: row.get("id"), title: row.get("title"), updated_at: row.get("updated"), turns: row.get("turns"), calls: row.get("calls"), summary: row.get("summary"), topic })
+            .map(|(row, &topic)| Session {
+                id: row.get("id"),
+                title: row.get("title"),
+                updated_at: row.get("updated"),
+                turns: row.get("turns"),
+                calls: row.get("calls"),
+                summary: row.get("summary"),
+                topic,
+            })
             .collect();
-        let similar = pairs.into_iter().map(|(a, b, score)| Similar { a: sessions[a].id, b: sessions[b].id, score }).collect();
+        let similar = pairs
+            .into_iter()
+            .map(|(a, b, score)| Similar {
+                a: sessions[a].id,
+                b: sessions[b].id,
+                score,
+            })
+            .collect();
         let ids: Vec<Uuid> = sessions.iter().map(|session| session.id).collect();
         let links = sqlx::query(
             "SELECT t.chat_id, r.name, count(*) AS n FROM core.tool_run r JOIN core.turn t ON t.id = r.turn_id
@@ -241,7 +308,12 @@ impl Brain {
         .iter()
         .map(|row| {
             let tool: String = row.get("name");
-            Link { chat_id: row.get("chat_id"), kind: kind(&tool), tool, count: row.get("n") }
+            Link {
+                chat_id: row.get("chat_id"),
+                kind: kind(&tool),
+                tool,
+                count: row.get("n"),
+            }
         })
         .collect();
         let rows = sqlx::query(&format!(
@@ -258,14 +330,28 @@ impl Brain {
         for row in &rows {
             let id: Uuid = row.get("id");
             if !helpers.iter().any(|helper| helper.id == id) {
-                helpers.push(Helper { id, chat_id: row.get("chat_id"), status: row.get("status"), tools: Vec::new() });
+                helpers.push(Helper {
+                    id,
+                    chat_id: row.get("chat_id"),
+                    status: row.get("status"),
+                    tools: Vec::new(),
+                });
             }
             if let Some(tool) = row.get::<Option<String>, _>("name") {
                 let at = helpers.iter().position(|helper| helper.id == id).unwrap_or(0);
-                helpers[at].tools.push(HelperTool { kind: kind(&tool), tool, count: row.get("n") });
+                helpers[at].tools.push(HelperTool {
+                    kind: kind(&tool),
+                    tool,
+                    count: row.get("n"),
+                });
             }
         }
-        Ok(Graph { sessions, links, similar, helpers })
+        Ok(Graph {
+            sessions,
+            links,
+            similar,
+            helpers,
+        })
     }
 
     /// One chat's replies and tool calls in order of time.
@@ -277,8 +363,20 @@ impl Brain {
              FROM core.chat c WHERE c.id = $1 AND c.account_id = $2"
         );
         let row = sqlx::query(&sql).bind(id).bind(account).fetch_optional(&self.db).await?.ok_or_else(missing)?;
-        let summary: Option<String> = sqlx::query_scalar("SELECT summary FROM core.chat_brain WHERE chat_id = $1 AND account_id = $2").bind(id).bind(account).fetch_optional(&self.db).await?;
-        let session = Session { id: row.get("id"), title: row.get("title"), updated_at: row.get("updated"), turns: row.get("turns"), calls: row.get("calls"), summary: summary.unwrap_or_default(), topic: -1 };
+        let summary: Option<String> = sqlx::query_scalar("SELECT summary FROM core.chat_brain WHERE chat_id = $1 AND account_id = $2")
+            .bind(id)
+            .bind(account)
+            .fetch_optional(&self.db)
+            .await?;
+        let session = Session {
+            id: row.get("id"),
+            title: row.get("title"),
+            updated_at: row.get("updated"),
+            turns: row.get("turns"),
+            calls: row.get("calls"),
+            summary: summary.unwrap_or_default(),
+            topic: -1,
+        };
         let sql = format!(
             "SELECT id, parent_id, model, status, parent_id IS NOT NULL AS sub, to_char(created_at AT TIME ZONE 'UTC', {TIME}) AS at
              FROM core.turn WHERE chat_id = $1 AND account_id = $2 ORDER BY seq LIMIT 200"
@@ -289,7 +387,14 @@ impl Brain {
             .fetch_all(&self.db)
             .await?
             .iter()
-            .map(|row| Turn { id: row.get("id"), parent_id: row.get("parent_id"), model: row.get("model"), status: row.get("status"), subagent: row.get("sub"), at: row.get("at") })
+            .map(|row| Turn {
+                id: row.get("id"),
+                parent_id: row.get("parent_id"),
+                model: row.get("model"),
+                status: row.get("status"),
+                subagent: row.get("sub"),
+                at: row.get("at"),
+            })
             .collect();
         let sql = format!(
             "SELECT r.turn_id, r.name, r.ok, to_char(r.started_at AT TIME ZONE 'UTC', {TIME}) AS at,
@@ -303,7 +408,14 @@ impl Brain {
             .fetch_all(&self.db)
             .await?
             .iter()
-            .map(|row| Call { turn_id: row.get("turn_id"), kind: kind(row.get::<&str, _>("name")), name: row.get("name"), ok: row.get("ok"), at: row.get("at"), millis: row.get("millis") })
+            .map(|row| Call {
+                turn_id: row.get("turn_id"),
+                kind: kind(row.get::<&str, _>("name")),
+                name: row.get("name"),
+                ok: row.get("ok"),
+                at: row.get("at"),
+                millis: row.get("millis"),
+            })
             .collect();
         Ok(Detail { session, turns, calls })
     }

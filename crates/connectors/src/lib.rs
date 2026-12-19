@@ -407,7 +407,10 @@ impl Connectors {
             .await
             .map_err(upstream)?;
         if !response.status().is_success() {
-            return Err(Error(StatusCode::BAD_GATEWAY, "GitHub would not list your repositories. Connect it again in Connectors.".into()));
+            return Err(Error(
+                StatusCode::BAD_GATEWAY,
+                "GitHub would not list your repositories. Connect it again in Connectors.".into(),
+            ));
         }
         let all: Vec<Value> = response.json().await.map_err(upstream)?;
         let query = query.trim().to_lowercase();
@@ -431,7 +434,15 @@ impl Connectors {
     /// The text files of a repository, for a code project's own files: the tree of `branch` (the repository's default
     /// branch when that one is not there) and each file read with the member's token. Skips what `skip` names, files
     /// over `max_bytes`, anything that is not text, and stops at `max_files`. Nothing is kept here.
-    pub async fn github_files(&self, account: Uuid, repo: &str, branch: &str, skip: &[&str], max_bytes: usize, max_files: usize) -> Result<Vec<(String, String)>> {
+    pub async fn github_files(
+        &self,
+        account: Uuid,
+        repo: &str,
+        branch: &str,
+        skip: &[&str],
+        max_bytes: usize,
+        max_files: usize,
+    ) -> Result<Vec<(String, String)>> {
         use futures_util::{StreamExt as _, stream};
         let token = self.github_token(account).await?;
         let get = |url: String, raw: bool| {
@@ -439,15 +450,28 @@ impl Connectors {
                 .client
                 .get(url)
                 .bearer_auth(&token)
-                .header("accept", if raw { "application/vnd.github.raw+json" } else { "application/vnd.github+json" })
+                .header(
+                    "accept",
+                    if raw {
+                        "application/vnd.github.raw+json"
+                    } else {
+                        "application/vnd.github+json"
+                    },
+                )
                 .header("user-agent", "tara-connectors");
             async move { request.send().await.map_err(upstream) }
         };
         let mut tree = get(format!("https://api.github.com/repos/{repo}/git/trees/{branch}?recursive=1"), false).await?;
         let mut used = branch.to_string();
         if tree.status() == StatusCode::NOT_FOUND {
-            let info: Value = get(format!("https://api.github.com/repos/{repo}"), false).await?.json().await.map_err(upstream)?;
-            let default = info["default_branch"].as_str().ok_or_else(|| Error(StatusCode::NOT_FOUND, "GitHub has no such repository for you".into()))?;
+            let info: Value = get(format!("https://api.github.com/repos/{repo}"), false)
+                .await?
+                .json()
+                .await
+                .map_err(upstream)?;
+            let default = info["default_branch"]
+                .as_str()
+                .ok_or_else(|| Error(StatusCode::NOT_FOUND, "GitHub has no such repository for you".into()))?;
             used = default.to_string();
             tree = get(format!("https://api.github.com/repos/{repo}/git/trees/{used}?recursive=1"), false).await?;
         }
@@ -471,7 +495,10 @@ impl Connectors {
                 let get = &get;
                 let used = &used;
                 async move {
-                    let url = format!("https://api.github.com/repos/{repo}/contents/{}?ref={used}", path.split('/').map(urlencode).collect::<Vec<_>>().join("/"));
+                    let url = format!(
+                        "https://api.github.com/repos/{repo}/contents/{}?ref={used}",
+                        path.split('/').map(urlencode).collect::<Vec<_>>().join("/")
+                    );
                     let response = get(url, true).await.ok()?;
                     if !response.status().is_success() {
                         return None;
@@ -773,7 +800,15 @@ fn internal(why: &str) -> Error {
     Error(StatusCode::INTERNAL_SERVER_ERROR, why.into())
 }
 fn urlencode(part: &str) -> String {
-    part.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    part.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }
 fn upstream(why: impl std::fmt::Display) -> Error {
     Error(StatusCode::BAD_GATEWAY, why.to_string())

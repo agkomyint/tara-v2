@@ -38,6 +38,7 @@ export function CodeEnv({ projectId, running }: { projectId: string; running: bo
     }
   }, [base, call]);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   const add = async (event: FormEvent) => {
@@ -69,7 +70,7 @@ export function CodeEnv({ projectId, running }: { projectId: string; running: bo
 
   return <section aria-label="Environment" className="space-y-2">
     <h3 className="px-1 text-sm font-medium">Environment</h3>
-    <p className="px-1 text-xs text-muted-foreground">Secrets for this project's <code>.env</code>. A value is hidden once saved, never goes to GitHub or to Tara, and is written to the machine when it opens{running ? " (now, since it is running)" : ""}. Type a name again to replace its value.</p>
+    <p className="px-1 text-xs text-muted-foreground">Secrets for this project&apos;s <code>.env</code>. A value is hidden once saved, never goes to GitHub or to Tara, and is written to the machine when it opens{running ? " (now, since it is running)" : ""}. Type a name again to replace its value.</p>
     {problem ? <p role="alert" className="px-1 text-xs text-destructive">{problem}</p> : null}
     <ul className="divide-y divide-border rounded-md border border-border">
       {variables === null ? <li className="px-3 py-2 text-xs text-muted-foreground">Loading…</li> : null}

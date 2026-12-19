@@ -32,7 +32,9 @@ pub fn specs() -> Vec<Spec> {
 
 pub async fn run(spaces: &tara_spaces::Spaces, account: Uuid, tool: &str, arguments: Value, once: &str) -> Result<Value, Error> {
     match tool {
-        "edit_video" => edit(spaces, account, arguments, once).await.map_err(|said| Error(StatusCode::BAD_REQUEST, said)),
+        "edit_video" => edit(spaces, account, arguments, once)
+            .await
+            .map_err(|said| Error(StatusCode::BAD_REQUEST, said)),
         _ => Err(Error(StatusCode::NOT_FOUND, "There is no such action".into())),
     }
 }
@@ -56,26 +58,53 @@ pub async fn edit(spaces: &tara_spaces::Spaces, account: Uuid, arguments: Value,
         steps: Vec<tara_video::Step>,
     }
     let input: Input = serde_json::from_value(arguments).map_err(|error| format!("Invalid arguments: {error}"))?;
-    let binary = std::env::var("FFMPEG_BIN").ok().filter(|path| !path.trim().is_empty()).ok_or("Video tools are not set up on this server.")?;
+    let binary = std::env::var("FFMPEG_BIN")
+        .ok()
+        .filter(|path| !path.trim().is_empty())
+        .ok_or("Video tools are not set up on this server.")?;
     tara_video::check(&input.steps).map_err(|error| error.1)?;
     let output = input.output.unwrap_or_default();
-    let source = spaces.read_own_file(account, input.space.as_deref(), &input.file, tara_video::MAX_BYTES).await.map_err(|error| error.1)?;
+    let source = spaces
+        .read_own_file(account, input.space.as_deref(), &input.file, tara_video::MAX_BYTES)
+        .await
+        .map_err(|error| error.1)?;
     let mut clips = vec![source];
     for file in input.join.iter().flatten().take(tara_video::MAX_CLIPS - 1) {
-        clips.push(spaces.read_own_file(account, input.space.as_deref(), file, tara_video::MAX_BYTES).await.map_err(|error| error.1)?);
+        clips.push(
+            spaces
+                .read_own_file(account, input.space.as_deref(), file, tara_video::MAX_BYTES)
+                .await
+                .map_err(|error| error.1)?,
+        );
     }
     let borrowed: Vec<&[u8]> = clips.iter().map(Vec::as_slice).collect();
     let tune = match &input.music {
-        Some(music) => Some(spaces.read_own_file(account, input.space.as_deref(), &music.file, tara_video::MAX_BYTES).await.map_err(|error| error.1)?),
+        Some(music) => Some(
+            spaces
+                .read_own_file(account, input.space.as_deref(), &music.file, tara_video::MAX_BYTES)
+                .await
+                .map_err(|error| error.1)?,
+        ),
         None => None,
     };
-    let music = tune.as_deref().map(|bytes| tara_video::Music { bytes, volume: input.music.as_ref().and_then(|m| m.volume).unwrap_or(0.5) });
-    let done = tara_video::edit_joined(std::path::Path::new(&binary), &borrowed, &input.steps, output, music).await.map_err(|failure| match failure {
-        tara_video::Failure::Theirs(said) => format!("The video tool could not do that: {said}"),
-        tara_video::Failure::Late => "That took too long; try a shorter video or fewer steps.".to_owned(),
-        tara_video::Failure::Ours(_) => "The video tool is unavailable right now.".to_owned(),
-    })?;
+    let music = tune.as_deref().map(|bytes| tara_video::Music {
+        bytes,
+        volume: input.music.as_ref().and_then(|m| m.volume).unwrap_or(0.5),
+    });
+    let done = tara_video::edit_joined(std::path::Path::new(&binary), &borrowed, &input.steps, output, music)
+        .await
+        .map_err(|failure| match failure {
+            tara_video::Failure::Theirs(said) => format!("The video tool could not do that: {said}"),
+            tara_video::Failure::Late => "That took too long; try a shorter video or fewer steps.".to_owned(),
+            tara_video::Failure::Ours(_) => "The video tool is unavailable right now.".to_owned(),
+        })?;
     let stem = input.file.rsplit_once('.').map_or(input.file.as_str(), |(stem, _)| stem);
-    let name = input.save_as.unwrap_or_else(|| format!("{stem}-edited.{}", output.extension())).replace(['/', '\\'], "-");
-    spaces.save_file(account, input.space.as_deref(), &name, &done, once).await.map_err(|error| error.1)
+    let name = input
+        .save_as
+        .unwrap_or_else(|| format!("{stem}-edited.{}", output.extension()))
+        .replace(['/', '\\'], "-");
+    spaces
+        .save_file(account, input.space.as_deref(), &name, &done, once)
+        .await
+        .map_err(|error| error.1)
 }

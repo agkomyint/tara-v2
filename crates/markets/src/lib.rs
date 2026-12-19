@@ -102,10 +102,7 @@ enum Reply {
 }
 
 fn busy() -> Error {
-    Error(
-        StatusCode::TOO_MANY_REQUESTS,
-        "CoinGecko is busy. Try again in a minute.".into(),
-    )
+    Error(StatusCode::TOO_MANY_REQUESTS, "CoinGecko is busy. Try again in a minute.".into())
 }
 
 fn secs(n: u64) -> Duration {
@@ -222,11 +219,7 @@ impl Markets {
 
     /// Whose key would answer this person now, and whether CoinGecko accepts it.
     pub async fn status(&self, account: Uuid) -> Result<Value> {
-        let source = if self.inner.shared.is_some() {
-            Source::Shared
-        } else {
-            Source::Public
-        };
+        let source = if self.inner.shared.is_some() { Source::Shared } else { Source::Public };
         let probe = self.get(Some(account), "/ping", &[("t", Uuid::new_v4().to_string())], secs(0)).await;
         Ok(json!({
             "source": source.name(),

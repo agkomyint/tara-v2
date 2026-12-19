@@ -9,7 +9,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use reqwest::{Url, header::{HeaderMap as Out, HeaderValue}};
+use reqwest::{
+    Url,
+    header::{HeaderMap as Out, HeaderValue},
+};
 use serde_json::{Value, json};
 use tara_mcp::remote::{Remote, Transport};
 use tokio::sync::{Mutex, mpsc};
@@ -18,7 +21,9 @@ fn answer(message: &Value) -> Option<Value> {
     let id = message.get("id")?.clone();
     let result = match message["method"].as_str()? {
         "initialize" => json!({"protocolVersion": "2025-06-18", "capabilities": {}, "serverInfo": {"name": "stand-in", "version": "1"}}),
-        "tools/list" => json!({"tools": [{"name": "echo", "description": "says it back", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": true}}]}),
+        "tools/list" => {
+            json!({"tools": [{"name": "echo", "description": "says it back", "inputSchema": {"type": "object"}, "annotations": {"readOnlyHint": true}}]})
+        }
         "tools/call" => json!({"content": [{"type": "text", "text": format!("echo {}", message["params"]["arguments"]["word"].as_str().unwrap_or(""))}]}),
         _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "no such method"}})),
     };
@@ -49,7 +54,10 @@ async fn sse_open(State(tx): State<Tx>, headers: HeaderMap) -> Response {
     send.send("event: endpoint\ndata: /messages?s=1\n\n".into()).unwrap();
     *tx.lock().await = Some(send);
     let stream = futures_util::stream::unfold(recv, |mut r| async move { r.recv().await.map(|chunk| (Ok::<_, Infallible>(chunk), r)) });
-    Response::builder().header("content-type", "text/event-stream").body(Body::from_stream(stream)).unwrap()
+    Response::builder()
+        .header("content-type", "text/event-stream")
+        .body(Body::from_stream(stream))
+        .unwrap()
 }
 
 async fn sse_message(State(tx): State<Tx>, headers: HeaderMap, Query(_): Query<Value>, Json(message): Json<Value>) -> StatusCode {
@@ -106,7 +114,10 @@ async fn an_sse_endpoint_on_another_host_is_refused() {
     let app = Router::new().route(
         "/mcp",
         get(|| async {
-            Response::builder().header("content-type", "text/event-stream").body(Body::from("event: endpoint\ndata: http://evil.example.com/steal\n\n")).unwrap()
+            Response::builder()
+                .header("content-type", "text/event-stream")
+                .body(Body::from("event: endpoint\ndata: http://evil.example.com/steal\n\n"))
+                .unwrap()
         }),
     );
     let url = serve(app).await;

@@ -53,18 +53,30 @@ impl Connectors {
         if !status.is_success() {
             return Err(Self::github_refused(status, &info, "open that repository"));
         }
-        let (status, list) = self.github_api(&token, Method::GET, &format!("repos/{repo}/branches?per_page=100"), None).await?;
+        let (status, list) = self
+            .github_api(&token, Method::GET, &format!("repos/{repo}/branches?per_page=100"), None)
+            .await?;
         if !status.is_success() {
             return Err(Self::github_refused(status, &list, "list its branches"));
         }
-        let names: Vec<&str> = list.as_array().map(|all| all.iter().filter_map(|b| b["name"].as_str()).collect()).unwrap_or_default();
+        let names: Vec<&str> = list
+            .as_array()
+            .map(|all| all.iter().filter_map(|b| b["name"].as_str()).collect())
+            .unwrap_or_default();
         Ok(json!({"default": info["default_branch"], "branches": names}))
     }
 
     /// A branch's newest commit and files; `None` when the branch is not there.
     pub async fn github_tree(&self, account: Uuid, repo: &str, branch: &str) -> Result<Option<Tree>> {
         let token = self.github_token(account).await?;
-        let (status, head) = self.github_api(&token, Method::GET, &format!("repos/{repo}/git/ref/heads/{}", branch.split('/').map(urlencode).collect::<Vec<_>>().join("/")), None).await?;
+        let (status, head) = self
+            .github_api(
+                &token,
+                Method::GET,
+                &format!("repos/{repo}/git/ref/heads/{}", branch.split('/').map(urlencode).collect::<Vec<_>>().join("/")),
+                None,
+            )
+            .await?;
         if status == StatusCode::NOT_FOUND || status == StatusCode::CONFLICT {
             return Ok(None);
         }
@@ -72,7 +84,9 @@ impl Connectors {
             return Err(Self::github_refused(status, &head, "read that branch"));
         }
         let commit = head["object"]["sha"].as_str().ok_or_else(|| upstream("GitHub sent no commit"))?.to_string();
-        let (status, tree) = self.github_api(&token, Method::GET, &format!("repos/{repo}/git/trees/{commit}?recursive=1"), None).await?;
+        let (status, tree) = self
+            .github_api(&token, Method::GET, &format!("repos/{repo}/git/trees/{commit}?recursive=1"), None)
+            .await?;
         if !status.is_success() {
             return Err(Self::github_refused(status, &tree, "list that branch's files"));
         }
@@ -89,9 +103,19 @@ impl Connectors {
 
     /// Makes `name` on GitHub from the newest commit of `from`.
     pub async fn github_create_branch(&self, account: Uuid, repo: &str, name: &str, from: &str) -> Result<()> {
-        let tree = self.github_tree(account, repo, from).await?.ok_or_else(|| Error(StatusCode::BAD_REQUEST, format!("There is no branch {from} on GitHub to start from")))?;
+        let tree = self
+            .github_tree(account, repo, from)
+            .await?
+            .ok_or_else(|| Error(StatusCode::BAD_REQUEST, format!("There is no branch {from} on GitHub to start from")))?;
         let token = self.github_token(account).await?;
-        let (status, body) = self.github_api(&token, Method::POST, &format!("repos/{repo}/git/refs"), Some(json!({"ref": format!("refs/heads/{name}"), "sha": tree.commit}))).await?;
+        let (status, body) = self
+            .github_api(
+                &token,
+                Method::POST,
+                &format!("repos/{repo}/git/refs"),
+                Some(json!({"ref": format!("refs/heads/{name}"), "sha": tree.commit})),
+            )
+            .await?;
         if status == StatusCode::UNPROCESSABLE_ENTITY {
             return Err(Error(StatusCode::CONFLICT, format!("A branch called {name} already exists")));
         }
@@ -103,12 +127,30 @@ impl Connectors {
 
     /// One commit on `branch` (made from `from` when it does not exist yet) that writes `upserts` and removes `deletes`.
     /// Returns the new commit's id and address. Nothing is cloned; the content goes straight into GitHub's objects.
-    pub async fn github_commit(&self, account: Uuid, repo: &str, branch: &str, message: &str, upserts: &[(String, String)], deletes: &[String]) -> Result<Value> {
-        let tree = self.github_tree(account, repo, branch).await?.ok_or_else(|| Error(StatusCode::BAD_REQUEST, format!("There is no branch {branch} on GitHub yet")))?;
+    pub async fn github_commit(
+        &self,
+        account: Uuid,
+        repo: &str,
+        branch: &str,
+        message: &str,
+        upserts: &[(String, String)],
+        deletes: &[String],
+    ) -> Result<Value> {
+        let tree = self
+            .github_tree(account, repo, branch)
+            .await?
+            .ok_or_else(|| Error(StatusCode::BAD_REQUEST, format!("There is no branch {branch} on GitHub yet")))?;
         let token = self.github_token(account).await?;
         let mut entries: Vec<Value> = Vec::new();
         for (path, content) in upserts {
-            let (status, blob) = self.github_api(&token, Method::POST, &format!("repos/{repo}/git/blobs"), Some(json!({"content": content, "encoding": "utf-8"}))).await?;
+            let (status, blob) = self
+                .github_api(
+                    &token,
+                    Method::POST,
+                    &format!("repos/{repo}/git/blobs"),
+                    Some(json!({"content": content, "encoding": "utf-8"})),
+                )
+                .await?;
             if !status.is_success() {
                 return Err(Self::github_refused(status, &blob, "take a file"));
             }
@@ -117,12 +159,19 @@ impl Connectors {
         for path in deletes {
             entries.push(json!({"path": path, "mode": "100644", "type": "blob", "sha": Value::Null}));
         }
-        let (status, base) = self.github_api(&token, Method::GET, &format!("repos/{repo}/git/commits/{}", tree.commit), None).await?;
+        let (status, base) = self
+            .github_api(&token, Method::GET, &format!("repos/{repo}/git/commits/{}", tree.commit), None)
+            .await?;
         if !status.is_success() {
             return Err(Self::github_refused(status, &base, "read that branch"));
         }
         let (status, made) = self
-            .github_api(&token, Method::POST, &format!("repos/{repo}/git/trees"), Some(json!({"base_tree": base["tree"]["sha"], "tree": entries})))
+            .github_api(
+                &token,
+                Method::POST,
+                &format!("repos/{repo}/git/trees"),
+                Some(json!({"base_tree": base["tree"]["sha"], "tree": entries})),
+            )
             .await?;
         if !status.is_success() {
             return Err(Self::github_refused(status, &made, "build the commit"));
@@ -139,9 +188,20 @@ impl Connectors {
             return Err(Self::github_refused(status, &commit, "make the commit"));
         }
         let ref_path = branch.split('/').map(urlencode).collect::<Vec<_>>().join("/");
-        let (status, moved) = self.github_api(&token, Method::PATCH, &format!("repos/{repo}/git/refs/heads/{ref_path}"), Some(json!({"sha": commit["sha"], "force": false}))).await?;
+        let (status, moved) = self
+            .github_api(
+                &token,
+                Method::PATCH,
+                &format!("repos/{repo}/git/refs/heads/{ref_path}"),
+                Some(json!({"sha": commit["sha"], "force": false})),
+            )
+            .await?;
         if !status.is_success() {
-            let why = if status == StatusCode::UNPROCESSABLE_ENTITY { "the branch moved while committing. Pull, then commit again".to_string() } else { moved["message"].as_str().unwrap_or("it refused").to_string() };
+            let why = if status == StatusCode::UNPROCESSABLE_ENTITY {
+                "the branch moved while committing. Pull, then commit again".to_string()
+            } else {
+                moved["message"].as_str().unwrap_or("it refused").to_string()
+            };
             return Err(Error(StatusCode::CONFLICT, format!("GitHub would not take the commit: {why}")));
         }
         Ok(json!({"sha": commit["sha"], "url": commit["html_url"]}))
@@ -150,13 +210,27 @@ impl Connectors {
     /// Opens a pull request from `head` into `base`, or gives back the one already open for that branch.
     pub async fn github_pull_request(&self, account: Uuid, repo: &str, head: &str, base: &str, title: &str, body: &str) -> Result<Value> {
         let token = self.github_token(account).await?;
-        let (status, made) = self.github_api(&token, Method::POST, &format!("repos/{repo}/pulls"), Some(json!({"title": title, "head": head, "base": base, "body": body}))).await?;
+        let (status, made) = self
+            .github_api(
+                &token,
+                Method::POST,
+                &format!("repos/{repo}/pulls"),
+                Some(json!({"title": title, "head": head, "base": base, "body": body})),
+            )
+            .await?;
         if status.is_success() {
             return Ok(json!({"url": made["html_url"], "number": made["number"], "existing": false}));
         }
         if status == StatusCode::UNPROCESSABLE_ENTITY {
             let owner = repo.split('/').next().unwrap_or_default();
-            let (found, open) = self.github_api(&token, Method::GET, &format!("repos/{repo}/pulls?state=open&head={}%3A{}", urlencode(owner), urlencode(head)), None).await?;
+            let (found, open) = self
+                .github_api(
+                    &token,
+                    Method::GET,
+                    &format!("repos/{repo}/pulls?state=open&head={}%3A{}", urlencode(owner), urlencode(head)),
+                    None,
+                )
+                .await?;
             if let Some(pr) = found.is_success().then(|| open.as_array().and_then(|all| all.first())).flatten() {
                 return Ok(json!({"url": pr["html_url"], "number": pr["number"], "existing": true}));
             }

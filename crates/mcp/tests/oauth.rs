@@ -1,5 +1,8 @@
 //! Discovery, registration and the token call against a stand-in authorization server on this machine.
-use axum::{Form, Json, Router, routing::{get, post}};
+use axum::{
+    Form, Json, Router,
+    routing::{get, post},
+};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -15,9 +18,15 @@ async fn serve(app: Router) -> String {
 async fn token(Form(form): Form<HashMap<String, String>>) -> (axum::http::StatusCode, Json<Value>) {
     let ok = form.get("code").map(String::as_str) == Some("good") && form.get("code_verifier").is_some_and(|v| !v.is_empty());
     if ok || form.get("refresh_token").map(String::as_str) == Some("r1") {
-        (axum::http::StatusCode::OK, Json(json!({"access_token": "a1", "refresh_token": "r2", "expires_in": 3600})))
+        (
+            axum::http::StatusCode::OK,
+            Json(json!({"access_token": "a1", "refresh_token": "r2", "expires_in": 3600})),
+        )
     } else {
-        (axum::http::StatusCode::BAD_REQUEST, Json(json!({"error": "invalid_grant", "error_description": "bad code"})))
+        (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(json!({"error": "invalid_grant", "error_description": "bad code"})),
+        )
     }
 }
 
@@ -41,13 +50,23 @@ async fn finds_registers_and_exchanges() {
     assert_eq!(meta.scope.as_deref(), Some("read"));
     assert_eq!(meta.resource, format!("{base}/mcp"));
 
-    let (id, secret) = oauth::register(meta.registration.as_deref().unwrap(), "https://tara.test/cb", true).await.unwrap();
+    let (id, secret) = oauth::register(meta.registration.as_deref().unwrap(), "https://tara.test/cb", true)
+        .await
+        .unwrap();
     assert_eq!((id.as_str(), secret), ("client-1", None));
 
-    let got = oauth::token_call(&meta.token, &[("grant_type", "authorization_code"), ("code", "good"), ("code_verifier", "v")], true).await.unwrap();
+    let got = oauth::token_call(
+        &meta.token,
+        &[("grant_type", "authorization_code"), ("code", "good"), ("code_verifier", "v")],
+        true,
+    )
+    .await
+    .unwrap();
     assert_eq!((got.access.as_str(), got.refresh.as_deref()), ("a1", Some("r2")));
     assert!(got.expires_at > 0);
-    let refreshed = oauth::token_call(&meta.token, &[("grant_type", "refresh_token"), ("refresh_token", "r1")], true).await.unwrap();
+    let refreshed = oauth::token_call(&meta.token, &[("grant_type", "refresh_token"), ("refresh_token", "r1")], true)
+        .await
+        .unwrap();
     assert_eq!(refreshed.access, "a1");
 
     let refused = oauth::token_call(&meta.token, &[("code", "bad")], true).await.err().unwrap();
