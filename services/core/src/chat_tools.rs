@@ -913,7 +913,7 @@ impl Tools for ChatTools {
             // Drawing: each write shows live in the Images app, so a drawing is never made in a sandbox.
             .chain(self.design.specs().into_iter().map(|tool| ToolSpec {
                 name: tool.name.into(),
-                description: tool.description.into(),
+                description: tool.description,
                 input_schema: tool.input_schema,
                 repeatable: true,
                 ask_first: tool.ask_first,

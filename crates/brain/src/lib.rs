@@ -192,7 +192,7 @@ fn similarity(vectors: &[Option<Vec<f32>>]) -> (Vec<(usize, usize, f32)>, Vec<i3
         near.sort_by(|x, y| y.1.total_cmp(&x.1));
         pairs.extend(near.into_iter().take(NEIGHBOURS).map(|(j, score)| (i.min(j), i.max(j), score)));
     }
-    pairs.sort_by(|x, y| (x.0, x.1).cmp(&(y.0, y.1)));
+    pairs.sort_by_key(|x| (x.0, x.1));
     pairs.dedup_by(|x, y| x.0 == y.0 && x.1 == y.1);
     let mut parent: Vec<usize> = (0..n).collect();
     for &(a, b, score) in &pairs {

@@ -378,10 +378,10 @@ impl Code {
         let prefix = Self::env_prefix(id);
         let mut body = String::new();
         for s in self.secrets.list(account, false).await? {
-            if let Some(name) = s.name.strip_prefix(&prefix) {
-                if let Some(value) = self.secrets.named(account, &s.name).await? {
-                    body.push_str(&format!("{name}={}\n", dotenv_quote(&value)));
-                }
+            if let Some(name) = s.name.strip_prefix(&prefix)
+                && let Some(value) = self.secrets.named(account, &s.name).await?
+            {
+                body.push_str(&format!("{name}={}\n", dotenv_quote(&value)));
             }
         }
         if body.is_empty() {
@@ -539,6 +539,22 @@ fn key(account: Uuid, project: Uuid) -> String {
     format!("code/{account}/{project}.tar.gz")
 }
 
+/// A value as one `.env` line holds it: plain when it is safe, else in double quotes with `\`, `"`, `$` and `` ` `` escaped.
+fn dotenv_quote(value: &str) -> String {
+    if value.chars().all(|c| c.is_ascii_alphanumeric() || "_-./:@%+=,".contains(c)) {
+        return value.to_string();
+    }
+    let mut out = String::from("\"");
+    for c in value.chars() {
+        if "\\\"$`".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -563,20 +579,4 @@ mod tests {
         assert!(header.starts_with("-c http.extraheader='Authorization: Basic "));
         assert!(!header.contains("rm -rf"));
     }
-}
-
-/// A value as one `.env` line holds it: plain when it is safe, else in double quotes with `\`, `"`, `$` and `` ` `` escaped.
-fn dotenv_quote(value: &str) -> String {
-    if value.chars().all(|c| c.is_ascii_alphanumeric() || "_-./:@%+=,".contains(c)) {
-        return value.to_string();
-    }
-    let mut out = String::from("\"");
-    for c in value.chars() {
-        if "\\\"$`".contains(c) {
-            out.push('\\');
-        }
-        out.push(c);
-    }
-    out.push('"');
-    out
 }

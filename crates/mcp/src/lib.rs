@@ -63,6 +63,8 @@ pub struct Spec {
     pub ask_first: bool,
 }
 
+type ToolCache = HashMap<Uuid, (Instant, Vec<Value>)>;
+
 #[derive(Clone)]
 pub struct Mcp {
     pub db: PgPool,
@@ -71,7 +73,7 @@ pub struct Mcp {
     on: bool,
     allow_local: bool,
     web: String,
-    cache: Arc<Mutex<HashMap<Uuid, (Instant, Vec<Value>)>>>,
+    cache: Arc<Mutex<ToolCache>>,
     busy: Arc<Mutex<HashMap<Uuid, usize>>>,
 }
 

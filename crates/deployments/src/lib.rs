@@ -145,12 +145,11 @@ impl Deployments {
             .bind(&name)
             .execute(&self.db)
             .await?;
-        Ok(self
-            .projects(account)
+        self.projects(account)
             .await?
             .into_iter()
             .find(|p| p.id == id)
-            .ok_or_else(|| not_found("project"))?)
+            .ok_or_else(|| not_found("project"))
     }
 
     async fn project(&self, account: Uuid, id: Uuid) -> Result<(Uuid, String)> {
@@ -271,13 +270,13 @@ impl Deployments {
         if server.status != "active" || server.public_ip.is_none() {
             return Err(Error(StatusCode::CONFLICT, format!("The server is {}, not running", server.status)));
         }
-        if let Some(plan) = tara_cloud::CATALOG.plans.iter().find(|p| p.id == server.plan) {
-            if plan.ram_gb * 1024 < i64::from(app.min_ram_mb) {
-                return Err(bad(&format!(
-                    "{} needs about {} MB of memory and this server has less",
-                    app.name, app.min_ram_mb
-                )));
-            }
+        if let Some(plan) = tara_cloud::CATALOG.plans.iter().find(|p| p.id == server.plan)
+            && plan.ram_gb * 1024 < i64::from(app.min_ram_mb)
+        {
+            return Err(bad(&format!(
+                "{} needs about {} MB of memory and this server has less",
+                app.name, app.min_ram_mb
+            )));
         }
         let count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM core.deployment d JOIN core.deploy_project p ON p.id = d.project_id WHERE p.server_id = $1 AND d.status <> 'removed'",
@@ -445,10 +444,10 @@ impl Deployments {
         let mut body = format!("APP_HOST='{host}'\nAPP_URL='https://{host}'\n");
         let prefix = Self::prefix(id);
         for (name, _) in self.held(account, id).await? {
-            if let Some(value) = self.secrets.named(account, &format!("{prefix}{name}")).await? {
-                if rules::env_value(&value).is_ok() {
-                    body.push_str(&format!("{name}='{value}'\n"));
-                }
+            if let Some(value) = self.secrets.named(account, &format!("{prefix}{name}")).await?
+                && rules::env_value(&value).is_ok()
+            {
+                body.push_str(&format!("{name}='{value}'\n"));
             }
         }
         Ok(body)
@@ -635,7 +634,7 @@ docker compose -p {slug} ps
             Ok(addrs) => addrs.map(|a| a.ip().to_string()).collect(),
             Err(_) => vec![],
         };
-        let ready = found.iter().any(|a| *a == ip);
+        let ready = found.contains(&ip);
         Ok(json!({
             "domain": domain, "serverAddress": ip, "found": found, "ready": ready,
             "instructions": format!("At your domain's DNS, add an A record for {domain} pointing to {ip}. It can take a few minutes to spread."),

@@ -13,7 +13,7 @@ pub const KEEP_DAYS: i32 = 30;
 pub const UPLOAD_SECONDS: u64 = 3 * 3600;
 
 pub fn check_size(size: i64) -> Result<()> {
-    if size < 1 || size > MAX_BYTES {
+    if !(1..=MAX_BYTES).contains(&size) {
         return Err(bad("A file must be 1 byte to 2 GB"));
     }
     Ok(())
