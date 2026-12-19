@@ -2,7 +2,7 @@
 import { GraduationCap, Cpu, Eye, Network, Languages, FlaskConical, Gamepad2, Landmark, ScanSearch, AtSign, Bot, Briefcase, Cable, AudioWaveform, Backpack, Blocks, Brush, CalendarDays, Clapperboard, Code2, Database, FolderKanban, KeyRound, GitBranch, HandCoins, Images, DoorOpen, LifeBuoy, LineChart, Mail, Megaphone, NotebookPen, PackageOpen, Radio, Server, Settings, Sparkles, SquareTerminal, Star, Store, Trophy, Users, type LucideIcon } from "lucide-react";
 
 export type AppId = "artifacts" | "messages" | "calendar" | "reviews" | "leaderboard" | "spaces" | "gather" | "bag" | "shop" | "paint" | "pictures" | "notes" | "linux" | "settings" | "noise"
-  | "servers" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "editor" | "secrets" | "markets" | "brain" | "projects" | "erp" | "distributor" | "live" | "crafts" | "audit" | "nexteditor" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter" | "inswarmgen" | "images";
+  | "servers" | "deployments" | "support" | "announcements" | "storage" | "databases" | "runners" | "email" | "recs" | "connectors" | "models" | "code" | "editor" | "secrets" | "markets" | "brain" | "projects" | "erp" | "distributor" | "live" | "crafts" | "audit" | "nexteditor" | "arcade" | "local-ai" | "argus" | "lsi" | "interpreter" | "inswarmgen" | "images" | "video";
 
 export type OrbitApp = {
   name: string;
@@ -58,6 +58,7 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   code: { name: "Code projects", note: "Your projects: import from GitHub, add, open in the Editor", icon: FolderKanban, needsAccount: true, group: "cloud" },
   editor: { name: "Editor", note: "Open projects, one tab each: files, branches, commits, preview", icon: Code2, needsAccount: true, group: "cloud" },
   secrets: { name: "Secrets", note: "Your vault: keys and passwords Tara uses without seeing", icon: KeyRound, needsAccount: true, group: "cloud" },
+  deployments: { name: "Deployments", note: "One-click open-source apps on your own server, with domains and secrets", icon: PackageOpen, needsAccount: true, group: "cloud" },
   servers: { name: "Servers", note: "Linux servers you sign into with SSH", icon: Server, needsAccount: true, group: "cloud" },
   support: { name: "Support", note: "Ask the team for help", icon: LifeBuoy, needsAccount: true, group: "more" },
   announcements: { name: "Announcements", note: "News and maintenance notices", icon: Megaphone, needsAccount: true, group: "more" },
@@ -69,11 +70,12 @@ export const ORBIT_APPS: Record<AppId, OrbitApp> = {
   connectors: { name: "Connectors", note: "Let Tara use your GitHub and Vercel", icon: Cable, needsAccount: true, group: "tara" },
   recs: { name: "Recommendations", note: "Similar items and picks for each user", icon: Sparkles, needsAccount: true, group: "tara" },
   distributor: { name: "Distributor", note: "Sell Tara credit, and redeem a voucher", icon: HandCoins, needsAccount: true, group: "more" },
+  video: { name: "Video", note: "Trim, join and add music to your videos", icon: Clapperboard, needsAccount: true, group: "more" },
   erp: { name: "ERP", note: "Sales, inventory and suppliers on your own database", icon: Briefcase, needsAccount: true, group: "cloud" },
 };
 
 /** Apps drawn by the plain actions screen. */
-export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs"];
+export const ACTION_APPS: readonly AppId[] = ["servers", "support", "announcements", "storage", "databases", "runners", "email", "recs", "video"];
 
 export const APP_IDS = Object.keys(ORBIT_APPS) as AppId[];
 

@@ -21,6 +21,7 @@ import { LeaderboardApp } from "@/components/panel/leaderboard-app";
 import { AuditApp } from "@/components/panel/audit-app";
 import { CraftsApp } from "@/components/panel/crafts-app";
 import { NexteditorApp } from "@/components/panel/nexteditor-app";
+import { DeploymentsApp } from "@/components/panel/deployments-app";
 import { BrainApp } from "@/components/panel/brain-app";
 import { MarketsApp } from "@/components/panel/markets-app";
 import { ProjectsApp } from "@/components/panel/projects-app";
@@ -286,6 +287,7 @@ export function RightPanel({ onText, focus = false, onFocus }: { onText: (text: 
               : app === "markets" ? <MarketsApp bar={active === app ? bar : null} />
               : app === "audit" ? <AuditApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "crafts" ? <CraftsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
+              : app === "deployments" ? <DeploymentsApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "nexteditor" ? <NexteditorApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />
               : app === "leaderboard" ? <LeaderboardApp bar={active === app ? bar : null} />
               : app === "spaces" ? <SpacesApp bar={active === app ? bar : null} onText={(text) => { onText(text); show(); }} />

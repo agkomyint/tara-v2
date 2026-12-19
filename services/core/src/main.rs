@@ -287,6 +287,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), var);
     let leaderboard = Leaderboard::new(db.clone());
     let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), var);
+    let deployments = tara_deployments::Deployments::new(db.clone(), servers.clone(), secrets.clone());
     let markets = tara_markets::Markets::new(db.clone(), reqwest::Client::new(), var);
     markets.start();
     let projects = tara_projects::Projects::new(db.clone());
@@ -303,6 +304,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             db: db.clone(),
             sandboxes: sandboxes.clone(),
             spaces: spaces.clone(),
+            attachments: tara_attachments::Attachments::new(db.clone(), auth.clone(), storage.clone()),
+            mcp: tara_mcp::Mcp::new(db.clone(), auth.clone(), var),
             servers: servers.clone(),
             people: people.clone(),
             messages: messages.clone(),
@@ -346,6 +349,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             sandboxes,
             Services {
                 spaces,
+                deployments,
                 servers,
                 people,
                 messages,

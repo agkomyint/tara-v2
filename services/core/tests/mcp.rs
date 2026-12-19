@@ -39,10 +39,12 @@ fn app_on(db: PgPool) -> Router {
     let gateway = Arc::new(Gateway::new(db.clone(), auth.clone(), client.clone(), routing, HashMap::new()));
     let connectors = tara_connectors::Connectors::new(db.clone(), auth.clone(), |_| None);
     let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None);
+    // No keys, so no server can be bought here.
+    let servers = Servers::new(db.clone(), client.clone(), Config::read(|_| None));
     let services = apps::Services {
         spaces: Spaces::new(db.clone(), auth.clone(), Storage::Off, b"file addresses"),
-        // No keys, so no server can be bought here.
-        servers: Servers::new(db.clone(), client.clone(), Config::read(|_| None)),
+        deployments: tara_deployments::Deployments::new(db.clone(), servers.clone(), secrets.clone()),
+        servers,
         people: tara_people::People::new(db.clone()),
         messages: tara_messages::Messages::new(db.clone()),
         calendar: tara_calendar::Calendar::new(db.clone()),

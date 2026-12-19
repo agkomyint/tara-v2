@@ -12,6 +12,8 @@
  *    /usr/local/bin, so Tara can draw and export .pen files in a sandbox (`pentool new|batch|export`);
  *  - `tara-ask`, a small curl script that asks one Tara model through the sandbox's own key (`. ~/.tara/env` is
  *    written by the core when Tara runs enable_sandbox_ai). It needs `curl` and `python3`, both in the base image.
+ *  - `pdftotext` (poppler-utils) and the Python packages `pypdf` and `pymupdf`, so Tara can read a PDF book that a
+ *    person attached (`attach_to_sandbox`) without installing anything first. Never built or run yet.
  */
 import { Template, defaultBuildLogger } from "e2b";
 
@@ -52,6 +54,8 @@ const template = Template()
     ].join(" && "),
   )
   .runCmd(`echo ${Buffer.from(ASK).toString("base64")} | base64 -d > /usr/local/bin/tara-ask && chmod 0755 /usr/local/bin/tara-ask`)
+  .runCmd("apt-get update && apt-get install -y --no-install-recommends poppler-utils python3-pip && rm -rf /var/lib/apt/lists/*")
+  .runCmd("pip3 install --break-system-packages pypdf pymupdf")
   .setUser("user");
 for (const size of SIZES) {
   const built = await Template.build(template, size.name, { cpuCount: size.cpuCount, memoryMB: size.memoryMB, onBuildLogs: defaultBuildLogger() });

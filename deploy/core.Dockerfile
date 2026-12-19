@@ -33,14 +33,14 @@ RUN find crates services/core -type f \( -name '*.rs' -o -name Cargo.toml \) -ex
  && cargo build --release --locked -p tara-core && cp target/release/tara-core /tara-core
 
 FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg fonts-dejavu-core && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home /app tara
 WORKDIR /app
 COPY --from=compile /tara-core /usr/local/bin/tara-core
 COPY config config
 RUN mkdir -p /app/.data/spaces && chown -R tara /app/.data
 USER tara
-ENV CORE_BIND=0.0.0.0:4870 CORE_HQ_BIND=0.0.0.0:4872 ROUTING_CONFIG=config/routes.json SPACES_DIR=/app/.data/spaces
+ENV CORE_BIND=0.0.0.0:4870 CORE_HQ_BIND=0.0.0.0:4872 ROUTING_CONFIG=config/routes.json SPACES_DIR=/app/.data/spaces FFMPEG_BIN=/usr/bin/ffmpeg FFMPEG_FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
 EXPOSE 4870 4872
 HEALTHCHECK --interval=10s --timeout=3s --retries=5 CMD curl -fsS http://127.0.0.1:4870/health || exit 1
 ENTRYPOINT ["tara-core"]

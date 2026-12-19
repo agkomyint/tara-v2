@@ -10,6 +10,7 @@ import { Conversation, ConversationContent, ConversationScrollButton } from "@ta
 import { PromptInput, PromptInputActions, PromptInputSubmit, PromptInputTextarea } from "@tara/ui/chat/prompt-input";
 import { AgentList } from "@tara/ui/chat/agent-list";
 import { AttachMenu } from "@/components/chat/attach-menu";
+import { sendUpload, withUploads, wantsUpload, type Upload } from "@/lib/chat/attachments";
 import { isPicture, readTextFiles, withFiles, type TextFile } from "@/lib/chat/files";
 import { AskCard } from "@tara/ui/chat/ask-card";
 import { ChatHeaderActions } from "@/components/chat/chat-header-actions";
@@ -126,9 +127,19 @@ ${said.text}` : said.text));
   const [pictureProblem, setPictureProblem] = useState<string | null>(null);
   // Files other than pictures go with the next message as text; they are not kept past a reload.
   const [files, setFiles] = useState<TextFile[]>([]);
+  // Big files (a PDF book) go straight to storage and the message only names them.
+  const [uploads, setUploads] = useState<Upload[]>([]);
   const addFiles = (chosen: File[]) => {
     const pictures = chosen.filter(isPicture);
-    const others = chosen.filter((file) => !isPicture(file));
+    const rest = chosen.filter((file) => !isPicture(file));
+    const big = rest.filter(wantsUpload);
+    const others = rest.filter((file) => !wantsUpload(file));
+    if (big.length && viewer.status !== "user") setPictureProblem("Sign in to attach big files.");
+    else for (const file of big) {
+      const id = crypto.randomUUID();
+      setUploads((now) => [...now, { id, name: file.name, size: file.size, progress: 0, state: "sending" }]);
+      void sendUpload(file, (change) => setUploads((now) => now.map((u) => (u.id === id ? { ...u, ...change } : u))));
+    }
     void Promise.all([
       pictures.length ? addPictureFiles(pictures) : Promise.resolve(null),
       others.length ? readTextFiles(others, files).then(({ added, problem }) => { setFiles((now) => [...now, ...added]); return problem; }) : Promise.resolve(null),
@@ -158,7 +169,8 @@ ${said.text}` : said.text));
 
   const submit = () => {
     const typed = input.trim();
-    const text = withFiles(withMentions(typed, mentions), files);
+    const text = withUploads(withFiles(withMentions(typed, mentions), files), uploads);
+    if (uploads.some((u) => u.state === "sending")) return;
     if ((!text && !attached.length) || viewer.status === "loading") return;
     if (viewer.status !== "user") {
       if (guest) setHeld(typed);
@@ -171,7 +183,9 @@ ${said.text}` : said.text));
     setPictureProblem(null);
     setAttached([]);
     const sending = files;
+    const sendingUploads = uploads;
     setFiles([]);
+    setUploads([]);
     const dispatch = (words: string, pictures: typeof attached) => {
       const { id: used, sent } = send(id ?? null, words, pictures);
       // Not sent: the words go back into the box, and a session that never started is left.
@@ -179,6 +193,7 @@ ${said.text}` : said.text));
         if (!problem) return;
         setInput((now) => now || typed);
         setFiles((now) => (now.length ? now : sending));
+        setUploads((now) => (now.length ? now : sendingUploads));
         if (!usePanelStore.getState().attached.length) setAttached(attached);
         setUnsent(problem);
         if (id) return;
@@ -254,6 +269,14 @@ ${said.text}` : said.text));
           <button type="button" aria-label={`Remove ${picture.name}`} onClick={() => detach(picture.id)} className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-border bg-background text-foreground shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
         </li>)}
       </ul> : null}
+      {uploads.length ? <ul className="flex flex-wrap gap-2 px-2 pt-1 pb-2" aria-label="Big files to send">
+        {uploads.map((file) => <li key={file.id} className="flex max-w-64 items-center gap-2 rounded-lg border border-border bg-background py-1.5 pr-1 pl-2 text-xs">
+          <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 truncate" title={file.error ?? file.name}>{file.name}</span>
+          <span className={file.state === "failed" ? "shrink-0 text-destructive" : "shrink-0 text-muted-foreground"}>{file.state === "sending" ? `${Math.round(file.progress * 100)}%` : file.state === "ready" ? "Ready" : file.error ?? "Failed"}</span>
+          <button type="button" aria-label={`Remove ${file.name}`} onClick={() => setUploads((now) => now.filter((other) => other.id !== file.id))} className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" aria-hidden="true" /></button>
+        </li>)}
+      </ul> : null}
       {files.length ? <ul className="flex flex-wrap gap-2 px-2 pt-1 pb-2" aria-label="Files to send">
         {files.map((file) => <li key={file.id} className="flex max-w-56 animate-in items-center gap-2 rounded-lg border border-border bg-background py-1.5 pr-1 pl-2 text-xs duration-150 fade-in zoom-in-95">
           <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -291,9 +314,9 @@ ${said.text}` : said.text));
       <PromptInputActions className="items-center justify-end px-1">
         <AttachMenu onFiles={addFiles} signedIn={viewer.status === "user"} />
         <ModelPicker disabled={working} />
-        {working && id && !input.trim() && !attached.length && !files.length
+        {working && id && !input.trim() && !attached.length && !files.length && !uploads.length
           ? <Button key="stop" type="button" size="icon" variant="outline" className="size-9 animate-in rounded-full duration-200 fade-in zoom-in transition-transform active:scale-95" aria-label="Stop response" onClick={() => void stop(id)}><Square /></Button>
-          : <PromptInputSubmit key="send" size="icon" className="size-9 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label={working ? "Queue message" : "Send message"} title={working ? "Queue: sent when this reply ends" : "Send message"} disabled={(!input.trim() && !attached.length && !files.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
+          : <PromptInputSubmit key="send" size="icon" className="size-9 animate-in rounded-full p-0 duration-200 fade-in zoom-in transition-transform active:scale-95 [&_svg]:size-3.5" aria-label={working ? "Queue message" : "Send message"} title={working ? "Queue: sent when this reply ends" : "Send message"} disabled={uploads.some((u) => u.state === "sending") || (!input.trim() && !attached.length && !files.length && !uploads.length) || viewer.status === "loading"}><ArrowUp aria-hidden="true" strokeWidth={1.75} /></PromptInputSubmit>}
       </PromptInputActions>
     </PromptInput>
     {pictureProblem ? <p role="status" className="mt-2 text-center text-xs text-muted-foreground">{pictureProblem}</p> : null}

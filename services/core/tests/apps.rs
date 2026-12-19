@@ -62,6 +62,7 @@ fn app_on(db: PgPool) -> Router {
         auth.clone(),
         apps::Services {
             spaces,
+            deployments: tara_deployments::Deployments::new(db.clone(), servers.clone(), secrets.clone()),
             servers,
             people,
             messages,
@@ -355,6 +356,28 @@ async fn only_a_signed_in_person_reaches_a_projects_variables() {
 }
 
 #[tokio::test]
+async fn only_a_signed_in_person_reaches_a_deployments_secrets() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let servers = Servers::new(db.clone(), reqwest::Client::new(), Config::read(|_| None));
+    let secrets = tara_secrets::Secrets::new(db.clone(), auth.clone(), |_| None);
+    let app = tara_core::deployment_routes::router(auth, tara_deployments::Deployments::new(db, servers, secrets));
+    let id = "00000000-0000-4000-8000-000000000000";
+    for (method, path) in [
+        ("GET", format!("/v1/deployments/{id}/env")),
+        ("PUT", format!("/v1/deployments/{id}/env")),
+        ("DELETE", format!("/v1/deployments/{id}/env/API_KEY")),
+    ] {
+        assert_eq!(call(&app, None, method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], None).await.0, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
 async fn each_key_reaches_only_its_part() {
     let Some(db) = tara_db::testing::pool().await else { return };
     let app = app_on(db.clone());
@@ -498,5 +521,50 @@ async fn only_a_signed_in_person_watches_a_design_or_uses_the_picture_routes() {
     ] {
         assert_eq!(call(&app, None, method, path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(call(&app, Some("not-a-token"), method, path, &[], body).await.0, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_uses_the_attachment_routes() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let app = tara_attachments::router(tara_attachments::Attachments::new(db, auth, Storage::Off));
+    let id = Uuid::nil();
+    for (method, path, body) in [
+        ("GET", "/v1/attachments".to_owned(), None),
+        ("POST", "/v1/attachments".to_owned(), Some(json!({"name": "book.pdf", "size": 10}))),
+        ("POST", format!("/v1/attachments/{id}/done"), None),
+        ("PUT", format!("/v1/attachments/{id}/data"), None),
+    ] {
+        assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn only_a_signed_in_person_uses_the_mcp_server_routes() {
+    let db = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+    let auth = Auth::new(
+        db.clone(),
+        reqwest::Client::new(),
+        Jwt::fixed("test", Algorithm::HS256, DecodingKey::from_secret(SECRET)),
+    );
+    let app = tara_mcp::router(tara_mcp::Mcp::new(db, auth, |_| None));
+    let id = Uuid::nil();
+    for (method, path, body) in [
+        ("GET", "/v1/mcp-servers".to_owned(), None),
+        ("POST", "/v1/mcp-servers".to_owned(), Some(json!({"name": "x", "url": "https://mcp.example.com/mcp"}))),
+        ("PATCH", format!("/v1/mcp-servers/{id}"), Some(json!({"enabled": false}))),
+        ("DELETE", format!("/v1/mcp-servers/{id}"), None),
+        ("POST", format!("/v1/mcp-servers/{id}/test"), None),
+        ("POST", format!("/v1/mcp-servers/{id}/connect"), None),
+        ("DELETE", format!("/v1/mcp-servers/{id}/connect"), None),
+    ] {
+        assert_eq!(call(&app, None, method, &path, &[], body.clone()).await.0, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(call(&app, Some("not-a-token"), method, &path, &[], body).await.0, StatusCode::UNAUTHORIZED, "{path}");
     }
 }
