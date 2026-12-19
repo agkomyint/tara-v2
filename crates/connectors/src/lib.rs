@@ -1,7 +1,9 @@
 //! Connectors: a member signs in to an outside service (GitHub, Vercel, ...) once, and Tara calls that service's
 //! MCP server for them. The core keeps the tokens, sealed with `CONNECTORS_KEY`; nothing goes through Vercel or any
-//! other broker. Two ways in, per service, both a real OAuth sign-in (a pasted token is not accepted):
-//! - `Discover`: the MCP authorization spec (protected-resource metadata, then dynamic client registration and PKCE);
+//! other broker. Two ways in, per service, both a real OAuth sign-in (a pasted token is not accepted), and each
+//! connector says which it is (`Kind`, shown to the member as `type`: `oauth` or `mcp`):
+//! - `Discover` (kind `mcp`): the MCP authorization spec (protected-resource metadata, then a client metadata document
+//!   served by us when the service reads them, else dynamic client registration, and PKCE);
 //! - `App`: our own OAuth app at the service, for services that do not let clients register (GitHub).
 //!
 //! Raw: no tests yet, and MCP sessions are opened per call.
@@ -43,8 +45,27 @@ pub enum Auth {
     },
 }
 
+/// What a connector is, shown to the member: `oauth` (our own OAuth app at the service, which the core also calls
+/// directly, as it does GitHub's API for code projects) or `mcp` (only the service's MCP server, signed in by the
+/// MCP authorization spec; Tara's tools are whatever that server offers).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Oauth,
+    Mcp,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Oauth => "oauth",
+            Kind::Mcp => "mcp",
+        }
+    }
+}
+
 pub struct Connector {
     pub id: &'static str,
+    pub kind: Kind,
     pub name: &'static str,
     pub description: &'static str,
     pub mcp: &'static str,
@@ -54,6 +75,7 @@ pub struct Connector {
 pub const CATALOG: &[Connector] = &[
     Connector {
         id: "github",
+        kind: Kind::Oauth,
         name: "GitHub",
         description: "Repositories, issues, pull requests and Actions",
         mcp: "https://api.githubcopilot.com/mcp/",
@@ -66,6 +88,7 @@ pub const CATALOG: &[Connector] = &[
     },
     Connector {
         id: "vercel",
+        kind: Kind::Mcp,
         name: "Vercel",
         description: "Projects, deployments, logs and docs",
         mcp: "https://mcp.vercel.com",
@@ -109,6 +132,23 @@ impl Connectors {
             .build()
             .expect("client");
         Self { db, client, auth, key, web }
+    }
+
+    fn client_id_url(&self) -> String {
+        format!("{}/v1/connectors/client.json", self.web)
+    }
+
+    /// The client metadata document (RFC draft "OAuth Client ID Metadata Document") a service reads at our client id.
+    fn client_metadata(&self) -> Value {
+        json!({
+            "client_id": self.client_id_url(),
+            "client_name": "Tara",
+            "client_uri": self.web,
+            "redirect_uris": [self.redirect_uri()],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        })
     }
 
     fn redirect_uri(&self) -> String {
@@ -161,6 +201,7 @@ impl Connectors {
                 let row = rows.iter().find(|r| r.get::<String, _>("connector") == c.id);
                 json!({
                     "id": c.id,
+                    "type": c.kind.name(),
                     "name": c.name,
                     "description": c.description,
                     "connected": row.is_some(),
@@ -557,6 +598,7 @@ impl Connectors {
             authorize: text("authorization_endpoint").ok_or_else(|| upstream("no authorization endpoint"))?,
             token: text("token_endpoint").ok_or_else(|| upstream("no token endpoint"))?,
             registration: text("registration_endpoint"),
+            cimd: meta["client_id_metadata_document_supported"].as_bool() == Some(true),
             resource,
             scope,
         })
@@ -565,6 +607,11 @@ impl Connectors {
     /// Our client id at the service, registered once per redirect address.
     async fn register(&self, c: &Connector, server: &Server) -> Result<(String, Option<String>)> {
         let redirect = self.redirect_uri();
+        // A server that reads client metadata documents needs no registration: our client id is the address of the
+        // document we serve (`/v1/connectors/client.json`). It must be https, so local development registers instead.
+        if server.cimd && self.web.starts_with("https://") {
+            return Ok((self.client_id_url(), None));
+        }
         if let Some(row) = sqlx::query("SELECT client_id, client_secret FROM core.connector_client WHERE connector = $1 AND redirect_uri = $2")
             .bind(c.id)
             .bind(&redirect)
@@ -707,6 +754,8 @@ struct Server {
     authorize: String,
     token: String,
     registration: Option<String>,
+    /// The server takes a client id that is an https address serving the client's metadata (CIMD).
+    cimd: bool,
     resource: String,
     scope: Option<String>,
 }
@@ -736,6 +785,7 @@ pub fn router(connectors: Connectors) -> Router {
     Router::new()
         .route("/v1/connectors", get(list))
         .route("/v1/connectors/callback", get(callback))
+        .route("/v1/connectors/client.json", get(client_metadata))
         .route("/v1/connectors/github/repos", get(github_repos))
         .route("/v1/connectors/{id}", axum::routing::delete(disconnect))
         .route("/v1/connectors/{id}/connect", post(connect))
@@ -782,6 +832,12 @@ struct Back {
     code: Option<String>,
     state: Option<String>,
     error: Option<String>,
+}
+
+/// Public on purpose: a service fetches this to learn who Tara is. It holds our name and redirect address, nothing
+/// about any member.
+async fn client_metadata(State(c): State<Connectors>) -> Json<Value> {
+    Json(c.client_metadata())
 }
 
 /// Anyone may land here: the one-time state is what names the member.

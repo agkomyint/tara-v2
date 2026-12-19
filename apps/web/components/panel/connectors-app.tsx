@@ -11,6 +11,7 @@ import { authorization, failure } from "@/lib/core";
 type Connector = {
   id: string;
   name: string;
+  type: "oauth" | "mcp";
   description: string;
   connected: boolean;
   how: "oauth" | null;
@@ -94,7 +95,9 @@ function ConnectorRow({ connector, onChange, onError }: { connector: Connector; 
   return <li className="space-y-3 rounded-xl border border-border bg-card p-3">
     <div className="flex items-start justify-between gap-3">
       <div>
-        <p className="text-sm font-medium">{connector.name}</p>
+        <p className="flex items-center gap-2 text-sm font-medium">{connector.name}
+          <span className="rounded-md border border-border px-1.5 py-0.5 text-[10px] font-normal uppercase tracking-wide text-muted-foreground">{connector.type === "mcp" ? "MCP" : "OAuth"}</span>
+        </p>
         <p className="text-xs text-muted-foreground">{connector.description}</p>
         {connector.connected
           ? <p className="mt-1 text-xs text-muted-foreground">Connected by signing in</p>
