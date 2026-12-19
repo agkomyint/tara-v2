@@ -830,6 +830,7 @@ mod tests {
                 "markets",
                 "projects",
                 "notes",
+                "skills",
                 "audit",
                 "nexteditor",
                 "crafts",
