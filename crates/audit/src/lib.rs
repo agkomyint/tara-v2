@@ -43,7 +43,12 @@ fn not_found() -> Error {
 impl Audit {
     /// `salt` makes the address hashes of signed-out visitors useless outside this core.
     pub fn new(db: PgPool, salt: &str) -> Self {
-        Self { db, gate: Arc::new(Semaphore::new(rules::AT_ONCE)), salt: salt.to_owned(), deep: None }
+        Self {
+            db,
+            gate: Arc::new(Semaphore::new(rules::AT_ONCE)),
+            salt: salt.to_owned(),
+            deep: None,
+        }
     }
 
     /// Turns the deep audit on: screenshots, speed and a model's review for members.
@@ -107,14 +112,17 @@ impl Audit {
     /// them. `deep::CHARGE` is held first and kept only when it all worked; the model's own price is billed by the
     /// gateway. The screenshot goes back to the screen but is not kept.
     pub async fn run_deep(&self, account: Uuid, raw: &str) -> Result<Value> {
-        let deep = self.deep.as_ref().filter(|d| d.available()).ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "The deep audit is off on this server".into()))?;
+        let deep = self
+            .deep
+            .as_ref()
+            .filter(|d| d.available())
+            .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "The deep audit is off on this server".into()))?;
         let target = rules::target(raw)?;
-        let today: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM core.audit_run WHERE account_id = $1 AND result ? 'deep' AND created_at > now() - interval '1 day'",
-        )
-        .bind(account)
-        .fetch_one(&self.db)
-        .await?;
+        let today: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM core.audit_run WHERE account_id = $1 AND result ? 'deep' AND created_at > now() - interval '1 day'")
+                .bind(account)
+                .fetch_one(&self.db)
+                .await?;
         if today >= deep::PER_DAY {
             return Err(Error(StatusCode::TOO_MANY_REQUESTS, "That is enough deep audits for today".into()));
         }
@@ -139,7 +147,9 @@ impl Audit {
         let review = deep.review(account, &result, &shot, speed.as_ref()).await?;
         let kept = json!({"review": review, "speed": speed, "model": deep.model});
         result["deep"] = kept.clone();
-        result["notes"] = json!("Fixed checks over the HTML the site sends, plus Google's speed numbers and an AI review of a phone screenshot of the home page. The AI can be wrong: check what it says against your own site.");
+        result["notes"] = json!(
+            "Fixed checks over the HTML the site sends, plus Google's speed numbers and an AI review of a phone screenshot of the home page. The AI can be wrong: check what it says against your own site."
+        );
         sqlx::query("UPDATE core.audit_run SET result = $2 WHERE id = $1")
             .bind(id.as_str().and_then(|s| s.parse::<Uuid>().ok()))
             .bind(&result)

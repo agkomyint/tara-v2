@@ -200,7 +200,7 @@
       "output_usd_per_million": "1.1500",
       "request_millicredits": null
     },
-    "gemini-3.1-flash-lite-image": {
+    "gemini-flash-lite-image": {
       "input_usd_per_million": null,
       "output_usd_per_million": null,
       "request_millicredits": 88
@@ -210,9 +210,9 @@
       "output_usd_per_million": "8.0000",
       "request_millicredits": null
     },
-    "gemini-3.5-flash-lite": {
-      "input_usd_per_million": "0.6000",
-      "output_usd_per_million": "5.0000",
+    "gemini-interpreter": {
+      "input_usd_per_million": "2.0000",
+      "output_usd_per_million": "8.0000",
       "request_millicredits": null
     },
     "nexus-auto": {
@@ -223,9 +223,9 @@
   },
   "routes": [
     {
-      "alias": "gemini-3.5-flash-lite",
+      "alias": "gemini-interpreter",
       "provider": "gemini",
-      "upstream_model": "gemini-3.5-flash-lite",
+      "upstream_model": "gemini-2.5-flash",
       "priority": 0,
       "enabled": true,
       "provider_costs": [
@@ -719,7 +719,7 @@
       ]
     },
     {
-      "alias": "gemini-3.1-flash-lite-image",
+      "alias": "gemini-flash-lite-image",
       "provider": "google",
       "upstream_model": "gemini-3.1-flash-lite-image",
       "kind": "image",

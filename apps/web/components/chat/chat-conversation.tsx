@@ -247,7 +247,7 @@ ${said.text}` : said.text));
   const disclaimer = <p className="mt-2 text-center text-xs leading-4 text-muted-foreground">{guest ? null : "Replies use credit and run in background. "}<Link href="/usage-policy" className="underline underline-offset-2 hover:text-foreground">Usage policy</Link></p>;
   const composerInput = <>
     {query !== undefined ? <MentionMenu found={found} loading={!projects} onPick={pick} /> : null}
-    <PromptInput data-composer className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 p-2`} onSubmit={(event) => { event.preventDefault(); submit(); }}
+    <PromptInput data-composer className={`rounded-2xl border-border/70 bg-card/85 shadow-none backdrop-blur-xl transition-[border-color,box-shadow] duration-300 focus-within:border-accent/60 ${centered ? "p-1.5" : "p-2"}`} onSubmit={(event) => { event.preventDefault(); submit(); }}
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
         if (!event.dataTransfer.files.length) return;

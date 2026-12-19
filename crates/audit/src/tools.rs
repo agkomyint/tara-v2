@@ -58,8 +58,20 @@ impl Audit {
                     &["url"],
                 )
             },
-            spec("audit_history", "list", "The member's latest site audits: id, site, score and time.", json!({}), &[]),
-            spec("audit_read", "read", "One of the member's earlier site audits in full, by its id.", json!({"id": {"type": "string"}}), &["id"]),
+            spec(
+                "audit_history",
+                "list",
+                "The member's latest site audits: id, site, score and time.",
+                json!({}),
+                &[],
+            ),
+            spec(
+                "audit_read",
+                "read",
+                "One of the member's earlier site audits in full, by its id.",
+                json!({"id": {"type": "string"}}),
+                &["id"],
+            ),
         ]
     }
 

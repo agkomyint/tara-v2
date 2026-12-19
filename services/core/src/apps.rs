@@ -14,12 +14,11 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use tara_audit::Audit;
 use tara_auth::Auth;
 use tara_calendar::Calendar;
 use tara_cloud::Servers;
-use tara_audit::Audit;
 use tara_crafts::Crafts;
-use tara_nexteditor::Nexteditor;
 use tara_db::{Error, Result, StatusCode, bad};
 use tara_design::Design;
 use tara_gather::Gather;
@@ -27,6 +26,7 @@ use tara_leaderboard::Leaderboard;
 use tara_lsi::Lsi;
 use tara_markets::Markets;
 use tara_messages::Messages;
+use tara_nexteditor::Nexteditor;
 use tara_notes::Notes;
 use tara_people::People;
 use tara_platform::Platform;
@@ -166,7 +166,26 @@ const APPS: &[Manifest] = &[
         app: "audit",
         name: "Site audit",
         description: "Paste a website's link and see how a visitor's way through it holds up: what search engines see, whether the contact, offer and next step can be found, and what is broken",
-        keywords: &["audit", "website", "site", "seo", "flow", "conversion", "check", "homepage", "landing", "contact"],
+        keywords: &[
+            "audit",
+            "website",
+            "site",
+            "seo",
+            "flow",
+            "conversion",
+            "check",
+            "homepage",
+            "landing",
+            "contact",
+        ],
+    },
+    Manifest {
+        app: "nexteditor",
+        name: "NextEditor courses",
+        description: "Live search of NextEditor's course catalog (narrated coding and career lessons, many in Burmese) to find what to study; each course and lesson opens on nexteditor.dev",
+        keywords: &[
+            "learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist",
+        ],
     },
     Manifest {
         app: "crafts",
@@ -184,12 +203,6 @@ const APPS: &[Manifest] = &[
             "museum",
             "art",
         ],
-    },
-    Manifest {
-        app: "nexteditor",
-        name: "NextEditor courses",
-        description: "Live search of NextEditor's course catalog (narrated coding and career lessons, many in Burmese) to find what to study; each course and lesson opens on nexteditor.dev",
-        keywords: &["learn", "study", "course", "lesson", "tutorial", "class", "teach", "coding", "career", "burmese", "myanmar", "playlist"],
     },
     Manifest {
         app: "interpreter",
@@ -869,8 +882,8 @@ mod tests {
                 "brain",
                 "notes",
                 "audit",
-                "crafts",
                 "nexteditor",
+                "crafts",
                 "interpreter",
                 "argus",
                 "inswarmgen",

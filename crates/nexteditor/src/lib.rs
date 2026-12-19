@@ -36,26 +36,42 @@ pub struct Nexteditor {
 impl Nexteditor {
     /// `base` is `NEXTEDITOR_BASE` (https only; default the public site).
     pub fn new(base: Option<String>) -> Self {
-        let base = base.map(|text| text.trim().trim_end_matches('/').to_owned()).filter(|text| text.starts_with("https://") || text.starts_with("http://127.0.0.1") || text.starts_with("http://localhost"));
+        let base = base
+            .map(|text| text.trim().trim_end_matches('/').to_owned())
+            .filter(|text| text.starts_with("https://") || text.starts_with("http://127.0.0.1") || text.starts_with("http://localhost"));
         Self {
             base: base.unwrap_or_else(|| rules::SITE.to_owned()),
-            http: reqwest::Client::builder().timeout(TIMEOUT).redirect(reqwest::redirect::Policy::none()).build().unwrap_or_else(|_| reqwest::Client::new()),
+            http: reqwest::Client::builder()
+                .timeout(TIMEOUT)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap_or_else(|_| reqwest::Client::new()),
             seen: Arc::default(),
         }
     }
 
     /// A GET of the site's JSON, kept for a few minutes. A 404 is "not found"; any other failure says the catalog is unavailable.
     async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
-        let key = format!("{path}?{}", query.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("&"));
+        let key = format!(
+            "{path}?{}",
+            query.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>().join("&")
+        );
         if let Some((at, value)) = self.seen.lock().map_err(|_| unavailable())?.get(&key)
             && at.elapsed() < KEEP
         {
             return Ok(value.clone());
         }
-        let mut response = self.http.get(format!("{}{path}", self.base)).query(query).header("Accept", "application/json").send().await.map_err(|error| {
-            tracing::warn!(%error, "nexteditor is not reachable");
-            unavailable()
-        })?;
+        let mut response = self
+            .http
+            .get(format!("{}{path}", self.base))
+            .query(query)
+            .header("Accept", "application/json")
+            .send()
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "nexteditor is not reachable");
+                unavailable()
+            })?;
         match response.status() {
             status if status.is_success() => {}
             reqwest::StatusCode::NOT_FOUND => return Err(Error(StatusCode::NOT_FOUND, "NextEditor has no such course or lesson".into())),
@@ -106,7 +122,10 @@ impl Nexteditor {
             let weight = if at == 0 { words.len() as u32 } else { 1 };
             total = total.max(answer["lessonTotal"].as_u64().unwrap_or(0));
             next |= !answer["nextPage"].is_null();
-            for (list, key, build) in [(&mut playlists, "playlists", rules::playlist as fn(&Value) -> Option<Value>), (&mut lessons, "lessons", rules::lesson)] {
+            for (list, key, build) in [
+                (&mut playlists, "playlists", rules::playlist as fn(&Value) -> Option<Value>),
+                (&mut lessons, "lessons", rules::lesson),
+            ] {
                 for item in answer[key].as_array().into_iter().flatten() {
                     let Some(item) = build(item) else { continue };
                     match list.iter_mut().find(|(have, _)| have["slug"] == item["slug"]) {
@@ -120,8 +139,8 @@ impl Nexteditor {
                 break;
             }
         }
-        lessons.sort_by(|a, b| b.1.cmp(&a.1));
-        playlists.sort_by(|a, b| b.1.cmp(&a.1));
+        lessons.sort_by_key(|a| std::cmp::Reverse(a.1));
+        playlists.sort_by_key(|a| std::cmp::Reverse(a.1));
         Ok(json!({
             "query": phrase,
             "playlists": playlists.into_iter().take(6).map(|(item, _)| item).collect::<Vec<_>>(),
@@ -152,7 +171,7 @@ impl Nexteditor {
     pub async fn playlist(&self, slug: &str) -> Result<Value> {
         let slug = rules::slug(slug).ok_or_else(|| bad("That is not a course slug"))?;
         let answer = self.get(&format!("/api/playlists/{slug}"), &[]).await?;
-        let mut playlist = rules::playlist(&answer).ok_or_else(|| unavailable())?;
+        let mut playlist = rules::playlist(&answer).ok_or_else(unavailable)?;
         let lessons: Vec<Value> = answer["lessons"].as_array().into_iter().flatten().filter_map(rules::lesson).take(200).collect();
         let course = json!({"slug": playlist["slug"], "title": playlist["title"], "url": playlist["url"]});
         let lessons: Vec<Value> = lessons
@@ -202,9 +221,15 @@ mod tests {
                     hits.lock().unwrap().push(target.clone());
                     let lesson = json!({"slug": "life-01", "title": "Life 01: Feynman", "description": "d", "author": "A", "duration": "13:02", "tags": ["studio"], "thumbnail": "media/a/b.webp", "ne": "media/a/b.ne", "publishedAt": "2026-12-09"});
                     let (status, body) = if target.starts_with("/api/search?q=feynman&") {
-                        ("200 OK", json!({"authors": [], "playlists": [], "lessons": [lesson], "lessonTotal": 1, "nextPage": null}))
+                        (
+                            "200 OK",
+                            json!({"authors": [], "playlists": [], "lessons": [lesson], "lessonTotal": 1, "nextPage": null}),
+                        )
                     } else if target.starts_with("/api/search") {
-                        ("200 OK", json!({"authors": [], "playlists": [], "lessons": [], "lessonTotal": 0, "nextPage": null}))
+                        (
+                            "200 OK",
+                            json!({"authors": [], "playlists": [], "lessons": [], "lessonTotal": 0, "nextPage": null}),
+                        )
                     } else if target.starts_with("/api/lessons/life-01") {
                         ("200 OK", lesson.clone())
                     } else if target.starts_with("/api/playlists/boom") {
@@ -213,7 +238,15 @@ mod tests {
                         ("404 Not Found", json!({"error": "not found"}))
                     };
                     let body = body.to_string();
-                    let _ = stream.write_all(format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+                    let _ = stream
+                        .write_all(
+                            format!(
+                                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            )
+                            .as_bytes(),
+                        )
+                        .await;
                 });
             }
         });

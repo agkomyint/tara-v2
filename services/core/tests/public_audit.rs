@@ -21,7 +21,16 @@ async fn post(method: &str, body: &str) -> StatusCode {
 
 #[tokio::test]
 async fn a_link_that_is_not_a_public_https_site_is_refused() {
-    for url in ["http://example.com", "https://127.0.0.1", "https://localhost", "https://10.0.0.5/x", "https://user:pw@example.com", "https://example.com:8080", "ftp://example.com", ""] {
+    for url in [
+        "http://example.com",
+        "https://127.0.0.1",
+        "https://localhost",
+        "https://10.0.0.5/x",
+        "https://user:pw@example.com",
+        "https://example.com:8080",
+        "ftp://example.com",
+        "",
+    ] {
         let body = serde_json::json!({ "url": url }).to_string();
         assert_eq!(post("POST", &body).await, StatusCode::BAD_REQUEST, "{url}");
     }

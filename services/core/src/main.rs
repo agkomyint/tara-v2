@@ -277,8 +277,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         model: var("AUDIT_MODEL").unwrap_or_else(|| "muse-spark-1.3".into()),
         client: reqwest::Client::new(),
     });
-    let nexteditor = tara_nexteditor::Nexteditor::new(var("NEXTEDITOR_BASE"));
     // Swarm is a hosted app: its origin and shared action secret come from the environment; without both it is off.
+    let nexteditor = tara_nexteditor::Nexteditor::new(var("NEXTEDITOR_BASE"));
     let swarm = tara_swarm::Swarm::new(var("SWARM_ORIGIN"), var("SWARM_ACTION_SECRET"));
     let distributors = tara_distributors::Distributors::new(db.clone());
     let erp = tara_erp::Erp::new();
@@ -369,10 +369,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 argus,
                 crafts,
                 audit,
-                nexteditor,
                 swarm,
                 code,
                 erp,
+                nexteditor,
                 distributors,
                 platform,
                 connectors,

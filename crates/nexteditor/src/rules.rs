@@ -27,7 +27,11 @@ pub fn text(value: &Value, max: usize) -> String {
     let raw = value.as_str().unwrap_or_default();
     let clean: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    if clean.chars().count() <= max { clean } else { format!("{}…", clean.chars().take(max).collect::<String>()) }
+    if clean.chars().count() <= max {
+        clean
+    } else {
+        format!("{}…", clean.chars().take(max).collect::<String>())
+    }
 }
 
 pub fn lesson_url(slug: &str) -> String {
@@ -41,7 +45,10 @@ pub fn playlist_url(slug: &str) -> String {
 /// A lesson as Tara and the screen see it. `None` if it has no usable slug.
 pub fn lesson(item: &Value) -> Option<Value> {
     let slug = slug(item["slug"].as_str()?)?;
-    let tags: Vec<String> = item["tags"].as_array().map(|tags| tags.iter().map(|tag| text(tag, 30)).filter(|tag| !tag.is_empty()).take(8).collect()).unwrap_or_default();
+    let tags: Vec<String> = item["tags"]
+        .as_array()
+        .map(|tags| tags.iter().map(|tag| text(tag, 30)).filter(|tag| !tag.is_empty()).take(8).collect())
+        .unwrap_or_default();
     Some(json!({
         "kind": "lesson",
         "slug": slug,
@@ -109,7 +116,10 @@ mod tests {
         assert_eq!(lesson["url"], "https://nexteditor.dev/learn/ok-1");
         assert_eq!(lesson["playerUrl"], "https://nexteditor.dev/code?url=/media/x/y.ne");
         assert!(super::lesson(&json!({"slug": "bad slug"})).is_none());
-        assert_eq!(playlist(&json!({"slug": "p1", "lessonCount": 3})).unwrap()["url"], "https://nexteditor.dev/learn/playlist/p1");
+        assert_eq!(
+            playlist(&json!({"slug": "p1", "lessonCount": 3})).unwrap()["url"],
+            "https://nexteditor.dev/learn/playlist/p1"
+        );
     }
 
     #[test]

@@ -20,7 +20,10 @@ const VALUE: &[(&[&str], u32)] = &[
     (&["contact", "ติดต่อ", "reach-us", "get-in-touch", "location", "map"], 5),
     (&["book", "booking", "reserve", "appointment", "จอง", "order", "checkout-now"], 5),
     (&["price", "pricing", "package", "rates", "ราคา", "แพ็คเกจ", "fees", "cost"], 4),
-    (&["service", "บริการ", "treatment", "what-we-do", "solutions", "menu", "room", "course", "class"], 4),
+    (
+        &["service", "บริการ", "treatment", "what-we-do", "solutions", "menu", "room", "course", "class"],
+        4,
+    ),
     (&["product", "shop", "store", "สินค้า", "collection", "catalog"], 3),
     (&["about", "เกี่ยวกับ", "story", "team"], 2),
     (&["faq", "questions", "คำถาม"], 2),
@@ -29,10 +32,34 @@ const VALUE: &[(&[&str], u32)] = &[
 
 /// Pages that are not part of the site's story.
 const NOISE: &[&str] = &[
-    "login", "signin", "sign-in", "register", "signup", "cart", "wp-admin", "wp-json", "wp-login", "account", "privacy", "terms", "cookie", "policy",
-    "feed", "/tag/", "/category/", "/author/", "logout", "?replytocom", "xmlrpc", "/cdn-cgi/", "javascript:", "unsubscribe",
+    "login",
+    "signin",
+    "sign-in",
+    "register",
+    "signup",
+    "cart",
+    "wp-admin",
+    "wp-json",
+    "wp-login",
+    "account",
+    "privacy",
+    "terms",
+    "cookie",
+    "policy",
+    "feed",
+    "/tag/",
+    "/category/",
+    "/author/",
+    "logout",
+    "?replytocom",
+    "xmlrpc",
+    "/cdn-cgi/",
+    "javascript:",
+    "unsubscribe",
 ];
-const FILES: &[&str] = &[".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".zip", ".mp4", ".mp3", ".css", ".js", ".xml", ".ico", ".doc", ".docx"];
+const FILES: &[&str] = &[
+    ".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".zip", ".mp4", ".mp3", ".css", ".js", ".xml", ".ico", ".doc", ".docx",
+];
 
 fn bare(host: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
@@ -48,7 +75,12 @@ fn depth(url: &Url) -> usize {
 
 fn value(url: &Url, text: &str) -> u32 {
     let hay = format!("{} {}", url.path().to_lowercase(), text.to_lowercase());
-    VALUE.iter().filter(|(words, _)| words.iter().any(|w| hay.contains(w))).map(|(_, v)| *v).max().unwrap_or(0)
+    VALUE
+        .iter()
+        .filter(|(words, _)| words.iter().any(|w| hay.contains(w)))
+        .map(|(_, v)| *v)
+        .max()
+        .unwrap_or(0)
 }
 
 /// Up to `INNER_PAGES` same-site pages from the home page's links: the ones that matter first, shallow before deep.
@@ -101,11 +133,21 @@ struct Check {
 }
 
 fn check(id: &'static str, group: &'static str, label: &'static str, pass: bool, detail: impl Into<String>, weight: u32, fix: &'static str) -> Check {
-    Check { id, group, label, pass, detail: detail.into(), weight, fix }
+    Check {
+        id,
+        group,
+        label,
+        pass,
+        detail: detail.into(),
+        weight,
+        fix,
+    }
 }
 
 fn path(page: &PageInfo) -> String {
-    Url::parse(&page.url).map(|u| if u.path().is_empty() { "/".to_owned() } else { u.path().to_owned() }).unwrap_or_default()
+    Url::parse(&page.url)
+        .map(|u| if u.path().is_empty() { "/".to_owned() } else { u.path().to_owned() })
+        .unwrap_or_default()
 }
 
 fn list(pages: &[&PageInfo], none: &str) -> String {
@@ -113,7 +155,11 @@ fn list(pages: &[&PageInfo], none: &str) -> String {
         return none.to_owned();
     }
     let shown: Vec<String> = pages.iter().take(4).map(|p| path(p)).collect();
-    let more = if pages.len() > 4 { format!(" and {} more", pages.len() - 4) } else { String::new() };
+    let more = if pages.len() > 4 {
+        format!(" and {} more", pages.len() - 4)
+    } else {
+        String::new()
+    };
     format!("{}{more}", shown.join(", "))
 }
 
@@ -151,14 +197,74 @@ pub fn evaluate(pages: &[PageInfo], files: &Files, home_ms: u128) -> Value {
     let mut checks: Vec<Check> = Vec::new();
 
     let title_len = home.title.chars().count();
-    checks.push(check("title", "search", "The home page has a title of 15 to 65 characters", (15..=65).contains(&title_len), format!("{title_len} characters"), 3, "Write a title that names the business and what it does, in about 50 characters."));
+    checks.push(check(
+        "title",
+        "search",
+        "The home page has a title of 15 to 65 characters",
+        (15..=65).contains(&title_len),
+        format!("{title_len} characters"),
+        3,
+        "Write a title that names the business and what it does, in about 50 characters.",
+    ));
     let desc_len = home.description.chars().count();
-    checks.push(check("description", "search", "The home page has a description of 50 to 170 characters", (50..=170).contains(&desc_len), format!("{desc_len} characters"), 2, "Add a meta description that says who it is for and what they can do here."));
-    checks.push(check("h1", "search", "The home page has exactly one main heading", home.h1.len() == 1, format!("{} main headings", home.h1.len()), 2, "Give the page one h1 that says what the site offers."));
-    checks.push(check("content", "search", "The home page has at least 150 words", home.words >= 150, format!("{} words", home.words), 1, "Say what you do, for whom and where, in plain words a visitor and a search engine can read."));
-    checks.push(check("canonical", "search", "The home page names its canonical address", !home.canonical.is_empty(), if home.canonical.is_empty() { "none".into() } else { home.canonical.clone() }, 1, "Add a canonical link so one address stands for the page."));
-    checks.push(check("og-image", "search", "The home page has a sharing picture", home.og_image, if home.og_image { "set" } else { "no og:image" }, 1, "Add an og:image so links to the site show a picture."));
-    checks.push(check("schema", "search", "The home page describes the business in structured data", !home.schema.is_empty(), if home.schema.is_empty() { "no JSON-LD".into() } else { home.schema.join(", ") }, 1, "Add JSON-LD (LocalBusiness or Organization) with name, address, phone and hours."));
+    checks.push(check(
+        "description",
+        "search",
+        "The home page has a description of 50 to 170 characters",
+        (50..=170).contains(&desc_len),
+        format!("{desc_len} characters"),
+        2,
+        "Add a meta description that says who it is for and what they can do here.",
+    ));
+    checks.push(check(
+        "h1",
+        "search",
+        "The home page has exactly one main heading",
+        home.h1.len() == 1,
+        format!("{} main headings", home.h1.len()),
+        2,
+        "Give the page one h1 that says what the site offers.",
+    ));
+    checks.push(check(
+        "content",
+        "search",
+        "The home page has at least 150 words",
+        home.words >= 150,
+        format!("{} words", home.words),
+        1,
+        "Say what you do, for whom and where, in plain words a visitor and a search engine can read.",
+    ));
+    checks.push(check(
+        "canonical",
+        "search",
+        "The home page names its canonical address",
+        !home.canonical.is_empty(),
+        if home.canonical.is_empty() { "none".into() } else { home.canonical.clone() },
+        1,
+        "Add a canonical link so one address stands for the page.",
+    ));
+    checks.push(check(
+        "og-image",
+        "search",
+        "The home page has a sharing picture",
+        home.og_image,
+        if home.og_image { "set" } else { "no og:image" },
+        1,
+        "Add an og:image so links to the site show a picture.",
+    ));
+    checks.push(check(
+        "schema",
+        "search",
+        "The home page describes the business in structured data",
+        !home.schema.is_empty(),
+        if home.schema.is_empty() {
+            "no JSON-LD".into()
+        } else {
+            home.schema.join(", ")
+        },
+        1,
+        "Add JSON-LD (LocalBusiness or Organization) with name, address, phone and hours.",
+    ));
 
     let missing_title: Vec<&PageInfo> = read.iter().copied().filter(|p| p.title.is_empty()).collect();
     let mut dupes: Vec<&PageInfo> = Vec::new();
@@ -168,53 +274,284 @@ pub fn evaluate(pages: &[PageInfo], files: &Files, home_ms: u128) -> Value {
         }
     }
     let both = missing_title.len() + dupes.len();
-    checks.push(check("titles", "search", "Every page has its own title", both == 0, if both == 0 { format!("{} pages, all different", read.len()) } else { format!("missing or repeated on {}", list(&[missing_title.clone(), dupes.clone()].concat(), "")) }, 2, "Give each page a title that tells it apart from the others."));
+    checks.push(check(
+        "titles",
+        "search",
+        "Every page has its own title",
+        both == 0,
+        if both == 0 {
+            format!("{} pages, all different", read.len())
+        } else {
+            format!("missing or repeated on {}", list(&[missing_title.clone(), dupes.clone()].concat(), ""))
+        },
+        2,
+        "Give each page a title that tells it apart from the others.",
+    ));
     let mut dupe_desc: Vec<&PageInfo> = Vec::new();
     for (i, p) in read.iter().enumerate() {
         if p.description.is_empty() || read[..i].iter().any(|q| q.description == p.description) {
             dupe_desc.push(p);
         }
     }
-    checks.push(check("descriptions", "search", "Every page has its own description", dupe_desc.is_empty(), if dupe_desc.is_empty() { "all different".into() } else { format!("missing or repeated on {}", list(&dupe_desc, "")) }, 1, "Write a different description for each page."));
+    checks.push(check(
+        "descriptions",
+        "search",
+        "Every page has its own description",
+        dupe_desc.is_empty(),
+        if dupe_desc.is_empty() {
+            "all different".into()
+        } else {
+            format!("missing or repeated on {}", list(&dupe_desc, ""))
+        },
+        1,
+        "Write a different description for each page.",
+    ));
     let images: usize = read.iter().map(|p| p.images).sum();
     let no_alt: usize = read.iter().map(|p| p.images_missing_alt).sum();
-    checks.push(check("alt", "search", "At least 90% of pictures have a text description", images == 0 || (images - no_alt) * 100 >= images * 90, format!("{} of {images} pictures have alt text", images - no_alt), 1, "Add alt text to every picture that carries meaning."));
+    checks.push(check(
+        "alt",
+        "search",
+        "At least 90% of pictures have a text description",
+        images == 0 || (images - no_alt) * 100 >= images * 90,
+        format!("{} of {images} pictures have alt text", images - no_alt),
+        1,
+        "Add alt text to every picture that carries meaning.",
+    ));
     let hidden: Vec<&PageInfo> = read.iter().copied().filter(|p| p.noindex).collect();
-    checks.push(check("indexable", "search", "No page asks search engines to skip it", hidden.is_empty(), if hidden.is_empty() { "no noindex".into() } else { format!("noindex on {}", list(&hidden, "")) }, 3, "Remove the noindex tag from pages you want people to find."));
+    checks.push(check(
+        "indexable",
+        "search",
+        "No page asks search engines to skip it",
+        hidden.is_empty(),
+        if hidden.is_empty() {
+            "no noindex".into()
+        } else {
+            format!("noindex on {}", list(&hidden, ""))
+        },
+        3,
+        "Remove the noindex tag from pages you want people to find.",
+    ));
     let blocked = files.robots.as_deref().is_some_and(blocks_everything);
-    checks.push(check("robots", "search", "robots.txt exists and lets search engines in", files.robots.is_some() && !blocked, match (&files.robots, blocked) { (None, _) => "no robots.txt", (_, true) => "it disallows everything", _ => "present" }, 1, "Add a robots.txt that does not disallow the whole site and names your sitemap."));
-    checks.push(check("sitemap", "search", "sitemap.xml exists", files.sitemap, if files.sitemap { "present" } else { "not found" }, 1, "Publish a sitemap.xml listing your pages."));
-    checks.push(check("llms", "ai", "llms.txt exists for AI assistants", files.llms, if files.llms { "present" } else { "not found" }, 1, "Add a short llms.txt that says what the site is and links the key pages."));
+    checks.push(check(
+        "robots",
+        "search",
+        "robots.txt exists and lets search engines in",
+        files.robots.is_some() && !blocked,
+        match (&files.robots, blocked) {
+            (None, _) => "no robots.txt",
+            (_, true) => "it disallows everything",
+            _ => "present",
+        },
+        1,
+        "Add a robots.txt that does not disallow the whole site and names your sitemap.",
+    ));
+    checks.push(check(
+        "sitemap",
+        "search",
+        "sitemap.xml exists",
+        files.sitemap,
+        if files.sitemap { "present" } else { "not found" },
+        1,
+        "Publish a sitemap.xml listing your pages.",
+    ));
+    checks.push(check(
+        "llms",
+        "ai",
+        "llms.txt exists for AI assistants",
+        files.llms,
+        if files.llms { "present" } else { "not found" },
+        1,
+        "Add a short llms.txt that says what the site is and links the key pages.",
+    ));
 
     let no_view: Vec<&PageInfo> = read.iter().copied().filter(|p| !p.viewport).collect();
-    checks.push(check("mobile", "technical", "Every page is set up for phones", no_view.is_empty(), if no_view.is_empty() { "viewport set".into() } else { format!("no viewport on {}", list(&no_view, "")) }, 2, "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">."));
-    checks.push(check("lang", "technical", "The home page names its language", !home.lang.is_empty(), if home.lang.is_empty() { "no lang".into() } else { home.lang.clone() }, 1, "Set the lang attribute on the html tag."));
-    checks.push(check("working", "technical", "Every page that was picked opens", broken.is_empty(), if broken.is_empty() { format!("{} of {} opened", pages.len(), pages.len()) } else { format!("not working: {}", list(&broken, "")) }, 3, "Fix or remove the links that lead to pages that do not open."));
-    checks.push(check("response", "technical", "The home page answers within 3 seconds", home_ms <= 3000, format!("{home_ms} ms to the first 300 KB, from our server"), 1, "Make the server answer faster: caching, a nearer host or a lighter page."));
+    checks.push(check(
+        "mobile",
+        "technical",
+        "Every page is set up for phones",
+        no_view.is_empty(),
+        if no_view.is_empty() {
+            "viewport set".into()
+        } else {
+            format!("no viewport on {}", list(&no_view, ""))
+        },
+        2,
+        "Add <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">.",
+    ));
+    checks.push(check(
+        "lang",
+        "technical",
+        "The home page names its language",
+        !home.lang.is_empty(),
+        if home.lang.is_empty() { "no lang".into() } else { home.lang.clone() },
+        1,
+        "Set the lang attribute on the html tag.",
+    ));
+    checks.push(check(
+        "working",
+        "technical",
+        "Every page that was picked opens",
+        broken.is_empty(),
+        if broken.is_empty() {
+            format!("{} of {} opened", pages.len(), pages.len())
+        } else {
+            format!("not working: {}", list(&broken, ""))
+        },
+        3,
+        "Fix or remove the links that lead to pages that do not open.",
+    ));
+    checks.push(check(
+        "response",
+        "technical",
+        "The home page answers within 3 seconds",
+        home_ms <= 3000,
+        format!("{home_ms} ms to the first 300 KB, from our server"),
+        1,
+        "Make the server answer faster: caching, a nearer host or a lighter page.",
+    ));
 
     let any = |f: fn(&PageInfo) -> bool| read.iter().any(|p| f(p));
-    checks.push(check("phone", "trust", "A phone number can be tapped to call", any(|p| p.tel), if any(|p| p.tel) { "tel: link found" } else { "no tel: link" }, 2, "Make the phone number a tel: link."));
-    checks.push(check("write", "trust", "A visitor can write to the business", any(|p| p.mailto || p.forms > 0), if any(|p| p.mailto || p.forms > 0) { "email link or form found" } else { "no email link or form" }, 2, "Add an email link or a contact form."));
-    checks.push(check("messaging", "trust", "A chat app link is offered (LINE, WhatsApp, Messenger…)", any(|p| p.messaging), if any(|p| p.messaging) { "found" } else { "none found" }, 1, "Link the chat app your customers already use."));
-    checks.push(check("social", "trust", "The site links its social pages", any(|p| p.social), if any(|p| p.social) { "found" } else { "none found" }, 1, "Link your Facebook, Instagram or other pages so visitors can see the business is real."));
+    checks.push(check(
+        "phone",
+        "trust",
+        "A phone number can be tapped to call",
+        any(|p| p.tel),
+        if any(|p| p.tel) { "tel: link found" } else { "no tel: link" },
+        2,
+        "Make the phone number a tel: link.",
+    ));
+    checks.push(check(
+        "write",
+        "trust",
+        "A visitor can write to the business",
+        any(|p| p.mailto || p.forms > 0),
+        if any(|p| p.mailto || p.forms > 0) {
+            "email link or form found"
+        } else {
+            "no email link or form"
+        },
+        2,
+        "Add an email link or a contact form.",
+    ));
+    checks.push(check(
+        "messaging",
+        "trust",
+        "A chat app link is offered (LINE, WhatsApp, Messenger…)",
+        any(|p| p.messaging),
+        if any(|p| p.messaging) { "found" } else { "none found" },
+        1,
+        "Link the chat app your customers already use.",
+    ));
+    checks.push(check(
+        "social",
+        "trust",
+        "The site links its social pages",
+        any(|p| p.social),
+        if any(|p| p.social) { "found" } else { "none found" },
+        1,
+        "Link your Facebook, Instagram or other pages so visitors can see the business is real.",
+    ));
 
     let contact = home_links_to(home, &["contact", "ติดต่อ", "reach-us", "get-in-touch", "location"]);
-    checks.push(check("flow-contact", "flow", "The home page leads to a contact page", contact.is_some() || home.tel || home.mailto, contact.clone().unwrap_or_else(|| if home.tel || home.mailto { "contact details are on the home page".into() } else { "no link to a contact page".into() }), 3, "Link a Contact page from the main menu, or put the contact details on the home page."));
-    let offer = home_links_to(home, &["service", "บริการ", "price", "pricing", "ราคา", "product", "menu", "room", "package", "shop", "course"]);
-    checks.push(check("flow-offer", "flow", "The home page leads to what is offered and what it costs", offer.is_some(), offer.unwrap_or_else(|| "no link to services, products or prices".into()), 2, "Link your services, products or prices from the main menu."));
+    checks.push(check(
+        "flow-contact",
+        "flow",
+        "The home page leads to a contact page",
+        contact.is_some() || home.tel || home.mailto,
+        contact.clone().unwrap_or_else(|| {
+            if home.tel || home.mailto {
+                "contact details are on the home page".into()
+            } else {
+                "no link to a contact page".into()
+            }
+        }),
+        3,
+        "Link a Contact page from the main menu, or put the contact details on the home page.",
+    ));
+    let offer = home_links_to(
+        home,
+        &[
+            "service",
+            "บริการ",
+            "price",
+            "pricing",
+            "ราคา",
+            "product",
+            "menu",
+            "room",
+            "package",
+            "shop",
+            "course",
+        ],
+    );
+    checks.push(check(
+        "flow-offer",
+        "flow",
+        "The home page leads to what is offered and what it costs",
+        offer.is_some(),
+        offer.unwrap_or_else(|| "no link to services, products or prices".into()),
+        2,
+        "Link your services, products or prices from the main menu.",
+    ));
     let step = home.actions > 0 || home.forms > 0 || home_links_to(home, &["book", "reserve", "จอง", "order", "buy", "quote"]).is_some();
-    checks.push(check("flow-action", "flow", "The home page offers a next step (book, order, call, ask)", step, if step { "found" } else { "no button, form or booking link" }, 3, "Put one clear button on the home page for the thing you most want visitors to do."));
-    let internal = home.links.iter().filter(|l| Url::parse(&l.url).is_ok_and(|u| Url::parse(&home.url).is_ok_and(|b| same_site(&b, &u)))).count();
-    checks.push(check("flow-menu", "flow", "The home page links to at least 5 other pages of the site", internal >= 5, format!("{internal} links to the site's own pages"), 1, "Give the home page a menu that reaches the main pages."));
-    let dead_ends: Vec<&PageInfo> = read.iter().copied().skip(1).filter(|p| p.actions == 0 && p.forms == 0 && !p.tel && !p.mailto && !p.messaging).collect();
-    checks.push(check("flow-dead-ends", "flow", "Every page checked has a next step", dead_ends.is_empty() && read.len() > 1 || read.len() <= 1, if dead_ends.is_empty() { "each page has a button, form or contact link".into() } else { format!("no next step on {}", list(&dead_ends, "")) }, 2, "End each page with a button or contact link so a visitor is never left with nowhere to go."));
+    checks.push(check(
+        "flow-action",
+        "flow",
+        "The home page offers a next step (book, order, call, ask)",
+        step,
+        if step { "found" } else { "no button, form or booking link" },
+        3,
+        "Put one clear button on the home page for the thing you most want visitors to do.",
+    ));
+    let internal = home
+        .links
+        .iter()
+        .filter(|l| Url::parse(&l.url).is_ok_and(|u| Url::parse(&home.url).is_ok_and(|b| same_site(&b, &u))))
+        .count();
+    checks.push(check(
+        "flow-menu",
+        "flow",
+        "The home page links to at least 5 other pages of the site",
+        internal >= 5,
+        format!("{internal} links to the site's own pages"),
+        1,
+        "Give the home page a menu that reaches the main pages.",
+    ));
+    let dead_ends: Vec<&PageInfo> = read
+        .iter()
+        .copied()
+        .skip(1)
+        .filter(|p| p.actions == 0 && p.forms == 0 && !p.tel && !p.mailto && !p.messaging)
+        .collect();
+    checks.push(check(
+        "flow-dead-ends",
+        "flow",
+        "Every page checked has a next step",
+        dead_ends.is_empty() && read.len() > 1 || read.len() <= 1,
+        if dead_ends.is_empty() {
+            "each page has a button, form or contact link".into()
+        } else {
+            format!("no next step on {}", list(&dead_ends, ""))
+        },
+        2,
+        "End each page with a button or contact link so a visitor is never left with nowhere to go.",
+    ));
 
     let total: u32 = checks.iter().map(|c| c.weight).sum();
     let earned: u32 = checks.iter().filter(|c| c.pass).map(|c| c.weight).sum();
-    let percent = |of: u32, out_of: u32| if out_of == 0 { 100 } else { (of * 100 + out_of / 2) / out_of };
+    let percent = |of: u32, out_of: u32| (of * 100 + out_of / 2).checked_div(out_of).unwrap_or(100);
     let mut scores: Vec<Value> = Vec::new();
-    for (group, name) in [("search", "Search"), ("technical", "Technical"), ("trust", "Trust"), ("flow", "Flow"), ("ai", "AI search")] {
-        let (e, t) = checks.iter().filter(|c| c.group == group).fold((0, 0), |(e, t), c| (e + if c.pass { c.weight } else { 0 }, t + c.weight));
+    for (group, name) in [
+        ("search", "Search"),
+        ("technical", "Technical"),
+        ("trust", "Trust"),
+        ("flow", "Flow"),
+        ("ai", "AI search"),
+    ] {
+        let (e, t) = checks
+            .iter()
+            .filter(|c| c.group == group)
+            .fold((0, 0), |(e, t), c| (e + if c.pass { c.weight } else { 0 }, t + c.weight));
         scores.push(json!({"id": group, "label": name, "score": percent(e, t)}));
     }
     let score = percent(earned, total);
@@ -230,7 +567,12 @@ pub fn evaluate(pages: &[PageInfo], files: &Files, home_ms: u128) -> Value {
     let summary = if top.is_empty() {
         format!("{host}: all {} checks pass on the {} pages read.", checks.len(), pages.len())
     } else {
-        format!("{host}: {passed} of {} checks pass on the {} pages read. Fix first: {}.", checks.len(), pages.len(), top.join("; "))
+        format!(
+            "{host}: {passed} of {} checks pass on the {} pages read. Fix first: {}.",
+            checks.len(),
+            pages.len(),
+            top.join("; ")
+        )
     };
     json!({
         "url": home.url,
@@ -275,13 +617,29 @@ pub async fn audit(raw: &str) -> Result<Value> {
             Ok(got) => {
                 let at = Url::parse(&got.url).unwrap_or_else(|_| url.clone());
                 // A page that left the site is judged as not found: the audit stays on the one site.
-                if same_site(site, &at) { parse(&at, got.status, got.html, &got.body) } else { PageInfo { url: url.as_str().into(), status: 0, ..PageInfo::default() } }
+                if same_site(site, &at) {
+                    parse(&at, got.status, got.html, &got.body)
+                } else {
+                    PageInfo {
+                        url: url.as_str().into(),
+                        status: 0,
+                        ..PageInfo::default()
+                    }
+                }
             }
-            Err(_) => PageInfo { url: url.as_str().into(), status: 0, ..PageInfo::default() },
+            Err(_) => PageInfo {
+                url: url.as_str().into(),
+                status: 0,
+                ..PageInfo::default()
+            },
         }
     }))
     .await;
-    let (robots, sitemap, llms) = tokio::join!(side_file(&home_url, "/robots.txt"), side_file(&home_url, "/sitemap.xml"), side_file(&home_url, "/llms.txt"));
+    let (robots, sitemap, llms) = tokio::join!(
+        side_file(&home_url, "/robots.txt"),
+        side_file(&home_url, "/sitemap.xml"),
+        side_file(&home_url, "/llms.txt")
+    );
     let files = Files {
         robots: robots.map(|(_, body)| body),
         sitemap: sitemap.is_some_and(|(_, body)| body.to_ascii_lowercase().contains("<urlset") || body.to_ascii_lowercase().contains("<sitemapindex")),
@@ -302,7 +660,13 @@ mod tests {
             url: url.into(),
             status: 200,
             html: true,
-            links: links.iter().map(|(u, t)| Link { url: (*u).into(), text: (*t).into() }).collect(),
+            links: links
+                .iter()
+                .map(|(u, t)| Link {
+                    url: (*u).into(),
+                    text: (*t).into(),
+                })
+                .collect(),
             ..PageInfo::default()
         }
     }
@@ -347,7 +711,16 @@ mod tests {
 
     #[test]
     fn a_good_site_passes_and_a_broken_page_is_named() {
-        let mut home = page("https://good.test/", &[("https://good.test/contact", "Contact"), ("https://good.test/services", "Services"), ("https://good.test/a", "A"), ("https://good.test/b", "B"), ("https://good.test/c", "C")]);
+        let mut home = page(
+            "https://good.test/",
+            &[
+                ("https://good.test/contact", "Contact"),
+                ("https://good.test/services", "Services"),
+                ("https://good.test/a", "A"),
+                ("https://good.test/b", "B"),
+                ("https://good.test/c", "C"),
+            ],
+        );
         home.title = "Good Spa in Chiang Mai: massage and wellness".into();
         home.description = "A calm spa in Chiang Mai with massage, steam and herbal treatments, booked online or by phone.".into();
         home.h1 = vec!["Welcome".into()];
@@ -362,7 +735,11 @@ mod tests {
         home.messaging = true;
         home.social = true;
         home.actions = 2;
-        let files = Files { robots: Some("User-agent: *\nDisallow: /admin".into()), sitemap: true, llms: true };
+        let files = Files {
+            robots: Some("User-agent: *\nDisallow: /admin".into()),
+            sitemap: true,
+            llms: true,
+        };
         let ok = evaluate(&[home.clone()], &files, 200);
         assert_eq!(ok["score"], 100, "{}", ok["issues"]);
         let mut gone = page("https://good.test/contact", &[]);

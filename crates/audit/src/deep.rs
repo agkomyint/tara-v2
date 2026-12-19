@@ -58,7 +58,10 @@ impl Deep {
 
     /// A full-page phone screenshot (390 px wide) and the page as Markdown. One Firecrawl credit.
     pub async fn screenshot(&self, url: &str) -> Result<Shot> {
-        let key = self.firecrawl.as_deref().ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Screenshots are off on this server".into()))?;
+        let key = self
+            .firecrawl
+            .as_deref()
+            .ok_or_else(|| Error(StatusCode::SERVICE_UNAVAILABLE, "Screenshots are off on this server".into()))?;
         let body = json!({
             "url": url,
             "mobile": true,
@@ -86,9 +89,17 @@ impl Deep {
         let shot = data["screenshot"].as_str().ok_or_else(|| upstream("The screenshot service"))?;
         let bytes = if let Some(rest) = shot.strip_prefix("data:") {
             let payload = rest.split(',').nth(1).unwrap_or_default();
-            base64::engine::general_purpose::STANDARD.decode(payload).map_err(|_| upstream("The screenshot service"))?
+            base64::engine::general_purpose::STANDARD
+                .decode(payload)
+                .map_err(|_| upstream("The screenshot service"))?
         } else if shot.starts_with("https://") {
-            let got = self.client.get(shot).timeout(Duration::from_secs(60)).send().await.map_err(|_| upstream("The screenshot download"))?;
+            let got = self
+                .client
+                .get(shot)
+                .timeout(Duration::from_secs(60))
+                .send()
+                .await
+                .map_err(|_| upstream("The screenshot download"))?;
             if !got.status().is_success() {
                 return Err(upstream("The screenshot download"));
             }
